@@ -1,0 +1,57 @@
+{
+  "updated_at": "2026-12-12 15:24:11",
+  "best_practices": [
+    "Hook in first 2 seconds: big title on screen + spoken question or surprise.",
+    "One idea per scene. Screen text short (5-7 words), narration one sentence.",
+    "Keep total 35-55 seconds for Shorts/Reels. Last scene = follow CTA.",
+    "Real photos beat cartoons for trust; map+route beats plain text for geography/history.",
+    "Posts Mon/Wed/Fri/Sun evening India time catch commuters scroll; 1 per day max (no spam ban).",
+    "Captions on (burnt-in SRT is fine) — many watch muted.",
+    "Title under 60 chars, #Shorts at end. 3-5 hashtags max, no stuffed tags.",
+    "No copyrighted photos/music: Wikimedia/Openverse + own Kokoro voice = safe.",
+    "Vary scene type every 1-2 scenes (pin -> route -> stat) to hold attention.",
+    "Numbers spoken as words (nineteen ninety-five) so voice reads them right."
+  ],
+  "last_trial": {
+    "topic": "How the internet reached India: the full story",
+    "results": {
+      "atlas9x16": {
+        "score": 75,
+        "photo_scenes": 0,
+        "map_scenes": 4,
+        "stat_scenes": 1,
+        "has_follow": true,
+        "reasons": [
+          "no photo scene (0) — photos trust badhati hain",
+          "map/route scenes >=2 (+20)",
+          "stat/year/timeline hai (+7)",
+          "last scene follow CTA (+8)"
+        ],
+        "title": "Internet Reaches India: The Digital Journey",
+        "scenes": 8
+      },
+      "cartoon9x16": {
+        "score": 55,
+        "photo_scenes": 0,
+        "map_scenes": 0,
+        "stat_scenes": 1,
+        "has_follow": true,
+        "reasons": [
+          "no photo scene (0) — photos trust badhati hain",
+          "stat/year/timeline hai (+7)",
+          "last scene follow CTA (+8)"
+        ],
+        "title": "Internet India Ka Safar",
+        "scenes": 6
+      }
+    },
+    "winner": "atlas9x16"
+  },
+  "rules_for_next_script": [
+    "Winning style so far: atlas9x16. Default stays atlas9x16 unless trial says otherwise.",
+    "Har video me kam se kam 2 real photo scenes (Wikimedia se) — cartoon se zyada trust.",
+    "Har video me kam se kam 2 map/route/pin scenes.",
+    "Pehla scene title/hook, aakhri scene FOLLOW FOR MORE.",
+    "Numbers bolne me words me (nineteen ninety five), screen par digits."
+  ]
+}

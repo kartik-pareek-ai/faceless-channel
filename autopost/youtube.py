@@ -1,0 +1,88 @@
+"""YouTube Shorts upload with the free Data API."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from google_auth_oauthlib.flow import InstalledAppFlow
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+
+from . import config
+
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+
+
+class YouTubeError(RuntimeError):
+    pass
+
+
+def _client_config() -> dict:
+    secret_file = config.get("YT_CLIENT_SECRET_FILE")
+    path = Path(secret_file) if secret_file else config.YT_CLIENT_SECRET
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if "installed" in data or "web" in data:
+            return {"installed" if "installed" in data else "web": data.get("installed") or data["web"]}
+
+    client_id = config.get("YT_CLIENT_ID")
+    client_secret = config.get("YT_CLIENT_SECRET")
+    if client_id and client_secret:
+        return {
+            "installed": {
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "redirect_uris": ["http://localhost"],
+            }
+        }
+    raise YouTubeError(
+        "YouTube client secrets missing. Put youtube_client_secret.json in the project "
+        "folder, or set YT_CLIENT_ID and YT_CLIENT_SECRET in .env."
+    )
+
+
+def get_service(interactive: bool = True):
+    creds = None
+    if config.YT_TOKEN.exists():
+        creds = Credentials.from_authorized_user_file(str(config.YT_TOKEN), SCOPES)
+    if creds and creds.expired and creds.refresh_token:
+        creds.refresh(Request())
+    if not creds or not creds.valid:
+        if not interactive:
+            raise YouTubeError("not authorised yet, run: python -m autopost.main auth")
+        flow = InstalledAppFlow.from_client_config(_client_config(), SCOPES)
+        creds = flow.run_local_server(port=0)
+        config.YT_TOKEN.write_text(creds.to_json(), encoding="utf-8")
+        print(f"[youtube] saved login to {config.YT_TOKEN.name}")
+    return build("youtube", "v3", credentials=creds)
+
+
+def upload(video: Path, title: str, description: str, tags: list[str], privacy: str = "public") -> str:
+    service = get_service()
+    body = {
+        "snippet": {
+            "title": title[:100],
+            "description": description[:4900],
+            "tags": tags[:30],
+            "categoryId": "28",
+        },
+        "status": {
+            "privacyStatus": privacy,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    media = MediaFileUpload(str(video), chunksize=8 * 1024 * 1024, resumable=True, mimetype="video/mp4")
+    request = service.videos().insert(part="snippet,status", body=body, media_body=media)
+
+    response = None
+    while response is None:
+        status, response = request.next_chunk()
+        if status:
+            print(f"[youtube] uploaded {int(status.progress() * 100)}%")
+    video_id = response["id"]
+    print(f"[youtube] live at https://youtube.com/shorts/{video_id}")
+    return video_id

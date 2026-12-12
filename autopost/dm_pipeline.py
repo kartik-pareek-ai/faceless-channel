@@ -1,0 +1,756 @@
+"""Documentary Machine build: topic -> research -> LLM scenes -> Kokoro voice ->
+atlas9x16 (main) / cartoon9x16 render -> ready folder (video + youtube.json).
+
+Voice order: ElevenLabs (if a working key + own voice id is set) -> else Kokoro
+(local, free, unlimited). ElevenLabs is tried per scene; any failure falls back
+to Kokoro for that scene, so a video always completes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import config, images, learn, llm, research, tts
+
+ROOT = config.ROOT
+STUDIO = ROOT / "docmachine" / "studio"
+VIDEOS = ROOT / "docmachine" / "videos"
+# Portable Python: Windows .venv\Scripts\python.exe, Linux/macOS .venv/bin/python,
+# varna PATH ka python. Cloud (Linux VPS) par yehi chalega.
+_win_py = ROOT / ".venv" / "Scripts" / "python.exe"
+_posix_py = ROOT / ".venv" / "bin" / "python"
+VENV_PY = _win_py if _win_py.exists() else (_posix_py if _posix_py.exists() else Path(sys.executable))
+READY = ROOT / "ready"
+MUSIC = {"mystery": "mystery", "epic": "epic", "cosmos": "cosmos", "warm": "warm", "calm": "calm"}
+
+SETS = ["snow", "station", "street"]
+SKIES = ["snow", "dusk", "day", "warm", "night", "dawn"]
+POSES = ["idle", "point", "wow", "think", "hold"]
+COATS = ["#1f8a8c", "#c2452d", "#e0a100", "#4a6fd4", "#7a3fa0", "#2e9e5b"]
+
+DM_SYSTEM = "You direct a faceless vertical short video. Answer with ONE JSON object and nothing else."
+
+DM_PROMPT = """Topic: {topic}
+Research notes (trending headlines, may be empty): {notes}
+
+Write a 35-55 second vertical short (YouTube Shorts + Reels) in ATLAS map documentary style.
+This is the style the viewer liked most: antique map, places with pins, red routes, big years/numbers.
+Topic can be anything that fits: history, geography, science, current affairs explained simply,
+neutral politics explained simply, sports story, money story, or tech with a place/time story.
+If topic is breaking news, explain the place and the why, do not just read headlines.
+Narration language: English/Hinglish mix that sounds natural spoken aloud. Simple words only.
+
+Output EXACTLY this JSON shape:
+{{
+  "title": "video title, under 60 chars",
+  "hook": "one-sentence hook for the description",
+  "tags": ["tag1", "tag2", "tag3", "tag4"],
+  "scenes": [
+    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|map|pin|journey|route|stat|timeline|points|year|chapter|globe", ...fields below...}}}}
+  ]
+}}
+
+Field guide per template "t" (include only the fields listed):
+- title:   {{"t":"title","kicker":"A HISTORY IN MAPS","title":"BIG TITLE","sub":"small sub line","view":{{"lon":78,"lat":22,"span":55}}}}
+- travelPhoto:{{"t":"travelPhoto","photoQuery":"Mumbai skyline","caption":"Mumbai","view":{{"lon":78,"lat":22,"span":60}},"highlight":[{{"iso":["IND"],"color":"#b8322a","at":"India"}}]}}
+- map:     {{"t":"map","view":{{"lon":78,"lat":22,"span":60}},"title":"...","sub":"...","labels":[{{"name":"Mumbai","lon":72.87,"lat":19.07,"at":"Mumbai"}}],"routes":[{{"pts":[[72.87,19.07],[80.27,13.08]],"at":"route word"}}],"highlight":[{{"iso":["IND"],"color":"#b8322a","at":"India"}}]}}
+- journey: {{"t":"journey","mode":"caravan","title":"...","places":[{{"name":"Start","lon":72.87,"lat":19.07}}, {{"name":"End","lon":80.27,"lat":13.08}}]}}
+- pin:     {{"t":"pin","name":"Mumbai","lon":72.87,"lat":19.07,"note":"short note","facts":[{{"label":"Known for","value":"Gateway of India"}}]}}
+- stat:    {{"t":"stat","value":6400,"suffix":" km","label":"one short label","view":{{"lon":78,"lat":22,"span":80}}}}
+- timeline:{{"t":"timeline","title":"...","events":[{{"when":"1995","label":"short label"}}]}}
+- points:  {{"t":"points","title":"...","items":[{{"text":"short point","at":"word from say"}}]}}
+- year:    {{"t":"year","year":1995,"label":"what happened","view":{{"lon":78,"lat":22,"span":50}}}}
+- chapter: {{"t":"chapter","n":1,"title":"Chapter name","sub":"short sub"}}
+- globe:   {{"t":"globe","lon":78,"lat":22,"name":"India","sub":"short sub","highlight":[{{"iso":["IND"],"color":"#b8322a"}}]}}
+
+Rules:
+- 6 to 9 scenes total. First scene is title, last scene is points or chapter with FOLLOW title in say.
+- Every "say" is ONE sentence the narrator speaks. Keep numbers as words when spoken (e.g. "nineteen ninety five").
+- "at" must be a word that appears in that scene's "say". Use real lon/lat for Indian places you know.
+- Use at least 1 travelPhoto, 1 map/journey with a route and 1 pin.
+- Sejarah topics me "era":"ancient" top show me daal sakte ho jab purana zamaana ho.
+
+ON-SCREEN TEXT RULES (viewer liked big clear text in the earlier videos):
+- Jab bhi narration me koi saal aata hai (for example "nineteen ninety seven"), us scene ka show
+  "year" ya "timeline" hona chahiye, taaki screen par bada saal dikhe. "say" me saal shabdon me
+  likho (nineteen ninety seven), screen ke "year" field me asli digits (1997) do.
+- History ya timeline wale topic me kam se kam 1 "year" scene aur 1 "timeline" scene rakho
+  (2 se 4 events, chhote labels).
+- "year" scene me "label" 2-5 shabd ka rakho, jaise "First email in India".
+- Koi bhi text 5-7 shabd se lamba na rakho. Chhota text bada dikhta hai.
+- No emojis, no quotes inside values."""
+
+
+def _slug(text: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "video"
+    return f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}"
+
+
+def _dm_chat(prompt: str) -> dict:
+    nvidia_key = config.get("NVIDIA_API_KEY")
+    openrouter_key = config.get("OPENROUTER_API_KEY")
+    if nvidia_key:
+        for model in ([config.get("NVIDIA_MODEL")] if config.get("NVIDIA_MODEL") else llm.NVIDIA_MODELS):
+            try:
+                return llm._extract_json(llm._chat(llm.NVIDIA_URL, nvidia_key, model, prompt))
+            except Exception as exc:  # noqa: BLE001
+                print(f"[dm] NVIDIA {model} failed: {exc}")
+    if openrouter_key:
+        try:
+            return llm._extract_json(llm._chat(
+                llm.OPENROUTER_URL, openrouter_key,
+                config.get("OPENROUTER_MODEL", llm.OPENROUTER_MODEL), prompt,
+                {"HTTP-Referer": "https://localhost", "X-Title": "autopost"},
+            ))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[dm] OpenRouter failed: {exc}")
+    raise RuntimeError("no LLM key worked")
+
+
+_DANGLING = {"at", "in", "of", "to", "for", "with", "on", "by", "from", "and", "the", "a", "an"}
+
+
+def _clean_say(say: str) -> str:
+    """Narration ke aakhir me latka hua shabd hatao ("... in nineteen ninety five at.")."""
+    txt = re.sub(r"\s+", " ", str(say or "")).strip()
+    while True:
+        m = re.search(r"\s+([A-Za-z']+)\s*([.!?])?$", txt)
+        if not m:
+            break
+        if m.group(1).lower() not in _DANGLING:
+            break
+        txt = txt[: m.start()].rstrip(" ,") + (m.group(2) or ".")
+    if txt and txt[-1] not in ".!?":
+        txt += "."
+    return txt
+
+
+def _first_word(say: str) -> str:
+    words = re.findall(r"[A-Za-z0-9']+", say or "")
+    return words[0] if words else "start"
+
+
+ATLAS_TEMPLATES = ("title", "map", "pin", "journey", "route", "stat", "timeline", "points", "year", "chapter", "globe", "empire", "battle", "quote", "travelPhoto")
+
+
+def _year_in(text: str) -> int | None:
+    """Narration me saal dhundo: 1997, 1,997, nineties..."""
+    m = re.search(r"\b(1[5-9]\d{2}|20[0-4]\d)\b", (text or "").replace(",", ""))
+    if m:
+        return int(m.group(1))
+    words = {
+        "fifties": 1950, "sixties": 1960, "seventies": 1970, "eighties": 1980,
+        "nineties": 1990, "noughties": 2000, "twenties": 2020,
+    }
+    low = (text or "").lower()
+    for k, v in words.items():
+        if k in low:
+            return v
+    # "nineteen ninety seven" jaise shabdon me likhe saal ko number banao
+    words = re.findall(r"[a-z]+", low)
+    cent = {"fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+            "nineteen": 19, "twenty": 20, "twentyone": 21}
+    tens = {"ninety": 90, "eighty": 80, "seventy": 70, "sixty": 60,
+            "fifty": 50, "forty": 40, "thirty": 30, "twenty": 20, "ten": 10,
+            "oh": 0, "zero": 0}
+    ones = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+            "six": 6, "seven": 7, "eight": 8, "nine": 9}
+    for i, w in enumerate(words):
+        # "two thousand four" = 2004
+        if w in ones and i + 2 < len(words) and words[i + 1] == "thousand":
+            nxt = words[i + 2]
+            if nxt in ones:
+                return 2000 + ones[nxt]
+            if nxt in tens:
+                val = 2000 + tens[nxt]
+                if i + 3 < len(words) and words[i + 3] in ones:
+                    val += ones[words[i + 3]]
+                return val
+        if w in cent and i + 1 < len(words) and (words[i + 1] in tens or words[i + 1] in ones):
+            val = cent[w] * 100
+            j = i + 1
+            if words[j] in tens:
+                val += tens[words[j]]
+                j += 1
+            if j < len(words) and words[j] in ones:
+                val += ones[words[j]]
+            return val
+    return None
+
+
+def _label_from_say(say: str, fallback: str = "") -> str:
+    """Scene ki narration se chhota screen label (saal ke shabd hata kar)."""
+    txt = re.sub(r"[.!?].*$", "", say or "")
+    txt = re.sub(r"\b(nineteen|twenty|eighteen|seventeen|fifteen)\b|\b(\d{3,4})\b", " ", txt, flags=re.I)
+    txt = re.sub(r"\b(ninety|eighty|seventy|sixty|fifty|forty|thirty|ten|oh|seven|six|five|four|three|two|one|nine|eight)\b", " ", txt, flags=re.I)
+    txt = re.sub(r"\s+", " ", txt).strip(" ,-")
+    words = [w for w in txt.split() if w.lower() not in ("in", "the", "a", "an", "by", "of", "and", "was", "is", "that")]
+    out = " ".join(words[:4]).strip()
+    return (out or fallback or "Key moment")[:60]
+
+
+def _ensure_year_scenes(scenes: list[dict], topic: str) -> list[dict]:
+    """Saal bolne par screen par bada saal dikhe (text set sahi rahe).
+
+    - Koi year/timeline scene nahi hai, par narration me saal hai: us scene ko
+      "year" bana do (label us sentence se).
+    - "year" scene me label khaali hai to bhar do.
+    """
+    have_time = any(s["show"].get("t") in ("year", "timeline") for s in scenes)
+    if not have_time:
+        for sc in scenes:
+            yr = _year_in(sc.get("say", ""))
+            if yr is None:
+                continue
+            t = sc["show"].get("t")
+            if t in ("title", "chapter", "points", "travelPhoto"):
+                continue
+            label = _label_from_say(sc["say"], str(sc["show"].get("title") or topic))
+            sc["show"] = {
+                "t": "year", "year": yr, "label": label[:60],
+                "view": sc["show"].get("view") or {"lon": 78, "lat": 22, "span": 50},
+            }
+            have_time = True
+            break
+    for sc in scenes:
+        show = sc["show"]
+        if show.get("t") == "year" and not str(show.get("label") or "").strip():
+            yr = _year_in(sc.get("say", ""))
+            if yr and int(show.get("year") or 0) != yr:
+                show["year"] = yr
+            show["label"] = _label_from_say(sc["say"], topic)
+    return scenes
+
+
+def _normalise_atlas_scenes(raw: list, topic: str) -> list[dict]:
+    """Atlas scenes ko safe karo: title pehle, valid templates, lon/lat numbers."""
+    scenes = []
+    for i, sc in enumerate(raw[:9]):
+        if not isinstance(sc, dict):
+            continue
+        say = _clean_say(str(sc.get("say") or ""))
+        show = sc.get("show") if isinstance(sc.get("show"), dict) else {}
+        t = show.get("t")
+        # Purane cartoon naam atlas me map karo (safety)
+        tmap = {"hook": "title", "scene": "map", "steps": "points", "outro": "points"}
+        if t not in ATLAS_TEMPLATES:
+            t = tmap.get(t, "map")
+        if i == 0:
+            t = "title"
+        if not say:
+            say = topic if i == 0 else "And here is the best part."
+        clean: dict = {"t": t}
+        if show.get("era") == "ancient":
+            clean["era"] = "ancient"
+        # view / to camera
+        for vk in ("view", "to"):
+            v = show.get(vk)
+            if isinstance(v, dict):
+                try:
+                    clean[vk] = {
+                        "lon": float(v.get("lon", 78)),
+                        "lat": float(v.get("lat", 22)),
+                        "span": float(v.get("span", 60)),
+                    }
+                except Exception:
+                    pass
+        if t in ("title", "map"):
+            clean["title"] = str(show.get("title") or topic)[:60]
+            if show.get("sub"):
+                clean["sub"] = str(show["sub"])[:60]
+            if show.get("kicker"):
+                clean["kicker"] = str(show["kicker"])[:40]
+            clean.setdefault("view", {"lon": 78, "lat": 22, "span": 60})
+        if t == "map":
+            labels = []
+            for lb in (show.get("labels") or [])[:5]:
+                if isinstance(lb, dict) and lb.get("name"):
+                    try:
+                        labels.append({"name": str(lb["name"])[:30], "lon": float(lb.get("lon", 78)), "lat": float(lb.get("lat", 22)), "at": str(lb.get("at") or _first_word(say))})
+                    except Exception:
+                        pass
+            if labels:
+                clean["labels"] = labels
+            routes = []
+            for rt in (show.get("routes") or [])[:2]:
+                pts = rt.get("pts") if isinstance(rt, dict) else None
+                if pts:
+                    routes.append({"pts": pts, "at": str(rt.get("at") or _first_word(say))})
+            if routes:
+                clean["routes"] = routes
+            hl = []
+            for h in (show.get("highlight") or [])[:3]:
+                if isinstance(h, dict) and h.get("iso"):
+                    hl.append({"iso": h["iso"], "color": str(h.get("color") or "#b8322a"), "at": str(h.get("at") or _first_word(say))})
+            if hl:
+                clean["highlight"] = hl
+        if t in ("journey", "route"):
+            clean["t"] = "journey"
+            clean["mode"] = show.get("mode") if show.get("mode") in ("ship", "plane", "army", "caravan") else "caravan"
+            if show.get("title"):
+                clean["title"] = str(show["title"])[:60]
+            places = []
+            for pl in (show.get("places") or [])[:6]:
+                if isinstance(pl, dict) and pl.get("name"):
+                    try:
+                        places.append({"name": str(pl["name"])[:30], "lon": float(pl.get("lon", 78)), "lat": float(pl.get("lat", 22))})
+                    except Exception:
+                        pass
+            clean["places"] = places or [{"name": topic[:30], "lon": 78, "lat": 22}]
+        if t == "pin":
+            clean["name"] = str(show.get("name") or topic[:30])[:40]
+            try:
+                clean["lon"] = float(show.get("lon", 78))
+                clean["lat"] = float(show.get("lat", 22))
+            except Exception:
+                clean["lon"], clean["lat"] = 78, 22
+            if show.get("note"):
+                clean["note"] = str(show["note"])[:60]
+            facts = []
+            for f in (show.get("facts") or [])[:3]:
+                if isinstance(f, dict):
+                    facts.append({"label": str(f.get("label") or "")[:30], "value": str(f.get("value") or "")[:40]})
+            if facts:
+                clean["facts"] = facts
+        if t == "stat":
+            try:
+                clean["value"] = float(str(show.get("value") or 100).replace(",", ""))
+            except Exception:
+                clean["value"] = 100
+            if show.get("suffix"):
+                clean["suffix"] = str(show["suffix"])[:12]
+            clean["label"] = str(show.get("label") or "")[:60]
+            clean.setdefault("view", {"lon": 78, "lat": 22, "span": 80})
+        if t == "timeline":
+            events = []
+            for ev in (show.get("events") or [])[:5]:
+                if isinstance(ev, dict):
+                    events.append({"when": str(ev.get("when") or "")[:14], "label": str(ev.get("label") or "")[:40]})
+            clean["events"] = events or [{"when": "Now", "label": topic[:40]}]
+            if show.get("title"):
+                clean["title"] = str(show["title"])[:50]
+        if t == "points":
+            items = []
+            raw_items = show.get("items") or []
+            if t == "points" and i == len(raw) - 1 or (show.get("title") == "FOLLOW FOR MORE"):
+                items = [{"text": "Follow for one new video every day", "at": _first_word(say)}]
+            else:
+                for it in raw_items[:4]:
+                    if isinstance(it, dict) and it.get("text"):
+                        items.append({"text": str(it["text"])[:50], "at": _first_word(say)})
+                    elif isinstance(it, str) and it.strip():
+                        items.append({"text": it.strip()[:50], "at": _first_word(say)})
+            clean["items"] = items or [{"text": topic[:50], "at": _first_word(say)}]
+            if show.get("title"):
+                clean["title"] = str(show["title"])[:50]
+        if t == "year":
+            try:
+                clean["year"] = int(float(show.get("year") or 2000))
+            except Exception:
+                clean["year"] = 2000
+            clean["label"] = str(show.get("label") or "")[:60]
+            clean.setdefault("view", {"lon": 78, "lat": 22, "span": 50})
+        if t == "chapter":
+            clean["n"] = int(show.get("n") or (i + 1))
+            clean["title"] = str(show.get("title") or topic)[:50]
+            if show.get("sub"):
+                clean["sub"] = str(show["sub"])[:60]
+        if t == "travelPhoto":
+            clean["photoQuery"] = str(show.get("photoQuery") or show.get("query") or topic)[:50]
+            clean["caption"] = str(show.get("caption") or show.get("title") or topic)[:40]
+            clean.setdefault("view", {"lon": 78, "lat": 22, "span": 60})
+            hl = []
+            for h in (show.get("highlight") or [])[:2]:
+                if isinstance(h, dict) and h.get("iso"):
+                    hl.append({"iso": h["iso"], "color": str(h.get("color") or "#b8322a"), "at": str(h.get("at") or _first_word(say))})
+            if hl:
+                clean["highlight"] = hl
+        if t == "globe":
+            try:
+                clean["lon"] = float(show.get("lon", 78))
+                clean["lat"] = float(show.get("lat", 22))
+            except Exception:
+                clean["lon"], clean["lat"] = 78, 22
+            clean["name"] = str(show.get("name") or "India")[:40]
+            if show.get("sub"):
+                clean["sub"] = str(show["sub"])[:60]
+            if show.get("highlight"):
+                clean["highlight"] = show["highlight"][:3]
+        scenes.append({"say": say, "show": clean})
+    if not scenes:
+        scenes = [{"say": topic, "show": {"t": "title", "title": topic[:50], "view": {"lon": 78, "lat": 22, "span": 60}}}]
+    scenes = _ensure_year_scenes(scenes, topic)
+    # Last scene follow wala ho (atlas me outro template nahi hai, points use karo)
+    if "follow" not in scenes[-1]["say"].lower():
+        scenes.append({
+            "say": "Follow for one new video like this, every single day.",
+            "show": {"t": "points", "title": "FOLLOW FOR MORE", "items": [{"text": "Follow for one new video every day", "at": "Follow"}]},
+        })
+    return scenes[:10]
+
+
+def _normalise_scenes(raw: list, topic: str) -> list[dict]:
+    """Force a valid scene list: hook first, outro last, safe fields only."""
+    scenes = []
+    for i, sc in enumerate(raw[:9]):
+        if not isinstance(sc, dict):
+            continue
+        say = _clean_say(str(sc.get("say") or ""))
+        show = sc.get("show") if isinstance(sc.get("show"), dict) else {}
+        t = show.get("t") if show.get("t") in ("hook", "scene", "stat", "steps", "outro") else "scene"
+        if i == 0:
+            t = "hook"
+        if not say:
+            say = topic if i == 0 else "And here is the best part."
+        clean: dict = {
+            "t": t,
+            "set": show.get("set") if show.get("set") in SETS else SETS[i % len(SETS)],
+            "sky": show.get("sky") if show.get("sky") in SKIES else SKIES[i % len(SKIES)],
+        }
+        if t in ("scene", "hook", "stat") and show.get("train") is True and i in (0, 1, 2):
+            clean["train"] = True
+        if t == "scene":
+            clean["pose"] = show.get("pose") if show.get("pose") in POSES else POSES[i % len(POSES)]
+            if show.get("coat") in COATS:
+                clean["coat"] = show["coat"]
+            if show.get("banner"):
+                clean["banner"] = str(show["banner"])[:40]
+            term = show.get("terminal")
+            if isinstance(term, dict) and term.get("lines"):
+                clean["terminal"] = {
+                    "title": str(term.get("title") or "terminal")[:40],
+                    "lines": [str(x)[:60] for x in term["lines"][:5]],
+                    "at": _first_word(say),
+                }
+        if t == "hook":
+            lines = show.get("lines") if isinstance(show.get("lines"), list) and show["lines"] else [topic.upper()[:40]]
+            clean["lines"] = [str(x).upper()[:42] for x in lines[:3]]
+            if show.get("sub"):
+                clean["sub"] = str(show["sub"])[:80]
+        if t == "stat":
+            clean["value"] = str(show.get("value") or "100%")[:16]
+            clean["label"] = str(show.get("label") or "")[:60]
+            clean["at"] = _first_word(say)
+        if t == "steps":
+            items = []
+            for it in (show.get("items") or [])[:4]:
+                if isinstance(it, dict) and it.get("text"):
+                    items.append({"text": str(it["text"])[:36], "at": _first_word(say)})
+                elif isinstance(it, str) and it.strip():
+                    items.append({"text": it.strip()[:36], "at": _first_word(say)})
+            clean["items"] = items or [{"text": topic[:36], "at": _first_word(say)}]
+        if show.get("badge"):
+            clean["badge"] = str(show["badge"])[:24]
+        if show.get("badgeSub"):
+            clean["badgeSub"] = str(show["badgeSub"])[:24]
+        scenes.append({"say": say, "show": clean})
+    if not scenes:
+        scenes = [{"say": topic, "show": {"t": "hook", "set": "snow", "sky": "day", "lines": [topic.upper()[:40]]}}]
+    if scenes[-1]["show"]["t"] != "outro":
+        scenes.append({
+            "say": "Follow for one new video like this, every single day.",
+            "show": {"t": "outro", "set": "street", "sky": "warm", "title": "FOLLOW FOR MORE", "sub": "One new video every day"},
+        })
+    return scenes
+
+
+def attach_photos(script: dict, topic: str, vdir: Path) -> int:
+    """Atlas scenes me 2 real photos jodo (Wikimedia/Openverse, free).
+
+    LLM jo photoQuery dega use karega; agar 2 se kam photo-scene bane
+    to pin/map scenes par photo laga di jayegi. Photo na mile to scene
+    bina photo ke normal map se chalega — video kabhi nahi rukti.
+    Photo file vdir/images/ me image01.jpg naam se save hoti hai aur
+    show.image = "images/image01.jpg" player ko milta hai.
+    """
+    if script.get("style") != "atlas9x16":
+        return 0
+    scenes = [sc for ch in script.get("chapters", []) for sc in ch.get("scenes", [])]
+    img_dir = vdir / "images"
+    used: set[str] = set()
+    made = 0
+
+    def _add_to(scene: dict, query: str, caption: str) -> None:
+        nonlocal made
+        if (scene.get("show") or {}).get("image"):
+            return
+        url = images.photo_for_scene(topic, query, made)
+        if not url or url in used:
+            return
+        made += 1
+        dest = img_dir / f"image{made:02d}.jpg"
+        if images.download(url, dest):
+            used.add(url)
+            scene["show"]["image"] = f"images/image{made:02d}.jpg"
+            if caption:
+                scene["show"].setdefault("caption", caption[:40])
+            print(f"[photo] scene {made}: {caption or query}")
+
+    # 1) LLM ke travelPhoto scenes
+    for sc in scenes:
+        show = sc.get("show") or {}
+        if show.get("t") == "travelPhoto":
+            _add_to(sc, str(show.get("photoQuery") or topic), str(show.get("caption") or ""))
+    # 2) 2 se kam ho to pin/map par photo lagao
+    if sum(1 for sc in scenes if (sc.get("show") or {}).get("image")) < 2:
+        for sc in scenes:
+            show = sc.get("show") or {}
+            if show.get("t") in ("pin", "map") and not show.get("image"):
+                cap = str(show.get("name") or show.get("title") or topic)
+                _add_to(sc, cap, cap)
+                if sum(1 for s2 in scenes if (s2.get("show") or {}).get("image")) >= 2:
+                    break
+    return made
+
+
+def build_script(topic: str, style: str = "atlas9x16", notes: str = "") -> dict:
+    """LLM scenes -> Documentary Machine script.json shape."""
+    lessons = learn.lessons_for_prompt()
+    all_notes = notes
+    if lessons:
+        all_notes = (all_notes + "\n" + lessons).strip() if all_notes else lessons
+    if style == "cartoon9x16":
+        # Cartoon trial ke liye: atlas prompt na lage, simple cartoon prompt use karo
+        prompt = (
+            f"Topic: {topic}\nWrite 6 scenes for a cartoon vertical short. "
+            "First hook, last outro with FOLLOW. Output JSON with title, hook, tags, scenes[{say, show{t:hook|scene|stat|steps|outro}}]. "
+            "Indian kid-friendly language, simple English/Hinglish."
+        )
+    else:
+        prompt = DM_PROMPT.format(topic=topic, notes=all_notes or "(none)")
+    try:
+        data = _dm_chat(prompt)
+    except Exception as exc:  # noqa: BLE001 - template fallback keeps the channel alive
+        print(f"[dm] script LLM failed ({exc}); using safe atlas template scenes")
+        data = {
+            "title": topic[:60],
+            "hook": topic,
+            "tags": ["shorts", "india", "history"],
+            "scenes": [
+                {"say": f"Did you know this story about {topic}?", "show": {"t": "title", "kicker": "A HISTORY IN MAPS", "title": topic[:50], "sub": "The full story", "view": {"lon": 78, "lat": 22, "span": 55}}},
+                {"say": "It all began at one place on the map of India.", "show": {"t": "travelPhoto", "photoQuery": "Mumbai skyline", "caption": "Mumbai", "view": {"lon": 78, "lat": 22, "span": 40}, "highlight": [{"iso": ["IND"], "color": "#b8322a", "at": "India"}]}},
+                {"say": "It all began at one place on the map of India.", "show": {"t": "map", "view": {"lon": 78, "lat": 22, "span": 40}, "title": "Where it began", "labels": [{"name": "Mumbai", "lon": 72.87, "lat": 19.07, "at": "began"}], "highlight": [{"iso": ["IND"], "color": "#b8322a", "at": "India"}]}},
+                {"say": "From there the route spread across the whole country.", "show": {"t": "journey", "mode": "caravan", "title": "The route spreads", "places": [{"name": "Mumbai", "lon": 72.87, "lat": 19.07}, {"name": "Delhi", "lon": 77.2, "lat": 28.61}, {"name": "Kolkata", "lon": 88.36, "lat": 22.57}]}},
+            ],
+        }
+    if style != "atlas9x16":
+        scenes = _normalise_scenes(data.get("scenes") or [], topic)
+    else:
+        scenes = _normalise_atlas_scenes(data.get("scenes") or [], topic)
+    title = re.sub(r"\s+", " ", str(data.get("title") or topic)).strip()[:60] or topic
+    tags = [str(t).strip().lstrip("#") for t in (data.get("tags") or []) if str(t).strip()][:8]
+    if not tags:
+        tags = ["shorts", "india", "history"]
+    return {
+        "title": title,
+        "style": style,
+        "voice": "bm_lewis",
+        "speed": 0.98,
+        "music": "epic",
+        "musicVolume": 0.12,
+        "lead": 0.3,
+        "pause": 0.35,
+        "chapterGap": 0.8,
+        "youtube": {"title": title, "hook": str(data.get("hook") or topic)[:140], "tags": tags},
+        "chapters": [{"title": "Main", "scenes": scenes}],
+    }
+
+
+# ---------------------------------------------------------------- ElevenLabs voice
+def _elevenlabs_scene(text: str, out_wav: Path) -> bool:
+    """One ElevenLabs clip -> wav. False on any failure (caller falls back)."""
+    key = config.get("ELEVENLABS_API_KEY")
+    voice_id = config.get("ELEVENLABS_VOICE_ID")
+    if not key or not voice_id:
+        return False
+    mp3 = out_wav.with_suffix(".el.mp3")
+    try:
+        ok = tts._synth_elevenlabs(text, mp3, key)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice] ElevenLabs failed: {exc}")
+        return False
+    if not ok or not mp3.exists():
+        return False
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", str(mp3), "-ar", "24000", "-ac", "1", str(out_wav)],
+        capture_output=True, text=True,
+    )
+    mp3.unlink(missing_ok=True)
+    return r.returncode == 0 and out_wav.exists() and out_wav.stat().st_size > 1000
+
+
+def _estimate_words(text: str, duration: float) -> list[dict]:
+    tokens = text.split()
+    if not tokens:
+        return []
+    weights = [len(tok) + 1 for tok in tokens]
+    total = sum(weights) or 1
+    span = max(duration, 0.2)
+    out, cursor = [], 0.0
+    for token, weight in zip(tokens, weights):
+        piece = span * weight / total
+        out.append({"w": token, "s": round(cursor, 3), "e": round(cursor + piece, 3)})
+        cursor += piece
+    return out
+
+
+def voice_scenes(vdir: Path) -> None:
+    """ElevenLabs first per scene (when configured), else Kokoro via studio voice.py."""
+    script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
+    scenes = [sc for ch in script["chapters"] for sc in ch["scenes"]]
+    vout = vdir / "voice"
+    vout.mkdir(parents=True, exist_ok=True)
+    done_ids: set[int] = set()
+    if config.get("ELEVENLABS_API_KEY") and config.get("ELEVENLABS_VOICE_ID"):
+        for i, sc in enumerate(scenes, 1):
+            sid = f"{i:03d}"
+            wav = vout / f"{sid}.wav"
+            if wav.exists() and (vout / f"{sid}.json").exists():
+                done_ids.add(i)
+                continue
+            print(f"[voice] {sid} ElevenLabs: {sc['say'][:48]}...")
+            if _elevenlabs_scene(sc["say"], wav):
+                probe = subprocess.run(
+                    ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                     "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
+                    capture_output=True, text=True,
+                )
+                try:
+                    dur = float(probe.stdout.strip())
+                except ValueError:
+                    dur = max(1.0, len(sc["say"].split()) / 2.4)
+                data = {"dur": round(dur, 3), "words": _estimate_words(sc["say"], dur)}
+                (vout / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
+                (vout / f"{sid}.txt").write_text(f"elevenlabs|{sc['say']}", encoding="utf-8")
+                done_ids.add(i)
+            else:
+                print(f"[voice] {sid} ElevenLabs unavailable, Kokoro will cover it")
+    # Kokoro covers everything ElevenLabs did not (or when no EL voice is set).
+    env = {**os.environ, "PYTHONUTF8": "1"}
+    r = subprocess.run([str(VENV_PY), str(STUDIO / "bin" / "voice.py"), str(vdir)], env=env)
+    if r.returncode != 0:
+        raise RuntimeError(f"Kokoro voice step failed (exit {r.returncode})")
+    print(f"[voice] scenes ready: {len(scenes)}")
+
+
+def _run(args: list[str], cwd: Path | None = None) -> None:
+    print("[dm] $", " ".join(args))
+    env = {**os.environ, "PYTHONUTF8": "1"}
+    r = subprocess.run(args, cwd=str(cwd or ROOT), env=env)
+    if r.returncode != 0:
+        raise RuntimeError(f"command failed ({r.returncode}): {' '.join(args)}")
+
+
+def build(topic: str | None = None, style: str = "atlas9x16") -> dict:
+    if not topic:
+        topic = research.pick_topic()
+    print(f"[dm] topic: {topic}")
+    trends = research.fetch_trends(limit=8)
+    notes = "; ".join(trends[:5])
+    script = build_script(topic, style=style, notes=notes)
+    slug = _slug(script["title"])
+    vdir = VIDEOS / slug
+    vdir.mkdir(parents=True, exist_ok=True)
+    (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"[dm] script -> {vdir}")
+    try:
+        n_photo = attach_photos(script, topic, vdir)
+        if n_photo:
+            (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
+            print(f"[photo] {n_photo} real photo(s) lagi")
+    except Exception as exc:  # noqa: BLE001 - photo na mile to map video chalegi
+        print(f"[photo] skip ({exc})")
+
+    voice_scenes(vdir)
+    _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
+    workers = os.environ.get("RENDER_WORKERS", "4")
+    _run(["node", str(STUDIO / "bin" / "render.mjs"), str(vdir), "--size", "1080x1920", "--workers", workers])
+    _run(["node", str(STUDIO / "bin" / "assemble.mjs"), str(vdir)])
+
+    video = vdir / f"{slug}.mp4"
+    if not video.exists():
+        raise RuntimeError(f"final video missing: {video}")
+    yt = {}
+    yt_file = vdir / "youtube.json"
+    if yt_file.exists():
+        try:
+            yt = json.loads(yt_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            yt = {}
+    meta = {
+        "topic": topic,
+        "slug": slug,
+        "title": yt.get("title") or script["youtube"]["title"],
+        "hook": yt.get("hook") or script["youtube"]["hook"],
+        "tags": yt.get("tags") or script["youtube"]["tags"],
+        "hashtags": [f"#{t}" for t in (yt.get("tags") or script["youtube"]["tags"])],
+        "caption": f"{yt.get('hook') or script['youtube']['hook']}\n\n" + " ".join(f"#{t}" for t in (yt.get('tags') or script['youtube']['tags'])),
+        "video": str(video),
+        "style": style,
+        "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "posted": {},
+    }
+    (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    READY.mkdir(parents=True, exist_ok=True)
+    dest = READY / slug
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(vdir, dest, ignore=shutil.ignore_patterns("renders", "renders-preview", ".assemble", "stills", "voice", "cache"))
+    print(f"[dm] ready -> {dest}")
+    meta["ready_dir"] = str(dest)
+    return meta
+
+
+def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instagram: bool = True) -> dict:
+    """Upload a built video. Reuses autopost.youtube / autopost.instagram."""
+    from . import instagram, youtube
+
+    video = Path(meta["video"])
+    # ready/ wali copy hi upload karo (nayi rebuild wahi hoti hai).
+    # meta["video"] docmachine source ko dikhata hai; agar dono me farak ho
+    # to ready/ wali jeetegi, taaki purani file galti se upload na ho.
+    ready_dir0 = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
+    ready_video = ready_dir0 / f"{meta.get('slug', '')}.mp4" if meta.get("slug") else None
+    if ready_video and ready_video.exists():
+        video = ready_video
+    elif ready_dir0.exists():
+        found = sorted(ready_dir0.glob("*.mp4"))
+        if found:
+            video = found[0]
+    if not video.exists():
+        raise FileNotFoundError(f"video not found: {video}")
+    title = meta["title"]
+    if "#shorts" not in title.lower():
+        title = f"{title} #Shorts"
+    description = f"{meta.get('hook', '')}\n\nMade with free tools."
+    caption = meta.get("caption") or f"{meta.get('hook', '')}\n\n{' '.join(meta.get('hashtags', []))}"
+    posted = dict(meta.get("posted") or {})
+    if to_youtube:
+        try:
+            posted["youtube"] = youtube.upload(video, title, description, meta.get("tags", []), privacy)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[dm][youtube] failed: {exc}")
+            posted["youtube_error"] = str(exc)
+    if to_instagram:
+        try:
+            posted["instagram"] = instagram.publish_reel(video, caption)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[dm][instagram] failed: {exc}")
+            posted["instagram_error"] = str(exc)
+    meta["posted"] = posted
+    ready_dir = Path(meta.get("ready_dir") or video.parent)
+    try:
+        meta_file = ready_dir / "meta.json"
+        meta_file.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    # Auto-cleanup safety: agar dono platform par upload fail hua to file rakho.
+    # Success par scheduler purani video folder hata dega (space saaf rahega).
+    return meta

@@ -1,0 +1,394 @@
+"""Buffer + upload scheduler that works whenever the PC is ON.
+
+No fixed morning time. Two simple commands run from Task Scheduler or by hand:
+
+  python -m autopost.scheduler status            buffer + next slot
+  python -m autopost.scheduler build --count 3   make 3 buffer videos, no upload
+  python -m autopost.scheduler tick              upload one if due (for Task Scheduler)
+  python -m autopost.scheduler tick --force      upload the oldest buffer video now
+  python -m autopost.scheduler catchup           on PC ON: catch up missed uploads (max 1/day owed),
+                                                   then top up buffer. Best for logon trigger.
+  python -m autopost.scheduler loop              run forever: build buffer + daily upload
+
+Rules (easy to understand):
+- Upload days: Mon/Wed/Fri/Sun by default (.env UPLOAD_DAYS, e.g. 0,2,4,6).
+-atchup: if PC was off on an upload day, the NEXT time PC is on it uploads
+  one owed video, then tops up the buffer. One upload per calendar day max.
+- 7-8 din chutti / laptop band: kuch upload nahi hoga (no cloud server).
+  PC wapas on hote hi catchup ek owed video upload karega aur buffer bharega.
+  Backlog ek saath nahi upload hoga (roz 1 hi, taaki spam/acount risk na ho).
+- Buffer: PC ON time mein BUFFER_TARGET (default 3, holiday se pehle 5-7 badha sakte ho)
+  videos pehle se bana kar rakhega.
+
+.env keys: BUFFER_TARGET, UPLOAD_DAYS (e.g. 0,2,4,6)
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import config, dm_pipeline, learn
+
+ROOT = config.ROOT
+READY = ROOT / "ready"
+STATE_FILE = ROOT / "buffer_state.json"
+
+
+def _load_state() -> dict:
+    if STATE_FILE.exists():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+    return {}
+
+
+def _save_state(state: dict) -> None:
+    STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+VIDEOS_DIR = ROOT / "docmachine" / "videos"
+
+
+def _remove_posted_video(meta: dict) -> None:
+    """Upload ke baad purani video folder hatao (space saaf rakho).
+
+    Sirf tab hatao jab YouTube ya Instagram me se kam se kam ek par
+    success aaya ho. Folder hata ne se pehle meta ka chhota record
+    posted_log.json me rahega (title + ids), taaki history na khoye.
+    """
+    posted = (meta.get("posted") or {})
+    if not (posted.get("youtube") or posted.get("instagram")):
+        print("[cleanup] upload fail hua, video rakhi gayi hai")
+        return
+    # 1) Chhota history record save karo
+    log_file = ROOT / "posted_log.json"
+    try:
+        log = json.loads(log_file.read_text(encoding="utf-8")) if log_file.exists() else []
+    except Exception:
+        log = []
+    log.append({
+        "title": meta.get("title"),
+        "slug": meta.get("slug"),
+        "posted": posted,
+        "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    })
+    try:
+        log_file.write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    # 2) ready/ aur docmachine/videos/ dono copy hatao
+    slug = meta.get("slug", "")
+    for folder in [
+        Path(meta.get("_ready_dir") or str(READY / slug)),
+        VIDEOS_DIR / slug if slug else None,
+    ]:
+        if folder and folder.exists() and folder.is_dir():
+            try:
+                shutil.rmtree(folder)
+                print(f"[cleanup] hata diya: {folder.name}")
+            except Exception as exc:
+                print(f"[cleanup] hata nahi paya {folder}: {exc}")
+
+
+def clean_space() -> int:
+    """Purane posted videos aur bade faltu files hatao (manual safety)."""
+    removed = 0
+    for meta in ready_videos():
+        if (meta.get("posted") or {}).get("youtube") or (meta.get("posted") or {}).get("instagram"):
+            _remove_posted_video(meta)
+            removed += 1
+    # docmachine/videos me renders/cache junk (voice rakho, renders hatao)
+    if VIDEOS_DIR.exists():
+        for vdir in VIDEOS_DIR.iterdir():
+            if not vdir.is_dir():
+                continue
+            for sub in ("renders", "renders-preview", ".assemble", "stills"):
+                p = vdir / sub
+                if p.exists():
+                    shutil.rmtree(p, ignore_errors=True)
+    print(f"[cleanup] {removed} posted video(s) saaf ki")
+    return 0
+
+
+def ready_videos() -> list[dict]:
+    """Buffer entries (videos with a final mp4) oldest first."""
+    out = []
+    if not READY.exists():
+        return out
+    for d in sorted(READY.iterdir(), key=lambda p: p.stat().st_mtime):
+        if not d.is_dir():
+            continue
+        meta_file = d / "meta.json"
+        if not meta_file.exists():
+            continue
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        video = Path(meta.get("video") or "")
+        # ready/ copies keep the mp4; meta["video"] still points at docmachine/videos/<slug>
+        if not video.exists():
+            candidates = sorted(d.glob("*.mp4"))
+            if candidates:
+                video = candidates[0]
+                meta["video"] = str(video)
+        if video.exists():
+            meta["_ready_dir"] = str(d)
+            out.append(meta)
+    return out
+
+
+def pending_videos() -> list[dict]:
+    return [m for m in ready_videos() if not (m.get("posted") or {}).get("youtube") and not (m.get("posted") or {}).get("instagram")]
+
+
+def buffer_target() -> int:
+    try:
+        return max(1, int(config.get("BUFFER_TARGET", "3") or 3))
+    except ValueError:
+        return 3
+
+
+def upload_days() -> list[int]:
+    raw = config.get("UPLOAD_DAYS", "0,2,4,6") or "0,2,4,6"
+    days = []
+    for part in raw.split(","):
+        part = part.strip()
+        if part.isdigit() and 0 <= int(part) <= 6:
+            days.append(int(part))
+    return days or [0, 2, 4, 6]
+
+
+def upload_hour() -> int:
+    try:
+        return int(config.get("UPLOAD_HOUR", "7") or 7) % 24
+    except ValueError:
+        return 7
+
+
+def upload_minute() -> int:
+    try:
+        return int(config.get("UPLOAD_MINUTE", "0") or 0) % 60
+    except ValueError:
+        return 0
+
+
+def next_slot(now: datetime | None = None) -> datetime:
+    now = now or datetime.now()
+    days = set(upload_days())
+    h, m = upload_hour(), upload_minute()
+    for offset in range(8):
+        day = (now + timedelta(days=offset)).date()
+        if day.weekday() not in days:
+            continue
+        slot = datetime(day.year, day.month, day.day, h, m)
+        if slot > now:
+            return slot
+    return now + timedelta(days=1)
+
+
+def top_up(target: int | None = None) -> int:
+    """Build videos until the buffer holds `target` unposted videos."""
+    target = target or buffer_target()
+    made = 0
+    while len(pending_videos()) + made < target:
+        print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
+        dm_pipeline.build()
+        made += 1
+    print(f"[buffer] ready: {len(pending_videos())} unposted video(s) in buffer")
+    return made
+
+
+def _owed_upload_days(state: dict, now: datetime | None = None) -> list[str]:
+    """Upload days (YYYY-MM-DD) since last upload that had no upload yet."""
+    now = now or datetime.now()
+    days = set(upload_days())
+    last = state.get("last_upload_day", "")
+    if not last:
+        # First run: purane din ginna nahi hai. Sirf kal + aaj dekho.
+        start = (now - timedelta(days=1)).date()
+        owed = []
+        for offset in (1, 0):
+            d = (now - timedelta(days=offset)).date()
+            if d >= start and d.weekday() in days:
+                owed.append(d.strftime("%Y-%m-%d"))
+        return sorted(owed)
+    # Search back from today; anything after last upload that was an upload day is owed.
+    owed = []
+    for offset in range(0, 31):
+        d = (now - timedelta(days=offset)).date()
+        if d.weekday() not in days:
+            continue
+        key = d.strftime("%Y-%m-%d")
+        if key <= last:
+            continue
+        owed.append(key)
+    return sorted(owed)[:1]  # status me sirf ye dikhao ki owed hai ya nahi; catchup roz 1 hi upload karega
+
+
+def run_weekly_learn() -> int:
+    result = learn.run_trial_once()
+    print(f"[learn] weekly winner={result.get('last_trial', {}).get('winner')}")
+    return 0
+
+
+def _maybe_weekly_learn(state: dict) -> None:
+    """Hafte me ek baar style trial chalao (Monday ya 7 din baad).
+
+    Alag FacelessLearn task ki zaroorat nahi — catchup (logon) se hi
+    chalega. Trial fail ho to bhi catchup nahi rukta.
+    """
+    today = datetime.now().date()
+    last = state.get("last_learn_day", "")
+    try:
+        last_date = datetime.strptime(last, "%Y-%m-%d").date() if last else None
+    except Exception:
+        last_date = None
+    due = last_date is None or (today - last_date).days >= 7
+    if not due:
+        return
+    print("[learn] weekly trial chal raha hai...")
+    try:
+        result = learn.run_trial_once()
+        print(f"[learn] winner={result.get('last_trial', {}).get('winner')}")
+    except Exception as exc:
+        print(f"[learn] trial fail (ignore): {exc}")
+    state["last_learn_day"] = today.strftime("%Y-%m-%d")
+    _save_state(state)
+
+
+def catchup() -> int:
+    """PC ON hote hi chalao: owed upload (max 1) + buffer top-up."""
+    state = _load_state()
+    _maybe_weekly_learn(state)
+    now = datetime.now()
+    today_key = now.strftime("%Y-%m-%d")
+    owed = _owed_upload_days(state, now)
+    print(f"[catchup] owed upload days: {owed or 'none'} buffer={len(pending_videos())}/{buffer_target()}")
+    # Ek din mein max ek upload, chahe kitne din miss hue hon
+    if owed and state.get("last_upload_day", "") != today_key:
+        if not pending_videos():
+            top_up()
+        pending = pending_videos()
+        if pending:
+            meta = pending[0]
+            print(f"[catchup] uploading owed video: {meta.get('title')}")
+            posted_meta = dm_pipeline.post(meta, "public", True, True)
+            posted = posted_meta.get("posted") or {}
+            if posted.get("youtube") or posted.get("instagram"):
+                state["last_upload_day"] = today_key
+                state["last_upload_slug"] = meta.get("slug", "")
+                _save_state(state)
+                print("[catchup] upload done")
+                _remove_posted_video(posted_meta)
+            else:
+                print(f"[catchup] upload failed, retry next time: {posted.get('youtube_error','')} {posted.get('instagram_error','')}")
+                return 1
+        else:
+            print("[catchup] buffer empty, could not build")
+            return 1
+    else:
+        print("[catchup] no upload owed today")
+    top_up()
+    return 0
+
+
+def tick(force: bool = False) -> int:
+    """Upload the oldest buffered video if an upload slot is due (or --force)."""
+    state = _load_state()
+    now = datetime.now()
+    today_key = now.strftime("%Y-%m-%d")
+    last_day = state.get("last_upload_day", "")
+    due = force or (last_day != today_key and now.weekday() in upload_days()
+                    and (now.hour, now.minute) >= (upload_hour(), upload_minute()))
+    if not due:
+        print(f"[tick] no upload due now (next slot {next_slot(now)})")
+        return 0
+    pending = pending_videos()
+    if not pending:
+        print("[tick] buffer empty, building videos first")
+        top_up()
+        pending = pending_videos()
+    if not pending:
+        print("[tick] still nothing to upload")
+        return 1
+    meta = pending[0]
+    print(f"[tick] uploading: {meta.get('title')}")
+    posted_meta = dm_pipeline.post(meta, "public", True, True)
+    posted = posted_meta.get("posted") or {}
+    if not (posted.get("youtube") or posted.get("instagram")):
+        print(f"[tick] upload failed (see {posted.get('youtube_error', '')} {posted.get('instagram_error', '')}); will retry")
+        return 1
+    state["last_upload_day"] = today_key
+    state["last_upload_slug"] = meta.get("slug", "")
+    _save_state(state)
+    _remove_posted_video(posted_meta)
+    return 0
+
+
+def loop() -> int:
+    """Forever: top up the buffer, then sleep until the next slot/tick check."""
+    print("[loop] scheduler started (Ctrl+C to stop)")
+    while True:
+        try:
+            top_up()
+            tick()
+        except Exception as exc:  # noqa: BLE001 - keep the loop alive
+            print(f"[loop] error: {exc}")
+        now = datetime.now()
+        wake = min(next_slot(now), now + timedelta(minutes=30))
+        wait = max(60, int((wake - now).total_seconds()))
+        print(f"[loop] next check in {wait // 60} min")
+        time.sleep(wait)
+
+
+def status() -> int:
+    pend = pending_videos()
+    print(f"buffer: {len(pend)} unposted video(s) (target {buffer_target()})")
+    for m in pend:
+        print(f"  - {m.get('created', '?')}  {m.get('title')}")
+    print(f"upload days: {upload_days()} (Mon=0 .. Sun=6)")
+    print(f"owed uploads: {_owed_upload_days(_load_state()) or 'none'}")
+    print(f"next upload slot: {next_slot()}  (agar PC on hua to catchup turant upload karega)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="scheduler", description="Buffer + weekly upload scheduler")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_status = sub.add_parser("status", help="show buffer and next slot")
+    p_status.set_defaults(func=lambda a: status())
+
+    p_build = sub.add_parser("build", help="top up the buffer (build videos, no upload)")
+    p_build.add_argument("--count", type=int, default=0, help="buffer target to reach")
+    p_build.set_defaults(func=lambda a: (top_up(a.count or None), 0)[1])
+
+    p_tick = sub.add_parser("tick", help="upload one due video (Task Scheduler entry point)")
+    p_tick.add_argument("--force", action="store_true", help="upload now regardless of slot")
+    p_tick.set_defaults(func=lambda a: tick(a.force))
+
+    p_learn = sub.add_parser("learn", help="run a style trial and update learnings (weekly)")
+    p_learn.set_defaults(func=lambda a: run_weekly_learn())
+
+    p_catchup = sub.add_parser("catchup", help="on PC ON: upload one owed video (if any) + top up buffer")
+    p_catchup.set_defaults(func=lambda a: catchup())
+
+    p_clean = sub.add_parser("clean", help="purane posted videos hatao, space saaf karo")
+    p_clean.set_defaults(func=lambda a: clean_space())
+
+    p_loop = sub.add_parser("loop", help="run forever (build buffer + daily upload)")
+    p_loop.set_defaults(func=lambda a: loop())
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,37 @@
+# The Documentary Machine: free starter (map documentaries)
+
+Make your first map documentary tonight: "All Roads Lead to Rome", a narrated history film with animated
+campaign routes on a parchment map, rendered on your own computer.
+This free starter has the full studio engine and ONE style engine (Atlas). The full course has all 26,
+including Night Map, Old Masters battles and Empire.
+
+## Start here
+
+1. Install Node.js 20+, Python 3.11+ and FFmpeg (free lesson 2 on the course page shows how).
+2. Put this `studio/` folder and the `videos/` folder inside one project folder, for example `my-channel/`.
+3. Open a terminal in `my-channel/`, run `claude` (Claude Code), and say:
+   > Read studio/CLAUDE.md and set up this studio: npm install and npx playwright install chromium-headless-shell inside studio/, pip install kokoro-onnx faster-whisper soundfile numpy scipy, python studio/bin/music.py, then node studio/bin/check.mjs --fetch until everything is ready.
+4. Make the film: `node studio/bin/make.mjs videos/sample-atlas`
+5. Watch the MP4 in `videos/sample-atlas/`. You made that.
+6. Now make your own: ask Claude Code
+   > Read studio/CLAUDE.md and studio/styles/atlas/TEMPLATES.md. Write videos/my-first-map/script.json:
+   > a 2-minute Atlas documentary about <your topic>, with routes, arrows and labels on the map. Then make it.
+
+## What this starter has
+
+| | Free starter | Full course |
+|---|---|---|
+| Studio engine (voice, render, music, captions, chapters) | yes | yes |
+| Style engines | 1 (Atlas maps) | 26 |
+| Sample scripts | the Atlas film and the Atlas tour | every style, plus the 5, 15 and 60-minute films |
+| Lessons | 2 free | 28 |
+| Handbook, Style Book, Documentary Vault (106 plans) | no | yes |
+
+studio/CLAUDE.md mentions all 26 styles. Only Atlas is in this starter; the others come with the course:
+https://classifiedlearn.com/shop/documentary-machine/
+
+## Licences
+
+The studio code is yours to use for your own videos. Fonts are SIL Open Font License. Map data: Natural Earth
+(public domain). Voice: Kokoro (Apache 2.0). Music: synthesised by music.py, free to use.
+Please do not resell or share the studio itself.

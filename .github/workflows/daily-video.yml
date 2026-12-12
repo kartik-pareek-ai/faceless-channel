@@ -1,0 +1,117 @@
+name: Daily video
+
+# FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes.
+# This workflow uses ~15-25 min/day when it builds a video, 1-2 min when it only uploads.
+# Schedule runs in UTC. 01:30 UTC = 07:00 IST. Buffer is topped up so a late/dropped
+# run never means a missed upload day. Runs only from the default branch.
+
+on:
+  schedule:
+    - cron: "30 1 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "catchup = buffer + upload due video | build = only top up buffer"
+        type: choice
+        options: [catchup, build]
+        default: catchup
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-video
+  cancel-in-progress: false
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      BUFFER_TARGET: "3"
+      RENDER_WORKERS: "2"
+      PYTHONPATH: ${{ github.workspace }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Restore buffer state (uploaded videos aur state agle din ke liye)
+        uses: actions/cache@v4
+        with:
+          path: |
+            buffer_state.json
+            ready
+            posted_log.json
+          key: faceless-buffer-${{ github.run_id }}
+          restore-keys: |
+            faceless-buffer-
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: cloud/requirements-cloud.txt
+
+      - name: Install Python deps
+        run: pip install -r cloud/requirements-cloud.txt
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docmachine/studio/package-lock.json
+
+      - name: Install ffmpeg + Chromium deps
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ffmpeg
+          cd docmachine/studio && npm ci && npx playwright install --with-deps chromium-headless-shell
+
+      - name: Voice model (Kokoro ~350 MB, free download)
+        run: |
+          cd docmachine/studio
+          if [ ! -f models/kokoro-v1.0.onnx ]; then node bin/check.mjs --fetch; fi
+
+      - name: Write secrets (sirf runner par, repo me kabhi nahi)
+        env:
+          ENV_FILE: ${{ secrets.FACELESS_ENV }}
+          YT_TOKEN: ${{ secrets.YT_TOKEN_JSON }}
+          YT_SECRET: ${{ secrets.YT_CLIENT_SECRET_JSON }}
+        run: |
+          printf '%s' "$ENV_FILE" > .env
+          printf '%s' "$YT_TOKEN" > youtube_token.json
+          printf '%s' "$YT_SECRET" > youtube_client_secret.json
+          chmod 600 .env youtube_token.json youtube_client_secret.json
+          grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
+
+      - name: Run (catchup / build)
+        run: |
+          if [ "${{ github.event.inputs.mode || 'catchup' }}" = "build" ]; then
+            python -m autopost.scheduler build
+          else
+            python -m autopost.scheduler catchup
+          fi
+
+      - name: Save buffer for tomorrow
+        if: always()
+        uses: actions/cache@v4
+        with:
+          path: |
+            buffer_state.json
+            ready
+            posted_log.json
+          key: faceless-buffer-${{ github.run_id }}
+
+      - name: Keep schedule alive (60-day rule — har run ek chhota commit karta hai)
+        if: always()
+        run: |
+          date -u +"%Y-%m-%d %H:%M UTC" > .last-run.txt
+          git config user.name "faceless-bot"
+          git config user.email "faceless-bot@users.noreply.github.com"
+          git add .last-run.txt buffer_state.json posted_log.json learnings.json style_trials.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -m "chore: daily run $(date -u +%Y-%m-%d)" && git push

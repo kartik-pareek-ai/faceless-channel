@@ -1,0 +1,17 @@
+.venv/
+output/
+.env
+youtube_token.json
+youtube_client_secret.json
+__pycache__/
+*.pyc
+topics_used.txt
+# Videos aur badi files repo me nahi jayengi (GitHub 100 MB limit)
+ready/
+docmachine/videos/
+*.mp4
+# Kokoro voice model (~350 MB) — workflow check.mjs --fetch se khud download karega
+docmachine/studio/models/*.onnx
+docmachine/studio/models/*.bin
+docmachine/studio/node_modules/
+*.log

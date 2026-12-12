@@ -1,0 +1,14 @@
+/* Every font is open-licensed (SIL OFL) and ships with the studio, so renders never need the network. */
+@font-face{font-family:'Anton';src:url(fonts/Anton-Regular.ttf)}
+@font-face{font-family:'Inter';src:url(fonts/Inter.ttf);font-weight:100 900}
+@font-face{font-family:'Hand';src:url(fonts/ArchitectsDaughter-Regular.ttf)}
+@font-face{font-family:'Caveat';src:url(fonts/Caveat.ttf);font-weight:400 700}
+@font-face{font-family:'DocSerif';src:url(fonts/Cormorant.ttf);font-weight:300 700}
+@font-face{font-family:'Mono';src:url(fonts/JetBrainsMono.ttf);font-weight:100 800}
+@font-face{font-family:'Pixel';src:url(fonts/Silkscreen-Regular.ttf)}
+@font-face{font-family:'PixelB';src:url(fonts/Silkscreen-Bold.ttf)}
+@font-face{font-family:'Bagel';src:url(fonts/BagelFatOne-Regular.ttf)}
+@font-face{font-family:'Slab';src:url(fonts/AlfaSlabOne-Regular.ttf)}
+@font-face{font-family:'Archivo';src:url(fonts/ArchivoBlack-Regular.ttf)}
+@font-face{font-family:'Jost';src:url(fonts/Jost.ttf);font-weight:100 900}
+@font-face{font-family:'Oleo';src:url(fonts/OleoScript-Bold.ttf)}

@@ -1,0 +1,20 @@
+{
+  "name": "documentary-machine-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Turn a script into a finished YouTube documentary, every frame drawn in code.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "npx playwright install chromium-headless-shell",
+    "check": "node bin/check.mjs",
+    "voice": "node bin/voice.mjs",
+    "plan": "node bin/plan.mjs",
+    "stills": "node bin/stills.mjs",
+    "render": "node bin/render.mjs",
+    "assemble": "node bin/assemble.mjs",
+    "thumb": "node bin/thumb.mjs",
+    "make": "node bin/make.mjs"
+  },
+  "dependencies": { "playwright-core": "~1.63.0" }
+}
