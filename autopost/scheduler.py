@@ -12,7 +12,7 @@ No fixed morning time. Two simple commands run from Task Scheduler or by hand:
 
 Rules (easy to understand):
 - Upload days: every day by default (.env UPLOAD_DAYS, e.g. 0,1,2,3,4,5,6).
--atchup: if PC was off on an upload day, the NEXT time PC is on it uploads
+- Catchup: if PC was off on an upload day, the NEXT time PC is on it uploads
   one owed video, then tops up the buffer. One upload per calendar day max.
 - 7-8 din chutti / laptop band: kuch upload nahi hoga (no cloud server).
   PC wapas on hote hi catchup ek owed video upload karega aur buffer bharega.

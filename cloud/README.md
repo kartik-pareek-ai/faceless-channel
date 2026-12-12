@@ -7,8 +7,9 @@ PC band ho tab bhi video banegi aur upload hogi. Koi paisa nahi lagta.
 - Roz subah 7:00 IST (01:30 UTC) par GitHub ek chhota Linux computer deta hai.
 - Us par wahi purana kaam chalta hai: topic → script → voice → Atlas video → upload.
 - Private repo par GitHub har mahine **$12 free compute** deta hai
-  (~2,000 minutes). Ek video banane me ~15-25 min lagta hai, upload-only din
-  me 1-2 min. Mahine ka kharcha free limit ke andar aata hai.
+  (~2,000 minutes). Ek video banane me ~3-4 min, poora din (1 upload +
+  1 nayi video) ~8 min. Mahine ka kharcha ~250 min — free limit ke andar.
+- **Roz 1 upload** (7 din / hafta, 7:00 IST). Ek din me 2 kabhi nahi.
 - Schedule kabhi-kabhi thoda late ho sakta hai — isliye buffer me 3 videos
   pehle se ready rehte hain. Ek din miss hua to agle din catchup 1 video
   upload karega (roz max 1 hi, backlog ek saath nahi).
@@ -42,7 +43,11 @@ PC band ho tab bhi video banegi aur upload hogi. Koi paisa nahi lagta.
   update karna padega.
 - **Instagram token** ~60 din me expire hota hai (Feb 2027 tak) — phir refresh.
 - **Space saaf:** upload ke baad purani video folder khud delete hoti hai
-  (`scheduler._remove_posted_video`), local aur cloud dono par basah saaf rehta hai.
+  (`scheduler._remove_posted_video`), local aur cloud dono par space saaf rehta hai.
+- **Buffer cache:** bani hui videos GitHub cache me rehti hain (10 GB limit,
+  abhi ~100 MB). Purane cache GitHub khud hata deta hai, kuch karna nahi hota.
+- **Repeat topic nahi:** chune gaye topic `topics_used.txt` me judte hain aur
+  git me commit hote hain, isliye cloud bhi purana topic dobara nahi leta.
 
 ## Alternative (agar Actions band ho jaye)
 

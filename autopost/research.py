@@ -79,6 +79,31 @@ def _topic_queue() -> list[str]:
     ]
 
 
+def _remember_topic(topic: str) -> None:
+    """Chuna hua topic yaad rakho, taaki dobara na aaye (cloud par bhi).
+
+    File chhoti text file hai (topics_used.txt); workflow ise cache aur
+    git me rakhta hai, isliye cloud run bhi purane topics bhoolta nahi.
+    """
+    txt = re.sub(r"\s+", " ", (topic or "")).strip().lower()
+    if not txt:
+        return
+    try:
+        used = set()
+        if config.USED_TOPICS_FILE.exists():
+            used = {
+                ln.strip().lower()
+                for ln in config.USED_TOPICS_FILE.read_text(encoding="utf-8").splitlines()
+                if ln.strip()
+            }
+        if txt in used:
+            return
+        with open(config.USED_TOPICS_FILE, "a", encoding="utf-8") as handle:
+            handle.write(txt + "\n")
+    except Exception as exc:  # noqa: BLE001 - history save fail ho to video ruke nahi
+        print(f"[research] used-topic save fail ({exc})")
+
+
 def _clean_topic(s: str) -> str:
     """LLM topic ko saaf karo: JSON ghusa ho ya quotes hon to sirf topic rakho."""
     import json as _json
@@ -142,13 +167,23 @@ def pick_topic() -> str:
     """One unused topic: LLM choice from trends+queue, else queue, else evergreen."""
     queue = _topic_queue()
     trends = fetch_trends()
-    candidates = list(dict.fromkeys(EVERGREEN + queue))
+    used = set()
+    if config.USED_TOPICS_FILE.exists():
+        used = {
+            ln.strip().lower()
+            for ln in config.USED_TOPICS_FILE.read_text(encoding="utf-8").splitlines()
+            if ln.strip()
+        }
+    fresh = [t for t in EVERGREEN if t.strip().lower() not in used]
+    candidates = list(dict.fromkeys((fresh or EVERGREEN) + queue))
     picked = _llm_pick(candidates, trends)
     if picked:
         print(f"[research] picked: {picked}")
+        _remember_topic(picked)
         return picked
     if queue:
         print(f"[research] picked from queue: {queue[0]}")
+        _remember_topic(queue[0])
         return queue[0]
     topic = random.choice(EVERGREEN)
     print(f"[research] picked evergreen: {topic}")

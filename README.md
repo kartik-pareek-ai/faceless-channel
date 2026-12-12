@@ -1,6 +1,12 @@
-# autopost — free YouTube Shorts + Instagram Reels bot (HyperFrames engine)
+# autopost — free YouTube Shorts + Instagram Reels bot (Atlas engine)
 
 Ek topic do, video ban ke dono jagah upload ho jayegi.
+
+> **Ab roz ka kaam cloud par chalta hai (100% free GitHub Actions).**
+> Roz 7:00 IST par 1 video banti hai aur YouTube + Instagram par upload hoti hai.
+> Deploy aur dekh-rekh: `cloud/README.md`. Neeche wali purani HyperFrames
+> commands ab backup/manual ke liye hain.
+
 
 ## Naya setup (HyperFrames)
 
