@@ -27,7 +27,12 @@ topic (research / topics.txt)
 - **Other styles:** `atlas9x16` (purana map wala look, browser render) aur `cartoon9x16`
   backup ke liye rakhe hain.
 - **Photos:** Wikimedia/Openverse se (free). Photo na mile to map scene chalega.
-- **Voice:** pehle ElevenLabs try hota hai (key + apni voice id ho to), fail ho to Kokoro. Video hamesha complete hoti hai.
+- **Voice:** Kokoro local, free (`bm_lewis`). Har scene ka word timing whisper se aata hai,
+  isliye captions bolne ke saath match karte hain.
+- **Maps:** asli map data repo me hai (`docmachine/studio/data/world.json`, Natural Earth,
+  305 KB). Map scene pencil se draw hota hai: pehle desh ki rekha, phir route, phir pin aur naam.
+- **Music:** story ke mood se khud chunti hai (calm / mystery / epic / warm / cosmos).
+  Fix karna ho to script me `"music": "epic"` likh do.
 - **Rule:** video tabhi "done" hoti hai jab YouTube **aur** Instagram dono par chali jaye. Ek platform fail ho to sirf wahi dobara try hota hai, dusra duplicate nahi hota. Dono done par folder khud delete ho jata hai.
 - **1 upload/day per platform.** Roz 7:00 IST, hafte ke 7 din. Backlog ek saath nahi jata.
 - **Learning:** weekly style trial (atlas vs cartoon) `learnings.json` update karta hai, aur wo lessons agle script ke prompt me judte hain. Chuna gaya topic `topics_used.txt` me likha jata hai taaki repeat na ho.
