@@ -1,41 +1,58 @@
-# Faceless Channel — free YouTube Shorts + Instagram Reels (paper-collage engine)
+# SabScene Daily — free paper-collage Shorts for YouTube + Instagram
 
-Ek topic do, video ban ke dono jagah upload ho jayegi.
+Ek topic do, ek short video ban ke YouTube **aur** Instagram Reel dono par upload ho jayi.
+Sab kuch free chalta hai: koi paid server nahi, koi paid API nahi.
 
 > **Roz ka kaam cloud par chalta hai (100% free GitHub Actions).**
-> Roz 7:00 IST par 1 video banti hai aur YouTube + Instagram par upload hoti hai.
+> Roz 7:00 IST par 1 video banti hai, dono platform par jati hai, phir uska folder khud delete hota hai.
 > Deploy aur dekh-rekh: `cloud/README.md`.
 
-## Live system (paper collage)
+## About the channel
+
+- **Naam:** SabScene Daily
+- **Handle:** `@sabscene.daily` (Instagram live, YouTube par bhi yahi handle rakhna hai)
+- **Kya milta hai:** har din ek chhoti sachi kahani — history, geography, trade, science.
+  Har story paper-collage look me banti hai, pencil se banay hue chitra ke saath.
+- **Format:** 1080x1920 vertical, 30-55 second, English narration (`bm_lewis`), on-screen captions.
+
+## How one video is made
 
 ```
 topic (research / topics.txt)
-  -> script (free LLM, 6-8 scenes + on-screen text)
-  -> voice (Kokoro local free)  -> voice/NNN.wav + word timings
+  -> script (free LLM, 7-9 scenes + on-screen text + drawing keywords)
+  -> voice (Kokoro local, free)      -> voice/NNN.wav + word timings
   -> autopost/paper.py (Pillow frames + ffmpeg) -> MP4 1080x1920
   -> YouTube Shorts upload -> Instagram Reel upload
 ```
 
-- **Style:** `paper9x16` ab default hai (`.env` me `VIDEO_STYLE` se badal sakte ho).
-  Look: aged cream paper, torn paper cards, tape, halftone dots, ink wash, ek crimson
-  accent, bada condensed type. Ye look char video skills se liya gaya hai — Bang Motion,
-  Vox Explainer, Huashu Art Motion, Claude Drawing — par render code me hota hai
-  (Pillow + ffmpeg), isliye browser ya paid key ki zaroorat nahi.
-- **Photos:** paper style me photos nahi lagti (sab code se banta hai). `atlas9x16`
-  par photos Wikimedia/Openverse se aati hain.
+## What a video looks like
 
-- **Other styles:** `atlas9x16` (purana map wala look, browser render) aur `cartoon9x16`
-  backup ke liye rakhe hain.
-- **Photos:** Wikimedia/Openverse se (free). Photo na mile to map scene chalega.
-- **Voice:** Kokoro local, free (`bm_lewis`). Har scene ka word timing whisper se aata hai,
-  isliye captions bolne ke saath match karte hain.
+- **Paper look:** aged cream paper, torn paper cards, tape, halftone dots, ink wash,
+  ek crimson accent, bada condensed type. Sab code se banta hai (Pillow + ffmpeg),
+  isliye browser, paid key ya internet ki zaroorat nahi.
+- **Pencil drawings (live):** jis cheez ki baat ho rahi hai wahi banti hai — ship, port,
+  coin, temple, crown, sword, elephant, train, rocket, 40+ drawing. Line 15 frame
+  per second me stroke-by-stroke aati hai, isliye asli drawing dikhti hai.
+  Drawings ka source `autopost/sketch.py` hai.
 - **Maps:** asli map data repo me hai (`docmachine/studio/data/world.json`, Natural Earth,
-  305 KB). Map scene pencil se draw hota hai: pehle desh ki rekha, phir route, phir pin aur naam.
+  305 KB, offline). Map bhi pencil se banta hai — pehle desh ki rekha, phir wash
+  (purane border ke liye kai desh ek saath), phir route, pin aur naam.
 - **Music:** story ke mood se khud chunti hai (calm / mystery / epic / warm / cosmos).
   Fix karna ho to script me `"music": "epic"` likh do.
-- **Rule:** video tabhi "done" hoti hai jab YouTube **aur** Instagram dono par chali jaye. Ek platform fail ho to sirf wahi dobara try hota hai, dusra duplicate nahi hota. Dono done par folder khud delete ho jata hai.
-- **1 upload/day per platform.** Roz 7:00 IST, hafte ke 7 din. Backlog ek saath nahi jata.
-- **Learning:** weekly style trial (atlas vs cartoon) `learnings.json` update karta hai, aur wo lessons agle script ke prompt me judte hain. Chuna gaya topic `topics_used.txt` me likha jata hai taaki repeat na ho.
+- **Photos:** paper style me photos nahi lagti (sab code se banta hai). `atlas9x16`
+  par photos Wikimedia/Openverse se aati hain.
+- **Other styles:** `atlas9x16` (purana map wala browser render) aur `cartoon9x16`
+  backup ke liye rakhe hain. Default `paper9x16` hai.
+- **Speed:** ek 30-55s video ka render is PC par ~3 minute, GitHub runner par ~4 minute.
+  Map aur drawing frames 15 fps par bante hain, baaki scenes still + slow zoom.
+
+## Rules the robot follows
+
+- Video tabhi "done" hoti hai jab YouTube **aur** Instagram dono par jaye. Ek platform fail ho
+  to sirf wahi dobara try hota hai, dusra duplicate nahi hota. Dono done par folder khud delete.
+- 1 upload/day per platform. Roz 7:00 IST, hafte ke 7 din. Backlog ek saath nahi jata.
+- Weekly style trial `learnings.json` update karta hai, aur wo lessons agle script ke prompt me
+  judte hain. Chuna gaya topic `topics_used.txt` me likha jata hai taaki repeat na ho.
 
 ## Setup (local, manual/test ke liye)
 
