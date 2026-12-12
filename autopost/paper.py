@@ -27,6 +27,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
+from . import sketch
+
 W, H = 1080, 1920
 FPS = 30
 LEAD = 0.32          # silence before the narrator starts in a scene
@@ -452,14 +454,28 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
             ld.line([(x + 1.4, y + 1.2) for x, y in part], fill=(30, 40, 62, 60), width=1)
 
     hot = sc.get("highlight") or ["IND"]
-    hot = hot[0] if isinstance(hot[0], str) else "IND"
-    if progress > 0.58:
-        alpha = int(66 * min(1.0, (progress - 0.58) / 0.18))
+    if isinstance(hot, str):
+        hot = [hot]
+    known = {c["i"] for c in world()}
+    hot = [str(h).upper() for h in hot if isinstance(h, str) and str(h).upper() in known] or ["IND"]
+    if progress > 0.5:
+        alpha = int(72 * min(1.0, (progress - 0.5) / 0.18))
         for country in world():
-            if country["i"] != hot:
+            if country["i"] not in hot:
                 continue
             for ring in country["p"]:
                 ld.polygon([project(x, y) for x, y in ring], fill=(*RED, alpha))
+    # many countries at once means a border of that time, so the edge is inked
+    if len(hot) > 1 and progress > 0.74:
+        edge = max(0.0, min(1.0, (progress - 0.74) / 0.16))
+        for country in world():
+            if country["i"] not in hot:
+                continue
+            for ring in country["p"]:
+                line = [project(x, y) for x, y in ring]
+                cut = int(len(line) * edge)
+                if cut > 1:
+                    dashed_curve(ld, line[:cut] or line[:2], (*RED, 210), 6, 16, 10)
 
     if len(pts) >= 2 and progress > 0.72:
         dashed_curve(ld, [project(x, y) for x, y in pts], RED, 8, 20, 13)
@@ -488,6 +504,59 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
         caps(d, (px0 + 42, py1 - 74), sc["caption"].upper()[:40], 24, GREY)
 
 
+
+def _caps_center(d, cx: float, y: float, text: str, size: int, fill) -> None:
+    f = font("body", size)
+    out = text.upper()
+    w = sum(f.getlength(ch) + 3.4 for ch in out)
+    x = cx - w / 2
+    for ch in out:
+        d.text((x, y), ch, font=f, fill=fill)
+        x += f.getlength(ch) + 3.4
+
+
+def scene_draw(img, d, sc, idx, total, progress: float = 1.0):
+    """Paper plate with one or two pencil drawings that arrive stroke by stroke."""
+    _header(d, sc.get("kicker", "THE PICTURE"))
+    panel = (86, 280, W - 86, SAFE_BOTTOM - 130)
+    torn_card(img, panel, CARD, seed=idx + 3, rot=-0.6)
+    tape(img, panel[0] + 120, panel[1] + 6, 200, -16)
+    tape(img, panel[2] - 120, panel[3] - 6, 200, 16)
+    x0, y0, x1, y1 = panel
+    icons = [n for n in (sc.get("icons") or []) if n in sketch.ICONS][:2] or ["book"]
+    labels = sc.get("labels") or []
+
+    top = y0 + 46
+    if sc.get("title"):
+        f, lines = fit(sc["title"].upper(), "heavy", 66, x1 - x0 - 130, 2)
+        block(d, ((x0 + x1) / 2, top), lines, f, INK, 1.0, "center")
+        top += len(lines) * int(66 * 1.02) + 26
+
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    n = len(icons)
+    gw = (x1 - x0 - 100) / n
+    space = y1 - top - 140
+    ih = min(space, gw * 1.15)
+    drop = max(0.0, (space - ih) / 2)
+    for i, name in enumerate(icons):
+        bx = x0 + 50 + i * gw
+        box = (bx + 16, top + 14 + drop, bx + gw - 16, top + 14 + drop + ih)
+        sketch.draw(ld, name, box, progress, random.Random(idx * 17 + i * 5 + 3), INK, 7)
+        label = str(labels[i] if i < len(labels) else name.replace("_", " "))[:22]
+        if progress > 0.86:
+            a = int(255 * min(1.0, (progress - 0.86) / 0.14))
+            _caps_center(ld, bx + gw / 2, box[3] + 22, label, 26, (*GREY, a))
+    img.alpha_composite(layer)
+
+    if progress > 0.92:
+        y = y1 - 96
+        d.line([x0 + 90, y, x0 + 90 + int((x1 - x0 - 180) * 0.34), y], fill=RED, width=9)
+    if sc.get("caption"):
+        caps(d, (x0 + 60, y1 - 66), sc["caption"].upper()[:40], 24, GREY)
+
+
+_SCENES_END = "def scene_end("
 def scene_end(img, d, sc, idx, total):
     img.alpha_composite(halftone(620, INK, 17, 5.2), (0, H - 940))
     cx = W / 2
@@ -590,7 +659,8 @@ def pick_mood(script: dict, text: str = "") -> str:
 SCENES = {
     "title": scene_title, "big": scene_big, "chapter": scene_big, "fact": scene_fact,
     "stat": scene_fact, "timeline": scene_timeline, "points": scene_points,
-    "quote": scene_quote, "map": scene_map, "pin": scene_map, "end": scene_end,
+    "quote": scene_quote, "map": scene_map, "pin": scene_map, "draw": scene_draw,
+    "end": scene_end,
 }
 
 
@@ -604,6 +674,8 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     kind = show.get("t", "big")
     if kind in ("map", "pin"):
         scene_map(img, d, show, idx, total, progress)
+    elif kind == "draw":
+        scene_draw(img, d, show, idx, total, progress)
     else:
         SCENES.get(kind, scene_big)(img, d, show, idx, total)
     key = seed + 41
@@ -728,19 +800,20 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         frames = max(int(round(sc["dur"] * FPS)), 2)
         kind = (sc["show"] or {}).get("t")
         clip = clips / f"{sc['id']}.mp4"
-        if kind in ("map", "pin"):
+        if kind in ("map", "pin", "draw"):
             fdir = work / f"frames_{sc['id']}"
             fdir.mkdir(parents=True, exist_ok=True)
-            count = max(12, int(round(sc["dur"] * 12)))
+            count = max(14, int(round(sc["dur"] * 15)))
+            # a drawing finishes at 78% of the scene, then the frame holds
             for k in range(count):
                 prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
                 still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
                     fdir / f"f{k:04d}.jpg", quality=94)
-            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "12",
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "15",
                 "-i", str(fdir / "f%04d.jpg"),
                 "-vf", f"fps={FPS},tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
                 "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
-            print(f"paper: map {sc['id']} drawn in {count} frames")
+            print(f"paper: {kind} {sc['id']} drawn in {count} frames")
             continue
         still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
         zin = i % 2 == 0

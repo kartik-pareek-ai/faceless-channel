@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, images, learn, llm, research, tts
+from . import config, images, learn, llm, research, sketch, tts
 
 ROOT = config.ROOT
 STUDIO = ROOT / "docmachine" / "studio"
@@ -105,13 +105,14 @@ Output EXACTLY this JSON shape:
   "hook": "one-sentence hook for the description",
   "tags": ["tag1", "tag2", "tag3", "tag4"],
   "scenes": [
-    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|map|fact|quote|timeline|points|big|end", ...}}}}
+    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|draw|map|fact|quote|timeline|points|big|end", ...}}}}
   ]
 }}
 
 Scene templates (use only these):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line"}}
-- map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}},{{"name":"Place"}}],"caption":"Region"}}
+- draw:     {{"t":"draw","kicker":"THE PICTURE","title":"two to four words","icons":["ship","port"],"labels":["a port","cargo"],"caption":""}}
+- map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}},{{"name":"Place"}}],"highlight":["IND"],"caption":"Region"}}
 - fact:     {{"t":"fact","kicker":"THE NUMBER","value":"2","suffix":" km","label":"what it means","note":"one short line"}}
 - quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
 - timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1970","label":"short label"}}]}}
@@ -119,9 +120,19 @@ Scene templates (use only these):
 - big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new story every day"}}
 
+DRAW icons (use these names only): ship, sail, anchor, port, coin, money, gem, jar, amphora,
+temple, palace, crown, sword, flag, person, city, factory, train, plane, phone, rocket,
+planet, star, sun, mountain, tree, leaf, wheat, elephant, camel, lamp, scroll, book,
+hourglass, compass, bridge, well, lighthouse, gem, fire.
+
 Rules:
 - 6 to 8 scenes. First scene is title, last scene is end.
+- Use at least 2 draw scenes: the place, the thing or the action the narrator names.
+  Example: "ships left this port with cotton" -> {{"t":"draw","icons":["ship","port"]}}.
 - Use at least 1 map, 1 fact and 1 quote OR timeline. Never two of the same kind in a row.
+- On a map, "highlight" is the land that matters in that scene: one ISO3 code like "IND",
+  or many when the border of that time was bigger, like ["IND","PAK","BGD","NPL","BTN","LKA"].
+- A map scene and a draw scene can share a place: the map shows where, the drawing shows what.
 - Every text on screen is short: title 2-5 words, label 2-5 words, items 2-5 words.
 - "say" is what the narrator reads. Keep numbers as words (twenty ten), and put the digits in "value".
 - "when" must be a full year or range like 1997, 3000 BC, 1850-1900. Never a cut word.
@@ -551,7 +562,7 @@ def attach_photos(script: dict, topic: str, vdir: Path) -> int:
     return made
 
 
-PAPER_TEMPLATES = ("title", "map", "fact", "quote", "timeline", "points", "big", "end")
+PAPER_TEMPLATES = ("title", "draw", "map", "fact", "quote", "timeline", "points", "big", "end")
 
 
 def _short(text, limit: int) -> str:
@@ -578,6 +589,24 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
             clean["title"] = _short(show.get("title") or topic, 52)
             if show.get("sub"):
                 clean["sub"] = _short(show["sub"], 56)
+        elif t == "draw":
+            asked = show.get("icons") or []
+            if isinstance(asked, str):
+                asked = [asked]
+            icons = [str(n).strip().lower() for n in asked if str(n).strip().lower() in sketch.ICONS][:2]
+            if not icons:
+                icons = sketch.icons_for(say)
+            clean["icons"] = icons or ["book"]
+            labels = []
+            for lb in (show.get("labels") or [])[:2]:
+                if isinstance(lb, str) and lb.strip():
+                    labels.append(_short(lb, 22))
+            if labels:
+                clean["labels"] = labels
+            if show.get("title"):
+                clean["title"] = _short(show["title"], 34)
+            if show.get("caption"):
+                clean["caption"] = _short(show["caption"], 34)
         elif t == "map":
             places = []
             for pl in (show.get("places") or [])[:4]:
@@ -586,6 +615,13 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
                 elif isinstance(pl, str) and pl.strip():
                     places.append({"name": _short(pl, 20)})
             clean["places"] = places or [{"name": _short(topic, 20)}]
+            hot = show.get("highlight")
+            if isinstance(hot, str):
+                hot = [hot]
+            if isinstance(hot, list):
+                codes = [str(h).strip().upper() for h in hot if re.fullmatch(r"[A-Za-z]{3}", str(h).strip())][:12]
+                if codes:
+                    clean["highlight"] = codes
             if show.get("caption"):
                 clean["caption"] = _short(show["caption"], 34)
         elif t == "fact":
@@ -627,6 +663,19 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
             if show.get("sub"):
                 clean["sub"] = _short(show["sub"], 70)
         scenes.append({"say": say, "show": clean})
+    if not any(sc["show"].get("t") == "draw" for sc in scenes):
+        # no drawing asked for: turn the scene with the most drawable words into one
+        best, best_hits = None, 0
+        for sc in scenes:
+            if sc["show"].get("t") in ("title", "end", "map"):
+                continue
+            hits = len(sketch.icons_for(sc["say"]))
+            if hits > best_hits:
+                best, best_hits = sc, hits
+        if best is not None and best_hits:
+            icons = sketch.icons_for(best["say"])
+            best["show"] = {"t": "draw", "kicker": best["show"].get("kicker", "THE PICTURE"),
+                            "icons": icons, "labels": [n.replace("_", " ") for n in icons]}
     if not scenes:
         scenes = [{"say": topic, "show": {"t": "title", "title": _short(topic, 50)}}]
     return scenes
