@@ -11,7 +11,7 @@ No fixed morning time. Two simple commands run from Task Scheduler or by hand:
   python -m autopost.scheduler loop              run forever: build buffer + daily upload
 
 Rules (easy to understand):
-- Upload days: Mon/Wed/Fri/Sun by default (.env UPLOAD_DAYS, e.g. 0,2,4,6).
+- Upload days: every day by default (.env UPLOAD_DAYS, e.g. 0,1,2,3,4,5,6).
 -atchup: if PC was off on an upload day, the NEXT time PC is on it uploads
   one owed video, then tops up the buffer. One upload per calendar day max.
 - 7-8 din chutti / laptop band: kuch upload nahi hoga (no cloud server).
@@ -20,7 +20,7 @@ Rules (easy to understand):
 - Buffer: PC ON time mein BUFFER_TARGET (default 3, holiday se pehle 5-7 badha sakte ho)
   videos pehle se bana kar rakhega.
 
-.env keys: BUFFER_TARGET, UPLOAD_DAYS (e.g. 0,2,4,6)
+.env keys: BUFFER_TARGET, UPLOAD_DAYS (e.g. 0,1,2,3,4,5,6 = har din)
 """
 from __future__ import annotations
 
@@ -156,13 +156,13 @@ def buffer_target() -> int:
 
 
 def upload_days() -> list[int]:
-    raw = config.get("UPLOAD_DAYS", "0,2,4,6") or "0,2,4,6"
+    raw = config.get("UPLOAD_DAYS", "0,1,2,3,4,5,6") or "0,1,2,3,4,5,6"
     days = []
     for part in raw.split(","):
         part = part.strip()
         if part.isdigit() and 0 <= int(part) <= 6:
             days.append(int(part))
-    return days or [0, 2, 4, 6]
+    return days or [0, 1, 2, 3, 4, 5, 6]
 
 
 def upload_hour() -> int:

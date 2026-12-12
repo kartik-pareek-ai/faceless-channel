@@ -43,7 +43,7 @@ BEST_PRACTICES = [
     "One idea per scene. Screen text short (5-7 words), narration one sentence.",
     "Keep total 35-55 seconds for Shorts/Reels. Last scene = follow CTA.",
     "Real photos beat cartoons for trust; map+route beats plain text for geography/history.",
-    "Posts Mon/Wed/Fri/Sun evening India time catch commuters scroll; 1 per day max (no spam ban).",
+    "Posts every day at 7:00 IST; 1 per day max (no spam ban).",
     "Captions on (burnt-in SRT is fine) — many watch muted.",
     "Title under 60 chars, #Shorts at end. 3-5 hashtags max, no stuffed tags.",
     "No copyrighted photos/music: Wikimedia/Openverse + own Kokoro voice = safe.",
