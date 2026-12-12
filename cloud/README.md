@@ -42,7 +42,12 @@ PC band ho tab bhi video banegi aur upload hogi. Koi paisa nahi lagta.
   Zyada din kuch fail ho to `youtube_token.json` PC se naya bana kar secret
   update karna padega.
 - **Instagram token** ~60 din me expire hota hai (Feb 2027 tak) — phir refresh.
-- **Space saaf:** upload ke baad purani video folder khud delete hoti hai
+- **Dono platform par upload = done:** video tabhi delete hoti hai jab
+  YouTube AUR Instagram dono par chali jaye. Ek platform fail ho to wahi
+  video agle run par SIRF usi platform par dobara jayegi (duplicate nahi),
+  aur baaki platform ka roz ka upload rukega nahi. Jo platform 5 baar lagatar
+  fail ho (jaise token dead) use chhod diya jaata hai — error `posted_log.json` me.
+- **Space saaf:** dono upload ke baad video folder khud delete hoti hai
   (`scheduler._remove_posted_video`), local aur cloud dono par space saaf rehta hai.
 - **Buffer cache:** bani hui videos GitHub cache me rehti hain (10 GB limit,
   abhi ~100 MB). Purane cache GitHub khud hata deta hai, kuch karna nahi hota.
