@@ -66,11 +66,20 @@ jobs:
           cache: npm
           cache-dependency-path: docmachine/studio/package-lock.json
 
+      - name: Cache voice model + Chromium (~400 MB, download time bachega)
+        uses: actions/cache@v4
+        with:
+          path: |
+            docmachine/studio/models/kokoro-v1.0.onnx
+            docmachine/studio/models/voices-v1.0.bin
+            ~/.cache/ms-playwright
+          key: faceless-assets-v1
+
       - name: Install ffmpeg + Chromium deps
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ffmpeg
-          cd docmachine/studio && npm ci && npx playwright install --with-deps chromium-headless-shell
+          cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
 
       - name: Voice model (Kokoro ~350 MB, free download)
         run: |
