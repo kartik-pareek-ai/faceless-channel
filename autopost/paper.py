@@ -21,6 +21,7 @@ import math
 import random
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -66,7 +67,16 @@ def _noise(w: int, h: int, seed: int) -> Image.Image:
     return Image.fromarray(np.clip(base + 128, 0, 255).astype(np.uint8)).resize((w, h), Image.BICUBIC)
 
 
+_BG_CACHE: dict[int, Image.Image] = {}
+
+
 def paper_bg(seed: int = 1) -> Image.Image:
+    if seed not in _BG_CACHE:
+        _BG_CACHE[seed] = _paper_bg(seed)
+    return _BG_CACHE[seed].copy()
+
+
+def _paper_bg(seed: int = 1) -> Image.Image:
     """Aged cream paper: soft fibres, a few stains, gentle vignette."""
     bg = Image.new("RGB", (W, H), PAPER)
     grain = _noise(W, H, seed).convert("L").point(lambda v: int(128 + (v - 128) * 1.6))
@@ -87,7 +97,17 @@ def paper_bg(seed: int = 1) -> Image.Image:
     return bg
 
 
+_HALF_CACHE: dict[tuple, Image.Image] = {}
+
+
 def halftone(size: int, color=INK, gap: int = 16, rmax: float = 4.6) -> Image.Image:
+    key = (size, color, gap, rmax)
+    if key not in _HALF_CACHE:
+        _HALF_CACHE[key] = _halftone(size, color, gap, rmax)
+    return _HALF_CACHE[key]
+
+
+def _halftone(size: int, color=INK, gap: int = 16, rmax: float = 4.6) -> Image.Image:
     """Dot field that fades out downward."""
     tile = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(tile)
@@ -99,12 +119,19 @@ def halftone(size: int, color=INK, gap: int = 16, rmax: float = 4.6) -> Image.Im
     return tile
 
 
+_CARD_CACHE: dict[tuple, Image.Image] = {}
+
+
 def torn_card(img: Image.Image, box, fill=CARD, seed: int = 3, rot: float = 0.0,
               shadow: bool = True, edge: int = 3) -> None:
     """A paper card with hand-torn edges, optionally tilted, cast shadow."""
     x0, y0, x1, y1 = [int(v) for v in box]
     w, h = x1 - x0, y1 - y0
     pad = 40
+    cached = _CARD_CACHE.get((w, h, fill, seed, rot))
+    if cached is not None:
+        img.alpha_composite(cached, (x0 - pad, y0 - pad))
+        return
     layer = Image.new("RGBA", (w + pad * 2, h + pad * 2), (0, 0, 0, 0))
     rng = random.Random(seed)
 
@@ -134,6 +161,7 @@ def torn_card(img: Image.Image, box, fill=CARD, seed: int = 3, rot: float = 0.0,
     d.line(poly + [poly[0]], fill=(196, 176, 142, 110), width=2)
     if rot:
         layer = layer.rotate(rot, resample=Image.BICUBIC, expand=False)
+    _CARD_CACHE[(w, h, fill, seed, rot)] = layer
     img.alpha_composite(layer, (x0 - pad, y0 - pad))
 
 
@@ -334,38 +362,130 @@ def scene_quote(img, d, sc, idx, total):
     torn_card(img, (86, 480, W - 86, 1280), CARD, seed=idx + 5, rot=0.7)
     d.text((120, 470), "“", font=font("serif", 300), fill=RED)
     f, lines = fit(sc.get("text", ""), "serif", 74, W - 320, 6)
-    block(d, (170, 700), lines, f, INK, 1.16)
+    text_h = len(lines) * int(f.size * 1.16)
+    top = 480 + (800 - text_h) / 2
+    block(d, (170, top), lines, f, INK, 1.16)
     if sc.get("by"):
-        caps(d, (172, 720 + len(lines) * 90), sc["by"].upper()[:36], 26, GREY)
+        caps(d, (172, top + text_h + 22), sc["by"].upper()[:36], 26, GREY)
     _header(d, sc.get("kicker", "A LINE TO KEEP"))
 
 
-def scene_map(img, d, sc, idx, total):
+_MAP_CACHE: dict[tuple, tuple] = {}
+_SEA_CACHE: dict[tuple, Image.Image] = {}
+
+
+def scene_map(img, d, sc, idx, total, progress: float = 1.0):
+    """A real map, sketched by hand inside a paper plate: outlines, wash, route, pins."""
     _header(d, sc.get("kicker", "ON THE MAP"))
     panel = (64, 240, W - 64, SAFE_BOTTOM - 20)
-    torn_card(img, panel, (236, 228, 206), seed=idx + 7, rot=-0.5)
+    torn_card(img, panel, (249, 244, 230), seed=idx + 7, rot=-0.5)
     px0, py0, px1, py1 = panel
-    cx, cy = (px0 + px1) / 2, (py0 + py1) / 2
-    soft_blob(img, cx, cy, 300, 230, (120, 140, 166, 120), seed=idx, blur=26)
-    d.ellipse([cx - 250, cy - 210, cx + 250, cy + 210], outline=(70, 92, 120, 95), width=3)
+    pad = 84
+
     places = (sc.get("places") or [])[:4]
-    pts = []
-    for i, _place in enumerate(places):
-        t = i / max(len(places) - 1, 1)
-        pts.append((px0 + 140 + t * (px1 - px0 - 280), cy + (120 if i % 2 == 0 else -120)))
-    if len(pts) >= 2:
-        dashed_curve(d, pts, RED, 9, 22, 15)
-    for i, (place, p) in enumerate(zip(places, pts)):
-        pin(d, p[0], p[1], 1.0 if i == 0 else 0.85, RED if i == 0 else INK)
-        label = str(place.get("name", ""))[:22]
-        f = font("black", 34)
-        tw = f.getlength(label)
-        bx0 = min(max(p[0] - tw / 2 - 16, px0 + 24), px1 - tw - 56)
-        by = p[1] + 34 if p[1] < cy else p[1] - 104
-        d.rectangle([bx0, by, bx0 + tw + 32, by + 52], fill=CARD, outline=(190, 172, 140), width=2)
-        d.text((bx0 + 16, by + 8), label, font=f, fill=INK)
+    pts = [p for p in (place_xy(pl) for pl in places) if p]
+    if not pts:
+        pts = [GAZETTEER["india"]]
+    lons = [p[0] for p in pts]
+    lats = [p[1] for p in pts]
+    lon_c = (min(lons) + max(lons)) / 2
+    lat_c = (min(lats) + max(lats)) / 2
+    span_lon = max(5.0, (max(lons) - min(lons)) * 1.7)
+    span_lat = max(4.0, (max(lats) - min(lats)) * 1.7)
+    pw, ph = px1 - px0 - pad * 2, py1 - py0 - pad * 2
+    k = min(pw / (span_lon * math.cos(math.radians(lat_c))), ph / span_lat)
+    cx, cy = (px0 + px1) / 2, (py0 + py1) / 2
+
+    def project(lon, lat):
+        return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
+
+    key = (round(lon_c, 3), round(lat_c, 3), round(span_lon, 3), round(span_lat, 3),
+           int(px0), int(py0), int(px1), int(py1), int(cx), int(cy), round(k, 4))
+    cached = _MAP_CACHE.get(key)
+    if cached is None:
+        strokes: list[list[tuple[float, float]]] = []
+        for country in world():
+            for ring in country["p"]:
+                xs = [pt[0] for pt in ring]
+                ys = [pt[1] for pt in ring]
+                if max(xs) < lon_c - span_lon or min(xs) > lon_c + span_lon:
+                    continue
+                if max(ys) < lat_c - span_lat or min(ys) > lat_c + span_lat:
+                    continue
+                strokes.append([project(x, y) for x, y in ring])
+        total_len = sum(math.dist(a, b) for line in strokes for a, b in zip(line, line[1:])) or 1.0
+        _MAP_CACHE[key] = (strokes, total_len)
+    else:
+        strokes, total_len = cached
+
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+
+    # sea wash, soft so it reads as colour, not a shape
+    sea_key = (idx, int(cx), int(cy))
+    sea = _SEA_CACHE.get(sea_key)
+    if sea is None:
+        sea = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sea)
+        rng = random.Random(idx)
+        for _ in range(14):
+            ox, oy = rng.randint(-120, 120), rng.randint(-120, 120)
+            sd.ellipse([cx + ox - 300, cy + oy - 240, cx + ox + 300, cy + oy + 240], fill=(150, 178, 200, 55))
+        sea = sea.filter(ImageFilter.GaussianBlur(30))
+        _SEA_CACHE[sea_key] = sea
+    layer.alpha_composite(sea)
+
+    # pencil outline, revealed from the first stroke onward
+    draw_len = total_len * min(1.0, progress / 0.62)
+    drawn = 0.0
+    for line in strokes:
+        if drawn >= draw_len:
+            break
+        part = [line[0]]
+        for a, b in zip(line, line[1:]):
+            drawn += math.dist(a, b)
+            part.append(b)
+            if drawn >= draw_len:
+                break
+        if len(part) > 1:
+            ld.line(part, fill=(30, 40, 62, 240), width=3, joint="curve")
+            ld.line([(x + 1.4, y + 1.2) for x, y in part], fill=(30, 40, 62, 60), width=1)
+
+    hot = sc.get("highlight") or ["IND"]
+    hot = hot[0] if isinstance(hot[0], str) else "IND"
+    if progress > 0.58:
+        alpha = int(66 * min(1.0, (progress - 0.58) / 0.18))
+        for country in world():
+            if country["i"] != hot:
+                continue
+            for ring in country["p"]:
+                ld.polygon([project(x, y) for x, y in ring], fill=(*RED, alpha))
+
+    if len(pts) >= 2 and progress > 0.72:
+        dashed_curve(ld, [project(x, y) for x, y in pts], RED, 8, 20, 13)
+    if progress > 0.84:
+        for i, (lon, lat) in enumerate(pts):
+            x, y = project(lon, lat)
+            pin(ld, x, y, 1.0 if i == 0 else 0.8, RED if i == 0 else INK)
+    if progress > 0.92:
+        for i, (place, (lon, lat)) in enumerate(zip(places, pts)):
+            x, y = project(lon, lat)
+            label = str(place.get("name", ""))[:20]
+            f = font("black", 30)
+            tw = f.getlength(label)
+            bx0 = min(max(x - tw / 2 - 14, px0 + 16), px1 - tw - 46)
+            by = y + 24
+            ld.rectangle([bx0, by, bx0 + tw + 28, by + 44], fill=CARD, outline=(190, 172, 140), width=2)
+            ld.text((bx0 + 14, by + 6), label, font=f, fill=INK)
+
+    # keep the map inside its plate
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rectangle([px0 + 10, py0 + 10, px1 - 10, py1 - 10], fill=255)
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
+    img.alpha_composite(layer)
+    d.rectangle([px0 + 12, py0 + 12, px1 - 12, py1 - 12], outline=(140, 126, 100, 90), width=2)
     if sc.get("caption"):
-        caps(d, (px0 + 40, py1 - 80), sc["caption"].upper()[:40], 25, GREY)
+        caps(d, (px0 + 42, py1 - 74), sc["caption"].upper()[:40], 24, GREY)
 
 
 def scene_end(img, d, sc, idx, total):
@@ -382,6 +502,91 @@ def scene_end(img, d, sc, idx, total):
     caps(d, (cx - 148, H - 700), "SABSCENE DAILY", 28, INK, 4.6)
 
 
+# --------------------------------------------------------------------- maps
+_WORLD: list | None = None
+_DATA = Path(__file__).resolve().parent.parent / "docmachine" / "studio" / "data" / "world.json"
+
+# Enough places for history/geography shorts, so a map works even when the
+# script only names a place. lon, lat in degrees.
+GAZETTEER = {
+    "india": (78.0, 22.0), "delhi": (77.21, 28.61), "new delhi": (77.21, 28.61),
+    "mumbai": (72.87, 19.07), "kolkata": (88.36, 22.57), "chennai": (80.27, 13.08),
+    "bengaluru": (77.59, 12.97), "bangalore": (77.59, 12.97), "hyderabad": (78.48, 17.38),
+    "ahmedabad": (72.57, 23.02), "pune": (73.85, 18.52), "jaipur": (75.79, 26.91),
+    "lucknow": (80.94, 26.84), "patna": (85.13, 25.59), "bhopal": (77.41, 23.25),
+    "varanasi": (82.97, 25.32), "haridwar": (78.16, 29.94), "kanpur": (80.33, 26.45),
+    "agra": (78.02, 27.18), "amritsar": (74.87, 31.63), "srinagar": (74.79, 34.08),
+    "guwahati": (91.74, 26.14), "bhubaneswar": (85.82, 20.29), "ranchi": (85.31, 23.34),
+    "raipur": (81.63, 21.25), "goa": (74.0, 15.4), "kochi": (76.27, 9.93),
+    "thiruvananthapuram": (76.94, 8.52), "kanyakumari": (77.54, 8.08),
+    "sundarbans": (88.9, 21.9), "tamralipta": (87.92, 22.28), "tamluk": (87.92, 22.28),
+    "suvarnabhumi": (105.0, 10.0), "southeast asia": (105.0, 10.0), "java": (110.0, -7.0),
+    "sumatra": (101.0, 0.5), "malacca": (102.25, 2.19), "rome": (12.5, 41.9), "bay of bengal": (88.0, 15.0), "arabian sea": (66.0, 15.0),
+    "himalayas": (83.0, 29.0), "ganga": (85.0, 25.4), "ganges": (85.0, 25.4),
+    "indus": (68.5, 27.0), "brahmaputra": (91.0, 26.3), "thar": (71.0, 26.5),
+    "mohenjo-daro": (68.14, 27.33), "harappa": (72.86, 30.63), "taxila": (72.79, 33.74),
+    "lothal": (72.25, 22.52), "dholavira": (70.22, 23.89), "nalanda": (85.44, 25.14),
+    "pataliputra": (85.13, 25.59), "vijayanagara": (76.46, 15.33), "hampi": (76.46, 15.33),
+    "kalinga": (85.0, 20.3), "panipat": (76.97, 29.39), "plassey": (88.25, 23.8),
+    "buxar": (83.98, 25.56), "jallianwala": (74.87, 31.62), "dandi": (72.75, 20.9),
+    "sabarmati": (72.58, 23.06), "champaran": (84.75, 26.65), "kheda": (72.68, 22.75),
+    "new moore": (89.0, 21.6), "south talpatti": (89.0, 21.6), "kutch": (69.5, 23.5),
+    "lakshadweep": (72.6, 10.5), "andaman": (92.7, 11.7), "nicobar": (93.7, 8.0),
+    "sri lanka": (80.7, 7.8), "nepal": (84.0, 28.3), "bhutan": (90.4, 27.5),
+    "bangladesh": (90.3, 23.7), "pakistan": (69.3, 30.4), "afghanistan": (67.7, 33.9),
+    "china": (104.0, 35.0), "myanmar": (96.0, 21.0), "tibet": (88.0, 31.0),
+    "kathmandu": (85.32, 27.72), "dhaka": (90.41, 23.81), "karachi": (67.01, 24.86),
+    "lahore": (74.35, 31.55), "islamabad": (73.05, 33.69), "colombo": (79.86, 6.93),
+    "london": (-0.13, 51.51), "paris": (2.35, 48.86), "berlin": (13.4, 52.52),
+    "moscow": (37.62, 55.76), "istanbul": (28.98, 41.01), "cairo": (31.24, 30.04),
+    "dubai": (55.27, 25.2), "singapore": (103.82, 1.35), "tokyo": (139.69, 35.69),
+    "beijing": (116.4, 39.9), "washington": (-77.04, 38.9), "new york": (-74.01, 40.71),
+    "suez": (32.55, 29.97), "cape of good hope": (18.47, -34.36), "colombo port": (79.85, 6.95),
+}
+
+MOODS = {
+    "cosmos": ("space", "planet", "moon", "mars", "sun", "star", "universe", "cosmos",
+               "rocket", "orbit", "galaxy", "satellite", "eclipse"),
+    "mystery": ("lost", "vanish", "sank", "sink", "disappear", "mystery", "ghost", "secret",
+                "wreck", "missing", "abandon", "ruins", "buried", "dead", "died"),
+    "epic": ("empire", "war", "battle", "king", "queen", "independence", "revolution",
+             "dynasty", "invasion", "ancient", "history", "freedom", "revolt", "siege"),
+    "warm": ("mother", "family", "village", "teacher", "farmer", "food", "wedding",
+             "festival", "friend", "home", "love", "song", "school", "market"),
+}
+
+
+def world() -> list:
+    global _WORLD
+    if _WORLD is None:
+        _WORLD = json.loads(_DATA.read_text(encoding="utf-8")) if _DATA.exists() else []
+    return _WORLD
+
+
+def place_xy(place: dict) -> tuple[float, float] | None:
+    lon, lat = place.get("lon"), place.get("lat")
+    if isinstance(lon, (int, float)) and isinstance(lat, (int, float)):
+        return float(lon), float(lat)
+    name = str(place.get("name") or "").strip().lower()
+    if name in GAZETTEER:
+        return GAZETTEER[name]
+    for key, val in GAZETTEER.items():
+        if key in name or name in key:
+            return val
+    return None
+
+
+def pick_mood(script: dict, text: str = "") -> str:
+    """Pick a music bed that suits the story (keyword vote, calm when unsure)."""
+    blob = " ".join([text, str(script.get("title") or ""), str(script.get("hook") or "")]).lower()
+    best, score = "calm", 0
+    for mood, words in MOODS.items():
+        hits = sum(blob.count(w) for w in words)
+        if hits > score:
+            best, score = mood, hits
+    return best
+
+
 SCENES = {
     "title": scene_title, "big": scene_big, "chapter": scene_big, "fact": scene_fact,
     "stat": scene_fact, "timeline": scene_timeline, "points": scene_points,
@@ -389,13 +594,23 @@ SCENES = {
 }
 
 
-def still(scene: dict, idx: int, total: int, seed: int) -> Image.Image:
+_GRAIN_CACHE: dict[int, Image.Image] = {}
+
+
+def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -> Image.Image:
     img = paper_bg(seed).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
     show = scene.get("show") or {}
-    SCENES.get(show.get("t", "big"), scene_big)(img, d, show, idx, total)
-    grain = _noise(W, H, seed + 41).convert("L").point(lambda v: int(128 + (v - 128) * 1.2))
-    out = ImageChops.overlay(img.convert("RGB"), Image.merge("RGB", (grain, grain, grain)))
+    kind = show.get("t", "big")
+    if kind in ("map", "pin"):
+        scene_map(img, d, show, idx, total, progress)
+    else:
+        SCENES.get(kind, scene_big)(img, d, show, idx, total)
+    key = seed + 41
+    if key not in _GRAIN_CACHE:
+        g = _noise(W, H, key).convert("L").point(lambda v: int(128 + (v - 128) * 1.2))
+        _GRAIN_CACHE[key] = Image.merge("RGB", (g, g, g))
+    out = ImageChops.overlay(img.convert("RGB"), _GRAIN_CACHE[key])
     return out.convert("RGBA")
 
 
@@ -500,14 +715,34 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         p.mkdir(parents=True, exist_ok=True)
     total = len(tl["scenes"])
     print(f"paper: {total} scenes, {tl['duration']:.1f}s")
+    clock = time.time()
 
-    # 1. stills
-    for i, sc in enumerate(tl["scenes"]):
-        still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
+    def step(name: str) -> None:
+        nonlocal clock
+        now = time.time()
+        print(f"paper: {name} {now - clock:.0f}s")
+        clock = now
 
-    # 2. motion clips (slow push / drift, never a hard cut)
+    # 1+2. picture: a still with slow motion, except maps, which are drawn by hand
     for i, sc in enumerate(tl["scenes"]):
         frames = max(int(round(sc["dur"] * FPS)), 2)
+        kind = (sc["show"] or {}).get("t")
+        clip = clips / f"{sc['id']}.mp4"
+        if kind in ("map", "pin"):
+            fdir = work / f"frames_{sc['id']}"
+            fdir.mkdir(parents=True, exist_ok=True)
+            count = max(12, int(round(sc["dur"] * 12)))
+            for k in range(count):
+                prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
+                still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
+                    fdir / f"f{k:04d}.jpg", quality=94)
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "12",
+                "-i", str(fdir / "f%04d.jpg"),
+                "-vf", f"fps={FPS},tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
+                "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
+            print(f"paper: map {sc['id']} drawn in {count} frames")
+            continue
+        still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
         zin = i % 2 == 0
         z = (f"min(1+0.10*on/{frames},1.10)" if zin else f"max(1.10-0.10*on/{frames},1.0)")
         drift = f"(on-{frames})*1.4" if i % 4 == 1 else "0"
@@ -516,8 +751,9 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
             "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
                    f"y='ih/2-(ih/zoom/2)+{drift}':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
             "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            str(clips / f"{sc['id']}.mp4")])
+            str(clip)])
 
+    step("picture")
     # 3. join with dissolves
     ordered = [clips / f"{sc['id']}.mp4" for sc in tl["scenes"]]
     inputs: list[str] = []
@@ -532,9 +768,10 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         acc = label
     joined = work / "joined.mp4"
     sh(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters),
-        "-map", acc, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+        "-map", acc, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "17", "-pix_fmt", "yuv420p",
         str(joined)])
 
+    step("join")
     # 4. narration track: each scene's voice at its start, padded to the scene length
     parts = []
     for sc in tl["scenes"]:
@@ -553,8 +790,11 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
         "-i", str(work / "vo_list.txt"), "-c", "copy", str(voice)])
 
+    step("voice track")
     # 5. music bed under the voice, ducked, normalised
-    mood = music or (tl["script"].get("music") or "epic")
+    told = " ".join(sc.get("say", "") for sc in tl["scenes"])
+    chosen = str(tl["script"].get("music") or "").strip().lower()
+    mood = music or (chosen if chosen and chosen != "auto" else pick_mood(tl["script"], told))
     bed = vdir / f"{mood}.wav"
     if not bed.exists():
         bed = Path(__file__).resolve().parent.parent / "docmachine" / "studio" / "music" / f"{mood}.wav"
@@ -574,19 +814,39 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ac", "2", "-ar", "48000",
             "-c:a", "aac", "-b:a", "192k", str(mix)])
 
-    # 6. captions as transparent plates, shown by time
+    step("audio mix")
+    # 6. captions as one transparent track, then a single overlay
     pngs, spans = captions(vdir, tl, work)
-    inputs = ["-i", str(joined), "-i", str(mix)]
-    for png in pngs:
-        inputs += ["-i", str(png)]
-    chain, cur = [], "[0:v]"
-    for i, (start, end) in enumerate(spans):
-        label = f"[c{i}]"
-        chain.append(f"{cur}[{i+2}:v]overlay=0:0:enable='between(t,{start:.3f},{end:.3f})'{label}")
-        cur = label
+    blank = work / "cap_blank.png"
+    if not blank.exists():
+        Image.new("RGBA", (W, H), (0, 0, 0, 0)).save(blank)
+    entries, cursor = [], 0.0
+    for png, (start, end) in zip(pngs, spans):
+        gap = start - cursor
+        if gap > 0.02:
+            entries.append((blank, gap))
+        entries.append((png, max(end - start, 0.12)))
+        cursor = start + max(end - start, 0.12)
+    tail = tl["duration"] - cursor
+    if tail > 0.02:
+        entries.append((blank, tail))
+    lines = []
+    for path, secs in entries:
+        lines.append(f"file '{path.as_posix()}'")
+        lines.append(f"duration {secs:.3f}")
+    lines.append(f"file '{entries[-1][0].as_posix()}'")
+    (work / "cap_list.txt").write_text("\n".join(lines), encoding="utf-8")
+    cap_mov = work / "captions.mov"
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+        "-i", str(work / "cap_list.txt"), "-vf", f"fps={FPS},format=rgba",
+        "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
+        "-qscale:v", "20", str(cap_mov)])
+
+    step("caption track")
     out = vdir / (out_name or ("preview.mp4" if preview else f"{vdir.name}.mp4"))
-    sh(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(chain),
-        "-map", cur, "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
+    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(mix), "-i", str(cap_mov),
+        "-filter_complex", "[0:v][2:v]overlay=0:0:format=auto[v]",
+        "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
         "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "copy", "-shortest",
         "-movflags", "+faststart", str(out)])
     print(f"paper: done -> {out}  ({dur_of(out):.1f}s, {len(pngs)} captions)")
