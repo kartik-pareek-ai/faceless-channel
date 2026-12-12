@@ -1,4 +1,4 @@
-# Faceless Channel — free YouTube Shorts + Instagram Reels (Atlas engine)
+# Faceless Channel — free YouTube Shorts + Instagram Reels (paper-collage engine)
 
 Ek topic do, video ban ke dono jagah upload ho jayegi.
 
@@ -6,18 +6,26 @@ Ek topic do, video ban ke dono jagah upload ho jayegi.
 > Roz 7:00 IST par 1 video banti hai aur YouTube + Instagram par upload hoti hai.
 > Deploy aur dekh-rekh: `cloud/README.md`.
 
-## Live system (Atlas + Documentary Machine)
+## Live system (paper collage)
 
 ```
 topic (research / topics.txt)
-  -> script (free LLM, scenes + on-screen text)
-  -> photos (Wikimedia/Openverse, free)          [Atlas]
-  -> voice (ElevenLabs if key+voice set, warna Kokoro local free)
-  -> plan / render / assemble (docmachine/studio) -> MP4 1080x1920
+  -> script (free LLM, 6-8 scenes + on-screen text)
+  -> voice (Kokoro local free)  -> voice/NNN.wav + word timings
+  -> autopost/paper.py (Pillow frames + ffmpeg) -> MP4 1080x1920
   -> YouTube Shorts upload -> Instagram Reel upload
 ```
 
-- **Style:** `atlas9x16` default. `cartoon9x16` sirf weekly trial/backup ke liye.
+- **Style:** `paper9x16` ab default hai (`.env` me `VIDEO_STYLE` se badal sakte ho).
+  Look: aged cream paper, torn paper cards, tape, halftone dots, ink wash, ek crimson
+  accent, bada condensed type. Ye look char video skills se liya gaya hai — Bang Motion,
+  Vox Explainer, Huashu Art Motion, Claude Drawing — par render code me hota hai
+  (Pillow + ffmpeg), isliye browser ya paid key ki zaroorat nahi.
+- **Photos:** paper style me photos nahi lagti (sab code se banta hai). `atlas9x16`
+  par photos Wikimedia/Openverse se aati hain.
+
+- **Other styles:** `atlas9x16` (purana map wala look, browser render) aur `cartoon9x16`
+  backup ke liye rakhe hain.
 - **Photos:** Wikimedia/Openverse se (free). Photo na mile to map scene chalega.
 - **Voice:** pehle ElevenLabs try hota hai (key + apni voice id ho to), fail ho to Kokoro. Video hamesha complete hoti hai.
 - **Rule:** video tabhi "done" hoti hai jab YouTube **aur** Instagram dono par chali jaye. Ek platform fail ho to sirf wahi dobara try hota hai, dusra duplicate nahi hota. Dono done par folder khud delete ho jata hai.
@@ -39,7 +47,7 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r cloud/requirements-cloud.txt
 ```
 
-Node packages (studio render ke liye):
+Node packages (sirf `atlas9x16` style ke liye):
 
 ```bash
 cd docmachine/studio
@@ -90,6 +98,13 @@ Scheduler (roz wala kaam, cloud isi ko chalata hai):
 Har video `ready/<slug>/` me aati hai, saath me `meta.json`.
 
 Legacy commands (`make`, `post`, `run`, `--legacy`) purane Pillow/HyperFrames renderer ke liye backup hain. Roz ka kaam unse nahi chalta.
+
+Paper video alag se test karna ho to:
+
+```bash
+python -m autopost.paper docmachine/videos/<slug>            # full video
+python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
+```
 
 ## Cloud (roz wala asli system)
 
