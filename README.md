@@ -1,43 +1,34 @@
-# autopost — free YouTube Shorts + Instagram Reels bot (Atlas engine)
+# Faceless Channel — free YouTube Shorts + Instagram Reels (Atlas engine)
 
 Ek topic do, video ban ke dono jagah upload ho jayegi.
 
-> **Ab roz ka kaam cloud par chalta hai (100% free GitHub Actions).**
+> **Roz ka kaam cloud par chalta hai (100% free GitHub Actions).**
 > Roz 7:00 IST par 1 video banti hai aur YouTube + Instagram par upload hoti hai.
-> Deploy aur dekh-rekh: `cloud/README.md`. Neeche wali purani HyperFrames
-> commands ab backup/manual ke liye hain.
+> Deploy aur dekh-rekh: `cloud/README.md`.
 
-
-## Naya setup (HyperFrames)
-
-Video ab **HyperFrames** se banta hai — HTML/CSS animation, jo coding agents
-(Claude Code / Codex / Antigravity) ke liye bana hai. Purana Pillow/ffmpeg
-renderer `--legacy` flag se ab bhi chal sakta hai.
+## Live system (Atlas + Documentary Machine)
 
 ```
-topic -> script (free LLM) -> voice (ElevenLabs main, free backup edge-tts)
-      -> HyperFrames animation (hf-video/) -> MP4 1080x1920
-      -> YouTube Shorts upload -> Instagram Reel upload
+topic (research / topics.txt)
+  -> script (free LLM, scenes + on-screen text)
+  -> photos (Wikimedia/Openverse, free)          [Atlas]
+  -> voice (ElevenLabs if key+voice set, warna Kokoro local free)
+  -> plan / render / assemble (docmachine/studio) -> MP4 1080x1920
+  -> YouTube Shorts upload -> Instagram Reel upload
 ```
 
-Animation me hai: cream slide, bada headline (ek word orange), white chips,
-neeche bada caption, avatar lip-sync (mouth voice ke saath hilta hai) aur bob,
-music bed + pop/ding SFX.
+- **Style:** `atlas9x16` default. `cartoon9x16` sirf weekly trial/backup ke liye.
+- **Photos:** Wikimedia/Openverse se (free). Photo na mile to map scene chalega.
+- **Voice:** pehle ElevenLabs try hota hai (key + apni voice id ho to), fail ho to Kokoro. Video hamesha complete hoti hai.
+- **Rule:** video tabhi "done" hoti hai jab YouTube **aur** Instagram dono par chali jaye. Ek platform fail ho to sirf wahi dobara try hota hai, dusra duplicate nahi hota. Dono done par folder khud delete ho jata hai.
+- **1 upload/day per platform.** Roz 7:00 IST, hafte ke 7 din. Backlog ek saath nahi jata.
+- **Learning:** weekly style trial (atlas vs cartoon) `learnings.json` update karta hai, aur wo lessons agle script ke prompt me judte hain. Chuna gaya topic `topics_used.txt` me likha jata hai taaki repeat na ho.
 
-## Voice plan
-
-- **ElevenLabs free** main voice hai. Free plan me ~10 min/month milta hai.
-- Plan: mahine me ~4 videos, har video ~30 sec = ~2 min/month. Quota aaram se chalega.
-- Ye personal use hai, channel views badhne par premium liya ja sakta hai —
-  tab monetization me koi dikkat nahi hogi.
-- Key `.env` me daalo: `ELEVENLABS_API_KEY=...`
-- Key mile bina bhi video banega (free edge-tts voice fallback).
-
-## Setup
+## Setup (local, manual/test ke liye)
 
 ```bash
-python --version        # 3.12+
-node --version          # 22.19+ (HyperFrames ke liye)
+python --version   # 3.12+
+node --version     # 20+
 ffmpeg -version
 ```
 
@@ -45,19 +36,25 @@ Python packages:
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m pip install -r cloud/requirements-cloud.txt
 ```
 
-HyperFrames CLI pehle se is project ke `hf-video/` folder me pinned hai
-(`npx hyperframes@0.10.36`). Pehli baar `npx hyperframes skills update`
-chala sakte ho, agent skills ke liye.
+Node packages (studio render ke liye):
+
+```bash
+cd docmachine/studio
+npm ci
+./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
+node bin/check.mjs --fetch   # Kokoro voice model download
+```
 
 Keys: `.env.example` copy karke `.env` banao.
 
 | Key | Kahan se |
 |---|---|
-| `NVIDIA_API_KEY` | build.nvidia.com → Settings → API Keys (free, `nvapi-`) |
-| `ELEVENLABS_API_KEY` | elevenlabs.io → Profile → API keys (free plan) |
+| `NVIDIA_API_KEY` | build.nvidia.com → Settings → API Keys (free, `nvapi-` se shuru) |
+| `OPENROUTER_API_KEY` (backup) | openrouter.ai → Keys (free models `:free` se khatam) |
+| `ELEVENLABS_API_KEY` + `ELEVENLABS_VOICE_ID` (optional) | elevenlabs.io → Profile → API keys. Bina iske Kokoro chalega. |
 | YouTube | Google Cloud → YouTube Data API v3 → OAuth Desktop client → `youtube_client_secret.json` project folder me |
 | `IG_USER_ID` + `IG_ACCESS_TOKEN` | developers.facebook.com → app → Instagram product → long-lived token. IG account Business/Creator hona chahiye |
 
@@ -69,19 +66,43 @@ YouTube login (ek baar):
 
 ## Commands
 
+Live (Atlas) commands:
+
 | Command | Kaam |
 |---|---|
-| `.venv/Scripts/python -m autopost.main make --topic "..."` | Sirf video banao (HyperFrames) |
-| `.venv/Scripts/python -m autopost.main make --topic "..." --legacy` | Purana Pillow renderer |
-| `.venv/Scripts/python -m autopost.main run --count 1` | Queue se video + upload |
-| `.venv/Scripts/python -m autopost.main run --privacy unlisted` | Pehla test upload |
-| `.venv/Scripts/python -m autopost.main post --dir output/<slug>` | Bani hui video post karo |
+| `.venv/Scripts/python -m autopost.main make-dm --topic "..."` | Sirf Atlas/cartoon video banao, upload nahi |
+| `.venv/Scripts/python -m autopost.main auto --topic "..."` | Topic → research → script → voice → video → upload |
+| `.venv/Scripts/python -m autopost.main auto --build-only` | Sirf video banao (upload nahi) |
+| `.venv/Scripts/python -m autopost.main pick` | Ek auto-picked topic print karo |
+| `.venv/Scripts/python -m autopost.main learn` | Style trial chalao, `learnings.json` update karo |
+| `.venv/Scripts/python -m autopost.main topics` | Topic queue aur used topics dekho |
 
-Har video `output/<slug>/final.mp4` me aati hai, saath me `meta.json`.
+Scheduler (roz wala kaam, cloud isi ko chalata hai):
+
+| Command | Kaam |
+|---|---|
+| `.venv/Scripts/python -m autopost.scheduler status` | Buffer + next slot dikhao |
+| `.venv/Scripts/python -m autopost.scheduler build` | Buffer videos banao (upload nahi) |
+| `.venv/Scripts/python -m autopost.scheduler catchup` | Owed upload (max 1/day) + buffer top-up |
+| `.venv/Scripts/python -m autopost.scheduler tick` | Due video upload karo |
+| `.venv/Scripts/python -m autopost.scheduler clean` | Purane posted videos hatao |
+
+Har video `ready/<slug>/` me aati hai, saath me `meta.json`.
+
+Legacy commands (`make`, `post`, `run`, `--legacy`) purane Pillow/HyperFrames renderer ke liye backup hain. Roz ka kaam unse nahi chalta.
+
+## Cloud (roz wala asli system)
+
+- Repo: private GitHub repo, workflow `.github/workflows/daily-video.yml`.
+- Schedule: roz 01:30 UTC = 07:00 IST. Buffer target 3 videos.
+- Free plan: mahine me ~250 minutes lagte hain (limit ~2,000). Koi paisa nahi.
+- PC band ho tab bhi chalega. PC wala `FacelessCatchup` task iske saath band rakhna, warna duplicate upload ho sakta hai.
+- Poori details: `cloud/README.md`.
 
 ## Dhyan rakho
 
-- **YouTube limit:** 100 upload/day per project. Roz 1 video kaafi hai.
-- **Instagram token:** 60 din me expire hota hai, refresh karna padega.
-- **ElevenLabs quota:** free plan ~10 min/month. 4 videos/mahine (~30 sec each) ≈ 2 min — safe hai.
-- **Baad me:** daily research topics (trending/news) auto-find karke queue bharna.
+- **YouTube limit:** 100 upload/day per project, aur hum roz 1 hi upload karte hain.
+- **Instagram token:** ~60 din me expire hota hai (Feb 2027 tak valid hai), phir refresh karke `FACELESS_ENV` secret update karna padega.
+- **YouTube token:** upload chalta rahe to khud refresh hota rahega. Lambe failure par PC se naya `youtube_token.json` bana kar `YT_TOKEN_JSON` secret update karna padega.
+- **ElevenLabs:** free key par `402 paid_plan_required` aata hai isliye abhi Kokoro voice chal rahi hai. Key chal padi to ElevenLabs pehle try hoga, fail ho to Kokoro fallback.
+- **GitHub schedule:** kabhi 15 min – 2 ghante late ho sakta hai. Buffer (3 videos) isiliye rakha hai taaki din miss na ho.
