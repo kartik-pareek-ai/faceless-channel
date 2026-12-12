@@ -89,6 +89,44 @@ ON-SCREEN TEXT RULES (viewer liked big clear text in the earlier videos):
 - "year" scene me "label" 2-5 shabd ka rakho, jaise "First email in India".
 - Koi bhi text 5-7 shabd se lamba na rakho. Chhota text bada dikhta hai.
 - No emojis, no quotes inside values."""
+PAPER_PROMPT = """Topic: {topic}
+Research notes (trending headlines, may be empty): {notes}
+
+Write a 35-55 second vertical short (YouTube Shorts + Reels) in PAPER COLLAGE style:
+aged cream paper, torn paper cards, tape, halftone dots, ink wash, one crimson accent,
+big condensed type. The look is calm and premium, not loud.
+
+Narration language: English/Hinglish mix that sounds natural spoken aloud. Simple words.
+One idea per scene. Tell a story with a turn in the middle, not a list of facts.
+
+Output EXACTLY this JSON shape:
+{{
+  "title": "video title, under 60 chars",
+  "hook": "one-sentence hook for the description",
+  "tags": ["tag1", "tag2", "tag3", "tag4"],
+  "scenes": [
+    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|map|fact|quote|timeline|points|big|end", ...}}}}
+  ]
+}}
+
+Scene templates (use only these):
+- title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line"}}
+- map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}},{{"name":"Place"}}],"caption":"Region"}}
+- fact:     {{"t":"fact","kicker":"THE NUMBER","value":"2","suffix":" km","label":"what it means","note":"one short line"}}
+- quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
+- timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1970","label":"short label"}}]}}
+- points:   {{"t":"points","kicker":"WHY IT HAPPENED","title":"short title","items":[{{"text":"short point"}}]}}
+- big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
+- end:      {{"t":"end","title":"Follow for more","sub":"one new story every day"}}
+
+Rules:
+- 6 to 8 scenes. First scene is title, last scene is end.
+- Use at least 1 map, 1 fact and 1 quote OR timeline. Never two of the same kind in a row.
+- Every text on screen is short: title 2-5 words, label 2-5 words, items 2-5 words.
+- "say" is what the narrator reads. Keep numbers as words (twenty ten), and put the digits in "value".
+- "when" must be a full year or range like 1997, 3000 BC, 1850-1900. Never a cut word.
+- "value" must be a number, or a number with a short unit like 2010, 2 km, 40%.
+- No emojis, no quotes inside values."""
 
 
 def _slug(text: str) -> str:
@@ -513,13 +551,96 @@ def attach_photos(script: dict, topic: str, vdir: Path) -> int:
     return made
 
 
+PAPER_TEMPLATES = ("title", "map", "fact", "quote", "timeline", "points", "big", "end")
+
+
+def _short(text, limit: int) -> str:
+    return re.sub(r"\s+", " ", str(text or "")).strip()[:limit]
+
+
+def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
+    """Keep only the paper templates and the fields they need, so a frame never breaks."""
+    scenes: list[dict] = []
+    for i, sc in enumerate(raw[:9]):
+        if not isinstance(sc, dict):
+            continue
+        say = _clean_say(str(sc.get("say") or ""))
+        show = sc.get("show") if isinstance(sc.get("show"), dict) else {}
+        t = show.get("t") if show.get("t") in PAPER_TEMPLATES else "big"
+        if i == 0:
+            t = "title"
+        if not say:
+            say = topic if i == 0 else "And that is the part most people miss."
+        clean: dict = {"t": t}
+        if show.get("kicker"):
+            clean["kicker"] = _short(show["kicker"], 32).upper()
+        if t == "title":
+            clean["title"] = _short(show.get("title") or topic, 52)
+            if show.get("sub"):
+                clean["sub"] = _short(show["sub"], 56)
+        elif t == "map":
+            places = []
+            for pl in (show.get("places") or [])[:4]:
+                if isinstance(pl, dict) and pl.get("name"):
+                    places.append({"name": _short(pl["name"], 20)})
+                elif isinstance(pl, str) and pl.strip():
+                    places.append({"name": _short(pl, 20)})
+            clean["places"] = places or [{"name": _short(topic, 20)}]
+            if show.get("caption"):
+                clean["caption"] = _short(show["caption"], 34)
+        elif t == "fact":
+            clean["value"] = _short(show.get("value") or "", 10)
+            if show.get("suffix"):
+                clean["suffix"] = _short(show["suffix"], 8)
+            clean["label"] = _short(show.get("label") or topic, 46)
+            if show.get("note"):
+                clean["note"] = _short(show["note"], 90)
+        elif t == "quote":
+            clean["text"] = _short(show.get("text") or topic, 90)
+            if show.get("by"):
+                clean["by"] = _short(show["by"], 34)
+        elif t == "timeline":
+            events = []
+            for ev in (show.get("events") or [])[:4]:
+                if isinstance(ev, dict) and (ev.get("when") or ev.get("label")):
+                    events.append({"when": _short(ev.get("when"), 10), "label": _short(ev.get("label"), 40)})
+            clean["events"] = events or [{"when": "", "label": _short(topic, 40)}]
+            if show.get("title"):
+                clean["title"] = _short(show["title"], 34)
+        elif t == "points":
+            items = []
+            for it in (show.get("items") or [])[:4]:
+                if isinstance(it, dict) and it.get("text"):
+                    items.append({"text": _short(it["text"], 38)})
+                elif isinstance(it, str) and it.strip():
+                    items.append({"text": _short(it, 38)})
+            clean["items"] = items or [{"text": _short(topic, 38)}]
+            if show.get("title"):
+                clean["title"] = _short(show["title"], 34)
+        elif t == "big":
+            clean["n"] = int(show.get("n") or (i + 1))
+            clean["title"] = _short(show.get("title") or topic, 44)
+            if show.get("sub"):
+                clean["sub"] = _short(show["sub"], 60)
+        elif t == "end":
+            clean["title"] = _short(show.get("title") or "Follow for more", 30)
+            if show.get("sub"):
+                clean["sub"] = _short(show["sub"], 70)
+        scenes.append({"say": say, "show": clean})
+    if not scenes:
+        scenes = [{"say": topic, "show": {"t": "title", "title": _short(topic, 50)}}]
+    return scenes
+
+
 def build_script(topic: str, style: str = "atlas9x16", notes: str = "") -> dict:
     """LLM scenes -> Documentary Machine script.json shape."""
     lessons = learn.lessons_for_prompt()
     all_notes = notes
     if lessons:
         all_notes = (all_notes + "\n" + lessons).strip() if all_notes else lessons
-    if style == "cartoon9x16":
+    if style == "paper9x16":
+        prompt = PAPER_PROMPT.format(topic=topic, notes=all_notes or "(none)")
+    elif style == "cartoon9x16":
         # Cartoon trial ke liye: atlas prompt na lage, simple cartoon prompt use karo
         prompt = (
             f"Topic: {topic}\nWrite 6 scenes for a cartoon vertical short. "
@@ -543,7 +664,13 @@ def build_script(topic: str, style: str = "atlas9x16", notes: str = "") -> dict:
                 {"say": "From there the route spread across the whole country.", "show": {"t": "journey", "mode": "caravan", "title": "The route spreads", "places": [{"name": "Mumbai", "lon": 72.87, "lat": 19.07}, {"name": "Delhi", "lon": 77.2, "lat": 28.61}, {"name": "Kolkata", "lon": 88.36, "lat": 22.57}]}},
             ],
         }
-    if style != "atlas9x16":
+    if style == "paper9x16":
+        scenes = _normalise_paper_scenes(data.get("scenes") or [], topic)
+        if not any(sc["show"].get("t") == "end" for sc in scenes):
+            scenes.append({"say": "Follow for one new story like this, every single day.",
+                           "show": {"t": "end", "title": "Follow for more",
+                                    "sub": "One new story every day."}})
+    elif style != "atlas9x16":
         scenes = _normalise_scenes(data.get("scenes") or [], topic)
     else:
         scenes = _normalise_atlas_scenes(data.get("scenes") or [], topic)
@@ -651,7 +778,8 @@ def _run(args: list[str], cwd: Path | None = None) -> None:
         raise RuntimeError(f"command failed ({r.returncode}): {' '.join(args)}")
 
 
-def build(topic: str | None = None, style: str = "atlas9x16") -> dict:
+def build(topic: str | None = None, style: str = "") -> dict:
+    style = style or config.get("VIDEO_STYLE", "paper9x16")
     if not topic:
         topic = research.pick_topic()
     print(f"[dm] topic: {topic}")
@@ -672,10 +800,16 @@ def build(topic: str | None = None, style: str = "atlas9x16") -> dict:
         print(f"[photo] skip ({exc})")
 
     voice_scenes(vdir)
-    _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
-    workers = os.environ.get("RENDER_WORKERS", "4")
-    _run(["node", str(STUDIO / "bin" / "render.mjs"), str(vdir), "--size", "1080x1920", "--workers", workers])
-    _run(["node", str(STUDIO / "bin" / "assemble.mjs"), str(vdir)])
+    if style == "paper9x16":
+        # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
+        from . import paper
+
+        paper.build(vdir)
+    else:
+        _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
+        workers = os.environ.get("RENDER_WORKERS", "4")
+        _run(["node", str(STUDIO / "bin" / "render.mjs"), str(vdir), "--size", "1080x1920", "--workers", workers])
+        _run(["node", str(STUDIO / "bin" / "assemble.mjs"), str(vdir)])
 
     video = vdir / f"{slug}.mp4"
     if not video.exists():
