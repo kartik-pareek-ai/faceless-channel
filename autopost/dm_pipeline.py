@@ -29,6 +29,10 @@ VENV_PY = _win_py if _win_py.exists() else (_posix_py if _posix_py.exists() else
 READY = ROOT / "ready"
 MUSIC = {"mystery": "mystery", "epic": "epic", "cosmos": "cosmos", "warm": "warm", "calm": "calm"}
 
+# Ek video ke liye ek platform par max kitni baar fail hone ke baad chhod dena
+# (jaise token dead ho gaya ho). Iske pehle har run par dobara try hota hai.
+MAX_PLATFORM_ATTEMPTS = 5
+
 SETS = ["snow", "station", "street"]
 SKIES = ["snow", "dusk", "day", "warm", "night", "dawn"]
 POSES = ["idle", "point", "wow", "think", "hold"]
@@ -709,7 +713,17 @@ def build(topic: str | None = None, style: str = "atlas9x16") -> dict:
 
 
 def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instagram: bool = True) -> dict:
-    """Upload a built video. Reuses autopost.youtube / autopost.instagram."""
+    """Upload a built video. Reuses autopost.youtube / autopost.instagram.
+
+    Har platform ka apna status rakha jaata hai:
+    - Jo platform pehle upload ho chuka hai, us par dobara upload NAHI hota
+      (duplicate se bachne ke liye).
+    - Jo fail hua, uska counter badhta hai taaki agle run me wahi platform
+      dobara try ho.
+    - `youtube_gave_up` / `instagram_gave_up` sirf tab lagta hai jab
+      MAX_PLATFORM_ATTEMPTS baar fail ho jaye (jaise token dead) — warna
+      ek video hamesha ke liye queue ko rokle rahegi.
+    """
     from . import instagram, youtube
 
     video = Path(meta["video"])
@@ -732,18 +746,30 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
     description = f"{meta.get('hook', '')}\n\nMade with free tools."
     caption = meta.get("caption") or f"{meta.get('hook', '')}\n\n{' '.join(meta.get('hashtags', []))}"
     posted = dict(meta.get("posted") or {})
-    if to_youtube:
+    if to_youtube and not posted.get("youtube"):
         try:
             posted["youtube"] = youtube.upload(video, title, description, meta.get("tags", []), privacy)
+            posted.pop("youtube_error", None)
         except Exception as exc:  # noqa: BLE001
             print(f"[dm][youtube] failed: {exc}")
             posted["youtube_error"] = str(exc)
-    if to_instagram:
+            fails = int(posted.get("youtube_fails", 0)) + 1
+            posted["youtube_fails"] = fails
+            if fails >= MAX_PLATFORM_ATTEMPTS:
+                posted["youtube_gave_up"] = True
+                print(f"[dm][youtube] {fails} baar fail — is video ke liye YouTube band")
+    if to_instagram and not posted.get("instagram"):
         try:
             posted["instagram"] = instagram.publish_reel(video, caption)
+            posted.pop("instagram_error", None)
         except Exception as exc:  # noqa: BLE001
             print(f"[dm][instagram] failed: {exc}")
             posted["instagram_error"] = str(exc)
+            fails = int(posted.get("instagram_fails", 0)) + 1
+            posted["instagram_fails"] = fails
+            if fails >= MAX_PLATFORM_ATTEMPTS:
+                posted["instagram_gave_up"] = True
+                print(f"[dm][instagram] {fails} baar fail — is video ke liye Instagram band")
     meta["posted"] = posted
     ready_dir = Path(meta.get("ready_dir") or video.parent)
     try:

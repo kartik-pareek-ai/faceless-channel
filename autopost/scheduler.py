@@ -55,17 +55,36 @@ def _save_state(state: dict) -> None:
 VIDEOS_DIR = ROOT / "docmachine" / "videos"
 
 
-def _remove_posted_video(meta: dict) -> None:
-    """Upload ke baad purani video folder hatao (space saaf rakho).
+PLATFORMS = ("youtube", "instagram")
 
-    Sirf tab hatao jab YouTube ya Instagram me se kam se kam ek par
-    success aaya ho. Folder hata ne se pehle meta ka chhota record
-    posted_log.json me rahega (title + ids), taaki history na khoye.
+
+def _platform_done(meta: dict, platform: str) -> bool:
+    """Kya is platform par video ja chuki hai (ya retry chhod diya hai)?"""
+    posted = meta.get("posted") or {}
+    return bool(posted.get(platform)) or bool(posted.get(f"{platform}_gave_up"))
+
+
+def _all_done(meta: dict) -> bool:
+    """Video tabhi poori maani jaati hai jab DONO platform par ja chuki ho."""
+    return all(_platform_done(meta, p) for p in PLATFORMS)
+
+
+def _post_error(meta: dict) -> str:
+    posted = meta.get("posted") or {}
+    return " ".join(str(posted.get(f"{p}_error") or "") for p in PLATFORMS).strip()
+
+
+def _remove_posted_video(meta: dict) -> None:
+    """Dono platform par upload ke baad hi video folder hatao (space saaf).
+
+    Ek platform baaki hai to folder rakha jaata hai, taaki agle run me
+    wahi video us platform par dobara try ho. Folder hatne se pehle meta
+    ka chhota record posted_log.json me jaata hai (title + ids).
     """
-    posted = (meta.get("posted") or {})
-    if not (posted.get("youtube") or posted.get("instagram")):
-        print("[cleanup] upload fail hua, video rakhi gayi hai")
+    if not _all_done(meta):
+        print("[cleanup] ek platform baaki hai, video rakhi gayi hai")
         return
+    posted = (meta.get("posted") or {})
     # 1) Chhota history record save karo
     log_file = ROOT / "posted_log.json"
     try:
@@ -76,6 +95,7 @@ def _remove_posted_video(meta: dict) -> None:
         "title": meta.get("title"),
         "slug": meta.get("slug"),
         "posted": posted,
+        "gave_up": [p for p in PLATFORMS if (posted.get(f"{p}_gave_up"))],
         "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
     })
     try:
@@ -100,7 +120,7 @@ def clean_space() -> int:
     """Purane posted videos aur bade faltu files hatao (manual safety)."""
     removed = 0
     for meta in ready_videos():
-        if (meta.get("posted") or {}).get("youtube") or (meta.get("posted") or {}).get("instagram"):
+        if _all_done(meta):
             _remove_posted_video(meta)
             removed += 1
     # docmachine/videos me renders/cache junk (voice rakho, renders hatao)
@@ -145,7 +165,19 @@ def ready_videos() -> list[dict]:
 
 
 def pending_videos() -> list[dict]:
-    return [m for m in ready_videos() if not (m.get("posted") or {}).get("youtube") and not (m.get("posted") or {}).get("instagram")]
+    """Videos jinme kuch upload baaki hai (ek ya dono platform)."""
+    return [m for m in ready_videos() if not _all_done(m)]
+
+
+def _next_for(platform: str, skip: set[str] | None = None) -> dict | None:
+    """Sabse purani video jis par ye platform baaki hai (dobara wahi try)."""
+    skip = skip or set()
+    for meta in ready_videos():
+        if meta.get("slug") in skip:
+            continue
+        if not _platform_done(meta, platform):
+            return meta
+    return None
 
 
 def buffer_target() -> int:
@@ -197,7 +229,9 @@ def top_up(target: int | None = None) -> int:
     """Build videos until the buffer holds `target` unposted videos."""
     target = target or buffer_target()
     made = 0
-    while len(pending_videos()) + made < target:
+    tries = 0
+    while len(pending_videos()) + made < target and tries < target + 2:
+        tries += 1
         print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
         dm_pipeline.build()
         made += 1
@@ -263,8 +297,51 @@ def _maybe_weekly_learn(state: dict) -> None:
     _save_state(state)
 
 
+def _upload_day(state: dict, today_key: str) -> int:
+    """Ek din ka upload: har platform par max 1 video.
+
+    - YouTube: sabse purani video jis par YouTube baaki hai.
+    - Instagram: sabse purani video jis par Instagram baaki hai.
+      Isliye kal Instagram fail hua ho to aaj WAHI video Instagram par
+      dobara jayegi, aur YouTube par aaj ki nayi video — dono atakti nahi.
+    - Video tabhi delete hoti hai jab DONO platform par upload ho jaye.
+    """
+    if not pending_videos():
+        print("[upload] buffer empty, pehle video banao")
+        top_up()
+    posted_any = False
+    last_slug = ""
+    for platform in PLATFORMS:
+        meta = _next_for(platform)
+        if not meta:
+            continue
+        print(f"[upload] {platform}: {meta.get('title')}")
+        try:
+            result = dm_pipeline.post(meta, "public", platform == "youtube", platform == "instagram")
+        except Exception as exc:  # noqa: BLE001 - ek file ki galti se din ruke nahi
+            print(f"[upload] {platform} crash: {exc}")
+            continue
+        if _platform_done(result, platform):
+            posted_any = True
+            last_slug = meta.get("slug", last_slug)
+            print(f"[upload] {platform} done: {meta.get('title')}")
+            if _all_done(result):
+                print("[upload] dono platform done, folder saaf kiya ja raha hai")
+                _remove_posted_video(result)
+            else:
+                print(f"[upload] {platform} done, doosra platform pending — video rakhi")
+        else:
+            print(f"[upload] {platform} fail, agle run par dobara: {_post_error(result)}")
+    if not posted_any:
+        return 1
+    state["last_upload_day"] = today_key
+    state["last_upload_slug"] = last_slug
+    _save_state(state)
+    return 0
+
+
 def catchup() -> int:
-    """PC ON hote hi chalao: owed upload (max 1) + buffer top-up."""
+    """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
     _maybe_weekly_learn(state)
     now = datetime.now()
@@ -272,31 +349,13 @@ def catchup() -> int:
     owed = _owed_upload_days(state, now)
     print(f"[catchup] owed upload days: {owed or 'none'} buffer={len(pending_videos())}/{buffer_target()}")
     # Ek din mein max ek upload, chahe kitne din miss hue hon
-    if owed and state.get("last_upload_day", "") != today_key:
-        if not pending_videos():
-            top_up()
-        pending = pending_videos()
-        if pending:
-            meta = pending[0]
-            print(f"[catchup] uploading owed video: {meta.get('title')}")
-            posted_meta = dm_pipeline.post(meta, "public", True, True)
-            posted = posted_meta.get("posted") or {}
-            if posted.get("youtube") or posted.get("instagram"):
-                state["last_upload_day"] = today_key
-                state["last_upload_slug"] = meta.get("slug", "")
-                _save_state(state)
-                print("[catchup] upload done")
-                _remove_posted_video(posted_meta)
-            else:
-                print(f"[catchup] upload failed, retry next time: {posted.get('youtube_error','')} {posted.get('instagram_error','')}")
-                return 1
-        else:
-            print("[catchup] buffer empty, could not build")
-            return 1
-    else:
+    if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
+        top_up()
+        return 0
+    code = _upload_day(state, today_key)
     top_up()
-    return 0
+    return code
 
 
 def tick(force: bool = False) -> int:
@@ -310,26 +369,7 @@ def tick(force: bool = False) -> int:
     if not due:
         print(f"[tick] no upload due now (next slot {next_slot(now)})")
         return 0
-    pending = pending_videos()
-    if not pending:
-        print("[tick] buffer empty, building videos first")
-        top_up()
-        pending = pending_videos()
-    if not pending:
-        print("[tick] still nothing to upload")
-        return 1
-    meta = pending[0]
-    print(f"[tick] uploading: {meta.get('title')}")
-    posted_meta = dm_pipeline.post(meta, "public", True, True)
-    posted = posted_meta.get("posted") or {}
-    if not (posted.get("youtube") or posted.get("instagram")):
-        print(f"[tick] upload failed (see {posted.get('youtube_error', '')} {posted.get('instagram_error', '')}); will retry")
-        return 1
-    state["last_upload_day"] = today_key
-    state["last_upload_slug"] = meta.get("slug", "")
-    _save_state(state)
-    _remove_posted_video(posted_meta)
-    return 0
+    return _upload_day(state, today_key)
 
 
 def loop() -> int:
@@ -350,9 +390,10 @@ def loop() -> int:
 
 def status() -> int:
     pend = pending_videos()
-    print(f"buffer: {len(pend)} unposted video(s) (target {buffer_target()})")
+    print(f"buffer: {len(pend)} pending video(s) (target {buffer_target()})")
     for m in pend:
-        print(f"  - {m.get('created', '?')}  {m.get('title')}")
+        left = [p for p in PLATFORMS if not _platform_done(m, p)]
+        print(f"  - {m.get('created', '?')}  {m.get('title')}  [baaki: {', '.join(left) or '-'}]")
     print(f"upload days: {upload_days()} (Mon=0 .. Sun=6)")
     print(f"owed uploads: {_owed_upload_days(_load_state()) or 'none'}")
     print(f"next upload slot: {next_slot()}  (agar PC on hua to catchup turant upload karega)")
