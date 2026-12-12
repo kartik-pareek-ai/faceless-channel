@@ -15,6 +15,10 @@ on:
         type: choice
         options: [catchup, build]
         default: catchup
+      count:
+        description: "build only: buffer target to reach (4 = one extra video now, empty = 3)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -100,9 +104,11 @@ jobs:
           grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
 
       - name: Run (catchup / build)
+        env:
+          COUNT: ${{ github.event.inputs.count }}
         run: |
           if [ "${{ github.event.inputs.mode || 'catchup' }}" = "build" ]; then
-            python -m autopost.scheduler build
+            python -m autopost.scheduler build ${COUNT:+--count "$COUNT"}
           else
             python -m autopost.scheduler catchup
           fi
