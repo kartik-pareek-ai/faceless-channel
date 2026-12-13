@@ -282,11 +282,41 @@ def next_slot(now: datetime | None = None) -> datetime:
     return now + timedelta(days=1)
 
 
+def _resume_pending_shorts() -> int:
+    """Voice fail karke atke Shorts vdirs ko resume_build se complete karo.
+
+    docmachine/videos/<slug> me script.json hai par meta.json nahi = adhoora
+    video. Long videos (style paper16x9) ka alag flow hai, unhe chhedo nahi.
+    """
+    n = 0
+    vroot = dm_pipeline.VIDEOS
+    if not vroot.exists():
+        return 0
+    for vdir in sorted(vroot.iterdir()):
+        if not vdir.is_dir() or (vdir / "meta.json").exists() or not (vdir / "script.json").exists():
+            continue
+        try:
+            style = json.loads((vdir / "script.json").read_text(encoding="utf-8")).get("style") or "paper9x16"
+        except Exception:  # noqa: BLE001
+            continue
+        if style == "paper16x9":
+            continue
+        try:
+            dm_pipeline.resume_build(vdir)
+            n += 1
+        except Exception as exc:  # noqa: BLE001 - fail ho to agli baar phir try
+            print(f"[buffer] resume fail {vdir.name}: {exc}")
+    return n
+
+
 def top_up(target: int | None = None) -> int:
     """Build videos until the buffer holds `target` unposted videos."""
     target = target or buffer_target()
     made = 0
     tries = 0
+    resumed = _resume_pending_shorts()
+    if resumed:
+        print(f"[buffer] {resumed} pending video(s) resume ho gayi")
     while len(pending_videos()) + made < target and tries < target + 2:
         tries += 1
         print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
@@ -294,7 +324,12 @@ def top_up(target: int | None = None) -> int:
 
             result = dm_pipeline.build()
 
-            made += 1
+            if isinstance(result, dict) and result.get("pending"):
+                # Voice fail — video adhoori hai, par counted nahi hogi;
+                # agle top_up me _resume_pending_shorts use ise complete karega.
+                print("[buffer] voice fail — video pending, agle run me resume hogi")
+            else:
+                made += 1
 
         except Exception as exc:  # noqa: BLE001 - ek build fail ho to din ruke nahi
 
@@ -456,6 +491,7 @@ def catchup() -> int:
     if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
         top_up()
+        _maybe_weekly_long()
         return 0
     code = _upload_day(state, today_key)
     top_up()
