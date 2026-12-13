@@ -234,6 +234,29 @@ def caps(draw, xy, text: str, size: int, fill, tracking: float = 3.4, kind="body
         x += f.getlength(ch) + tracking
 
 
+def _clamp01(v: float) -> float:
+    return max(0.0, min(1.0, v))
+
+
+def _fade01(progress: float, start: float, dur: float = 0.14) -> float:
+    return _clamp01((progress - start) / max(dur, 0.01))
+
+
+def _text_fade(d, xy, text, fnt, fill, t: float, rise: int = 16) -> None:
+    if t <= 0:
+        return
+    col = fill[:3]
+    d.text((xy[0], xy[1] + int((1 - t) * rise)), text, font=fnt,
+           fill=(*col, int(255 * _clamp01(t))))
+
+
+def _alpha_scale(layer: Image.Image, t: float) -> None:
+    if t >= 1.0:
+        return
+    table = [int(i * _clamp01(t)) for i in range(256)]
+    layer.putalpha(layer.getchannel("A").point(table))
+
+
 # --------------------------------------------------------------------- shapes
 def pin(draw, cx, cy, s=1.0, color=RED) -> None:
     r = int(30 * s)
@@ -266,14 +289,176 @@ def dashed_curve(draw, pts, color=RED, width=9, dash=20, gap=14) -> None:
 
 
 # --------------------------------------------------------------------- scenes
+
+_RECENT_COAST: dict = {}
+
+
+def _coast_strokes(lon_c, lat_c, span_lon, span_lat, project):
+    """Severity filter: viewport ke aas-paas wali coasts hi rakho."""
+    strokes = []
+    for country in world():
+        for ring in country["p"]:
+            xs = [pt[0] for pt in ring]
+            ys = [pt[1] for pt in ring]
+            if max(xs) < lon_c - span_lon * 2 or min(xs) > lon_c + span_lon * 2:
+                continue
+            if max(ys) < lat_c - span_lat * 2 or min(ys) > lat_c + span_lat * 2:
+                continue
+            strokes.append([project(x, y) for x, y in ring])
+    return strokes
+
+
+
+def _smooth_closed(pts, iters: int = 2):
+    """Chaikin corner-cutting: kachche seedhe konon ko gol, natural kinari banao."""
+    if len(pts) < 3:
+        return list(pts)
+    out = list(pts)
+    for _ in range(iters):
+        new = []
+        n = len(out)
+        for i in range(n):
+            a = out[i]
+            b = out[(i + 1) % n]
+            new.append((a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25))
+            new.append((a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75))
+        out = new
+    return out
+
+def _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
+              sea=(190, 206, 224, 150), land=(226, 216, 190, 235),
+              coastline=(74, 92, 120, 235), width=2):
+    """Poora map bharo: neela samander + hara-ret zameen + coast line.
+
+    project() lon/lat -> pixel deta hai. Pehle poora box samander bharo,
+    phir har ring ko polygon ke roop me bharo, phir coast ki line kheecho.
+    Ye hi ekmap ko 'sirf chaar lines' se asal map banata hai.
+    """
+    import math as _m
+    W_, H_ = ld.im.size
+    x0, y0 = project(lon_c - span_lon * 0.5, lat_c + span_lat * 0.5)
+    x1, y1 = project(lon_c + span_lon * 0.5, lat_c - span_lat * 0.5)
+    x0, x1 = min(x0, x1), max(x0, x1)
+    y0, y1 = min(y0, y1), max(y0, y1)
+    ld.rectangle([x0, y0, x1, y1], fill=sea)
+    drawn = []
+    for country in world():
+        for ring in country["p"]:
+            xs = [pt[0] for pt in ring]
+            ys = [pt[1] for pt in ring]
+            if max(xs) < lon_c - span_lon * 0.6 or min(xs) > lon_c + span_lon * 0.6:
+                continue
+            if max(ys) < lat_c - span_lat * 0.6 or min(ys) > lat_c + span_lat * 0.6:
+                continue
+            poly = _smooth_closed([project(x, y) for x, y in ring])
+            if len(poly) > 2:
+                ld.polygon(poly, fill=land)
+                drawn.append(poly)
+    for poly in drawn:
+        if len(poly) > 1:
+            ld.line(poly, fill=coastline, width=width, joint="curve")
+    return drawn
+
+
+def _track_line(ld, curve, frac, track_color=(42, 54, 84, 255),
+                sleeper_color=(120, 92, 58, 255), width=7, sleeper_gap=46):
+    """Track ka tukda kheecho: 2 patariyan + cross sleepers."""
+    if frac <= 0:
+        return
+    cut, total_c = _partial_curve(curve, frac)
+    if len(cut) < 2:
+        return
+    ld.line(cut, fill=track_color, width=width, joint="curve")
+    n = max(2, int(total_c * frac / max(sleeper_gap, 8)))
+    half = 20
+    for i in range(1, n):
+        pt, ang = _pt_at(curve, (i / n) * frac)
+        nx, ny = -math.sin(ang), math.cos(ang)
+        ld.line([(pt[0] - nx * half, pt[1] - ny * half),
+                 (pt[0] + nx * half, pt[1] + ny * half)],
+                fill=sleeper_color, width=6)
+
+
 def _header(d, kicker: str) -> None:
     caps(d, (86, 132), kicker.upper()[:38], 26, INK)
     d.line([86, 182, 86 + 92, 182], fill=RED, width=6)
 
 
-def scene_title(img, d, sc, idx, total):
+
+def _title_journey_strip(img, d, sc, idx: int = 0, progress: float = 1.0):
+    """Title scene ke neeche chhoti safar strip: do shehar, track, train, naam."""
+    places = [pl for pl in (sc.get("places") or [])[:2] if isinstance(pl, dict) and pl.get("name")]
+    names = [str(pl.get("name")) for pl in places] if len(places) == 2 else None
+    if not names:
+        return
+    p0xy = place_xy(places[0]) or (72.87, 19.07)
+    p1xy = place_xy(places[1]) or (72.97, 19.22)
+    span_lon = max(0.16, abs(p1xy[0] - p0xy[0]) * 2.4)
+    span_lat = max(0.13, abs(p1xy[1] - p0xy[1]) * 2.4)
+    bx0, by0, bx1, by1 = 96, H - 800, W - 96, H - 330
+    pw, ph = bx1 - bx0, by1 - by0
+    lon_c, lat_c = (p0xy[0] + p1xy[0]) / 2, (p0xy[1] + p1xy[1]) / 2
+    k = min(pw / (span_lon * math.cos(math.radians(lat_c))), ph / span_lat)
+    cx, cy = (bx0 + bx1) / 2, (by0 + by1) / 2
+
+    def project(lon, lat):
+        return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
+
+    try:
+        strokes = _RECENT_COAST.get((round(lon_c, 3), round(lat_c, 3)))
+    except Exception:
+        strokes = None
+    if strokes is None:
+        strokes = _coast_strokes(lon_c, lat_c, span_lon * 0.72, span_lat * 0.72, project)
+        try:
+            _RECENT_COAST[(round(lon_c, 3), round(lat_c, 3))] = strokes
+        except Exception:
+            pass
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    drawn_map = _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
+                          sea=(190, 206, 224, 150), land=(226, 216, 190, 235),
+                          coastline=(74, 92, 120, 235), width=2)
+    for line in drawn_map:
+        if len(line) > 1:
+            ld.line(line, fill=(74, 92, 120, 235), width=2, joint="curve")
+    p_start, p_end = project(*p0xy), project(*p1xy)
+    curve = _curve_pts(p_start, p_end, bow=0.07)
+    # track progress ke saath bichhta hai, phir train usi par chalti hai
+    track_t = max(0.0, min(1.0, (progress - 0.12) / 0.40))
+    _track_line(ld, curve, track_t, track_color=(42, 54, 84, 255),
+                sleeper_color=(120, 92, 58, 255), width=7, sleeper_gap=34)
+    train_t = max(0.0, min(1.0, (progress - 0.52) / 0.34))
+    if train_t > 0:
+        pos, ang = _pt_at(curve, max(0.02, min(0.97, train_t)))
+        tile = Image.new("RGBA", (240, 172), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile, "RGBA")
+        sketch.draw(td, "loco", (2, 24, 238, 148), 1.0, random.Random(7), INK, 6)
+        rot = tile.rotate(-math.degrees(ang), resample=Image.BICUBIC, expand=True)
+        layer.alpha_composite(rot, (int(pos[0] - rot.width / 2), int(pos[1] - rot.height / 2)))
+    if progress > 0.60:
+        pin(ld, p_start[0], p_start[1], 0.62, RED)
+        pin(ld, p_end[0], p_end[1], 0.55, INK)
+    for (x, y), nm in ((p_start, names[0]), (p_end, names[1])):
+        if progress <= 0.74:
+            continue
+        f = font("black", 24)
+        tw = f.getlength(nm)
+        bx = min(max(x - tw / 2 - 10, bx0 + 10), bx1 - tw - 30)
+        by = y + 20
+        ld.rectangle([bx, by, bx + tw + 20, by + 38], fill=CARD, outline=(190, 172, 140), width=2)
+        ld.text((bx + 10, by + 5), nm, font=f, fill=INK)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rectangle([bx0, by0, bx1, by1], fill=255)
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
+    img.alpha_composite(layer)
+    d.rectangle([bx0, by0, bx1, by1], outline=(140, 126, 100, 140), width=2)
+
+
+def scene_title(img, d, sc, idx, total, progress: float = 1.0):
     soft_blob(img, W * 0.82, 300, 230, 260, (176, 150, 108, 46), seed=idx)
-    img.alpha_composite(halftone(560, INK, 18, 5.0), (0, H - 900))
+    if not sc.get("places"):
+        img.alpha_composite(halftone(560, INK, 18, 5.0), (0, H - 900))
     _header(d, sc.get("kicker", "A STORY IN PAPER"))
     f, lines = fit(sc.get("title", "").upper(), "heavy", 128, W - 172, 3)
     y = block(d, (86, 300), lines, f, INK, 0.98)
@@ -281,28 +466,64 @@ def scene_title(img, d, sc, idx, total):
     if sc.get("sub"):
         fs, sub = fit(sc["sub"], "serif", 56, W - 200, 2)
         block(d, (86, y + 68), sub, fs, GREY, 1.14)
-    pin(d, W - 210, H - 620, 2.2)
-    dashed_curve(d, [(120, H - 640), (330, H - 742), (600, H - 620), (W - 240, H - 660)], RED, 7)
+    # front page ke neeche MINI-JOURNEY: map, track, train (ab dot nahi)
+    _title_journey_strip(img, d, sc, idx, progress)
 
 
-def scene_big(img, d, sc, idx, total):
-    torn_card(img, (86, 320, W - 86, 1180), CARD, seed=idx, rot=-1.0)
-    tape(img, 240, 320, 210, -18)
-    tape(img, W - 240, 1180, 210, 14)
-    d.text((150, 400), str(sc.get("n", idx + 1)).zfill(2), font=font("heavy", 200), fill=RED)
+def scene_big(img, d, sc, idx, total, progress: float = 1.0):
+    card_t = _fade01(progress, 0.0, 0.18)
+    if card_t > 0:
+        drop = int((1 - card_t) * 40)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        torn_card(layer, (86, 320 + drop, W - 86, 1180 + drop), CARD, seed=idx, rot=-1.0)
+        _alpha_scale(layer, card_t)
+        img.alpha_composite(layer)
+        tape(img, 240, 320 + drop, 210, -18)
+        tape(img, W - 240, 1180 + drop, 210, 14)
+    num_t = _fade01(progress, 0.08, 0.16)
+    if num_t > 0:
+        d.text((150, 400 + int((1 - num_t) * 24)), str(sc.get("n", idx + 1)).zfill(2),
+               font=font("heavy", 200), fill=(*RED, int(255 * num_t)))
     f, lines = fit(sc.get("title", "").upper(), "heavy", 100, W - 320, 3)
-    block(d, (152, 670), lines, f, INK, 0.98)
+    step = int(f.size * 0.98)
+    for i,Image_line in enumerate([]):
+        pass
+    for i, ln in enumerate(lines):
+        lt = _fade01(progress, 0.18 + i * 0.13, 0.14)
+        _text_fade(d, (152, 670 + i * step), ln, f, INK, lt, rise=20)
     if sc.get("sub"):
         fs, sub = fit(sc["sub"], "body", 42, W - 320, 3)
-        block(d, (152, 990), sub, fs, GREY, 1.22)
+        step2 = int(fs.size * 1.22)
+        for i, ln in enumerate(sub):
+            lt = _fade01(progress, 0.52 + i * 0.10, 0.14)
+            _text_fade(d, (152, 990 + i * step2), ln, fs, GREY, lt, rise=14)
     _header(d, sc.get("kicker", "PART"))
 
 
-def scene_fact(img, d, sc, idx, total):
+def scene_fact(img, d, sc, idx, total, progress: float = 1.0):
     _header(d, sc.get("kicker", "THE NUMBER"))
     soft_blob(img, W * 0.5, 700, 340, 230, (184, 158, 116, 40), seed=idx + 2, blur=46)
-    value = str(sc.get("value", ""))
+    raw = str(sc.get("value", ""))
     suffix = str(sc.get("suffix", ""))
+    clean = raw.replace(",", "").strip()
+    target = None
+    decimals = 0
+    try:
+        target = float(clean)
+        if "." in clean:
+            decimals = len(clean.split(".", 1)[1])
+    except ValueError:
+        target = None
+    count_t = _clamp01((progress - 0.05) / 0.55)
+    eased = 1.0 - (1.0 - count_t) ** 3
+    if target is not None:
+        cur = target * eased
+        if decimals:
+            value = f"{cur:.{decimals}f}"
+        else:
+            value = f"{int(round(cur)):,}"
+    else:
+        value = raw
     f = font("heavy", 300)
     while f.getlength(value) > (W - 240) and f.size > 90:
         f = font("heavy", f.size - 10)
@@ -311,64 +532,127 @@ def scene_fact(img, d, sc, idx, total):
     ws = fs.getlength(suffix) if suffix else 0
     baseline = 790
     x = (W - (wv + ws + (8 if suffix else 0))) / 2
-    d.text((x, baseline), value, font=f, fill=RED, anchor="ls")
-    if suffix:
-        d.text((x + wv + 8, baseline - 14), suffix, font=fs, fill=RED, anchor="ls")
+    v_t = 1.0 if target is not None else _fade01(progress, 0.05, 0.2)
+    if v_t > 0:
+        d.text((x, baseline), value, font=f, fill=(*RED, int(255 * v_t)), anchor="ls")
+    s_t = _fade01(progress, 0.52, 0.16)
+    if suffix and s_t > 0:
+        d.text((x + wv + 8, baseline - 14), suffix, font=fs,
+               fill=(*RED, int(255 * s_t)), anchor="ls")
     f2, lines = fit(sc.get("label", ""), "heavy", 74, W - 240, 3)
-    block(d, (W / 2, 880), lines, f2, INK, 1.02, "center")
-    d.line([W / 2 - 130, 1100, W / 2 + 130, 1100], fill=INK, width=7)
+    step2 = int(f2.size * 1.02)
+    for i, ln in enumerate(lines):
+        lt = _fade01(progress, 0.42 + i * 0.10, 0.14)
+        wln = f2.getlength(ln)
+        _text_fade(d, ((W - wln) / 2, 880 + i * step2), ln, f2, INK, lt, rise=16)
+    line_t = _fade01(progress, 0.58, 0.20)
+    if line_t > 0:
+        hw = int(130 * line_t)
+        d.line([W / 2 - hw, 1100, W / 2 + hw, 1100], fill=INK, width=7)
     if sc.get("note"):
         f3, note = fit(sc["note"], "serif", 48, W - 280, 3)
-        block(d, (W / 2, 1150), note, f3, GREY, 1.18, "center")
+        step3 = int(f3.size * 1.18)
+        for i, ln in enumerate(note):
+            lt = _fade01(progress, 0.66 + i * 0.08, 0.14)
+            wln = f3.getlength(ln)
+            _text_fade(d, ((W - wln) / 2, 1150 + i * step3), ln, f3, GREY, lt, rise=12)
 
 
-def scene_timeline(img, d, sc, idx, total):
+def scene_timeline(img, d, sc, idx, total, progress: float = 1.0):
     _header(d, sc.get("kicker", "THE TIMELINE"))
     top = 300
     if sc.get("title"):
         f, lines = fit(sc["title"].upper(), "heavy", 78, W - 172, 2)
-        block(d, (86, 240), lines, f, INK, 1.0)
+        step_t = int(f.size * 1.0)
+        for i, ln in enumerate(lines):
+            lt = _fade01(progress, 0.02 + i * 0.08, 0.12)
+            _text_fade(d, (86, 240 + i * step_t), ln, f, INK, lt, rise=14)
         top = 300 + len(lines) * 84
     events = sc.get("events") or []
     bottom = SAFE_BOTTOM - 40
     step = min(210, int((bottom - top) / max(len(events), 1)))
-    if len(events) > 1:
-        d.line([196, top + 14, 196, top + step * (len(events) - 1) + 14], fill=GREY, width=4)
+    n_ev = max(len(events), 1)
+    line_t = _clamp01((progress - 0.06) / 0.72)
+    if len(events) > 1 and line_t > 0:
+        y_end = top + 14 + (step * (len(events) - 1)) * line_t
+        d.line([196, top + 14, 196, y_end], fill=GREY, width=4)
     for i, ev in enumerate(events):
+        slot = 0.78 / n_ev
+        ft = _fade01(progress, 0.06 + i * slot, 0.16)
+        if ft <= 0:
+            continue
         cy = top + i * step
         hot = i == len(events) - 1
-        d.ellipse([196 - 16, cy - 4, 196 + 16, cy + 28], fill=RED if hot else INK)
-        d.text((252, cy - 24), str(ev.get("when", "")), font=font("heavy", 60), fill=RED if hot else INK)
-        fe, lines = fit(str(ev.get("label", "")), "body", 42, W - 400, 2)
-        block(d, (252, cy + 44), lines, fe, INK if hot else GREY, 1.16)
+        r = 16 * (0.5 + 0.5 * ft)
+        base = RED if hot else INK
+        d.ellipse([196 - r, cy + 12 - r, 196 + r, cy + 12 + r], fill=(*base, int(255 * ft)))
+        _text_fade(d, (252, cy - 24 + int((1 - ft) * 18)), str(ev.get("when", "")),
+                   font("heavy", 60), base, ft, rise=0)
+        fe, elines = fit(str(ev.get("label", "")), "body", 42, W - 400, 2)
+        step_e = int(fe.size * 1.16)
+        for j, ln in enumerate(elines):
+            lt2 = _fade01(progress, 0.06 + i * slot + 0.05 + j * 0.05, 0.12)
+            _text_fade(d, (252, cy + 44 + j * step_e), ln, fe,
+                       INK if hot else GREY, lt2, rise=10)
 
 
-def scene_points(img, d, sc, idx, total):
+def scene_points(img, d, sc, idx, total, progress: float = 1.0):
     _header(d, sc.get("kicker", "WHAT MATTERS"))
     top = 300
     if sc.get("title"):
         f, lines = fit(sc["title"].upper(), "heavy", 78, W - 172, 2)
-        block(d, (86, 235), lines, f, INK, 1.0)
+        step_t = int(f.size * 1.0)
+        for i, ln in enumerate(lines):
+            lt = _fade01(progress, 0.02 + i * 0.08, 0.12)
+            _text_fade(d, (86, 235 + i * step_t), ln, f, INK, lt, rise=14)
         top = 300 + len(lines) * 84
     items = (sc.get("items") or [])[:4]
     height = min(230, int((SAFE_BOTTOM - top) / max(len(items), 1)) - 26)
+    n_it = max(len(items), 1)
     for i, item in enumerate(items):
-        y0 = top + i * (height + 24)
-        torn_card(img, (86, y0, W - 86, y0 + height), CARD if i % 2 == 0 else (247, 240, 222), seed=idx * 10 + i)
-        d.text((146, y0 + height / 2 - 46), str(i + 1), font=font("heavy", 78), fill=RED)
+        slot = 0.74 / n_it
+        ft = _fade01(progress, 0.08 + i * slot, 0.18)
+        if ft <= 0:
+            continue
+        y0 = top + i * (height + 24) + int((1 - ft) * 34)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        torn_card(layer, (86, y0, W - 86, y0 + height), CARD if i % 2 == 0 else (247, 240, 222), seed=idx * 10 + i)
+        _alpha_scale(layer, ft)
+        img.alpha_composite(layer)
+        _text_fade(d, (146, y0 + height / 2 - 46 + int((1 - ft) * 20)), str(i + 1),
+                   font("heavy", 78), RED, ft, rise=0)
         f, lines = fit(str(item.get("text", "")), "body", 44, W - 390, 2)
-        block(d, (250, y0 + height / 2 - (len(lines) * 54) / 2), lines, f, INK, 1.14)
+        step_p = int(f.size * 1.14)
+        base_y = y0 + height / 2 - (len(lines) * 54) / 2
+        for j, ln in enumerate(lines):
+            lt2 = _fade01(progress, 0.08 + i * slot + 0.06 + j * 0.05, 0.12)
+            _text_fade(d, (250, base_y + j * step_p), ln, f, INK, lt2, rise=10)
 
 
-def scene_quote(img, d, sc, idx, total):
-    torn_card(img, (86, 480, W - 86, 1280), CARD, seed=idx + 5, rot=0.7)
-    d.text((120, 470), "“", font=font("serif", 300), fill=RED)
+def scene_quote(img, d, sc, idx, total, progress: float = 1.0):
+    card_t = _fade01(progress, 0.0, 0.20)
+    if card_t > 0:
+        drop = int((1 - card_t) * 36)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        torn_card(layer, (86, 480 + drop, W - 86, 1280 + drop), CARD, seed=idx + 5, rot=0.7)
+        _alpha_scale(layer, card_t)
+        img.alpha_composite(layer)
+    q_t = _fade01(progress, 0.08, 0.16)
+    if q_t > 0:
+        d.text((120, 470 + int((1 - q_t) * 20)), "\u201c", font=font("serif", 300),
+               fill=(*RED, int(255 * q_t)))
     f, lines = fit(sc.get("text", ""), "serif", 74, W - 320, 6)
     text_h = len(lines) * int(f.size * 1.16)
     top = 480 + (800 - text_h) / 2
-    block(d, (170, top), lines, f, INK, 1.16)
+    step_q = int(f.size * 1.16)
+    for i, ln in enumerate(lines):
+        lt = _fade01(progress, 0.16 + i * 0.11, 0.14)
+        _text_fade(d, (170, top + i * step_q), ln, f, INK, lt, rise=18)
     if sc.get("by"):
-        caps(d, (172, top + text_h + 22), sc["by"].upper()[:36], 26, GREY)
+        by_t = _fade01(progress, 0.62, 0.16)
+        if by_t > 0:
+            caps(d, (172, top + text_h + 22 + int((1 - by_t) * 14)),
+                 sc["by"].upper()[:36], 26, (*GREY, int(255 * by_t)))
     _header(d, sc.get("kicker", "A LINE TO KEEP"))
 
 
@@ -401,8 +685,8 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
     def project(lon, lat):
         return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
 
-    key = (round(lon_c, 3), round(lat_c, 3), round(span_lon, 3), round(span_lat, 3),
-           int(px0), int(py0), int(px1), int(py1), int(cx), int(cy), round(k, 4))
+    key = (round(lon_cbody) if False else (round(lon_c, 3), round(lat_c, 3), round(span_lon, 3),
+           round(span_lat, 3), int(px0), int(py0), int(px1), int(py1), int(cx), int(cy), round(k, 4)))
     cached = _MAP_CACHE.get(key)
     if cached is None:
         strokes: list[list[tuple[float, float]]] = []
@@ -414,7 +698,7 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
                     continue
                 if max(ys) < lat_c - span_lat or min(ys) > lat_c + span_lat:
                     continue
-                strokes.append([project(x, y) for x, y in ring])
+                strokes.append(_smooth_closed([project(x, y) for x, y in ring]))
         total_len = sum(math.dist(a, b) for line in strokes for a, b in zip(line, line[1:])) or 1.0
         _MAP_CACHE[key] = (strokes, total_len)
     else:
@@ -423,6 +707,10 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
 
+    # ASAL MAP: pehle bharo - neela samander, halki zameen. Sirf line nahi.
+    _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
+              sea=(190, 206, 224, 150), land=(226, 216, 190, 235),
+              coastline=(74, 92, 120, 235), width=3)
     # sea wash, soft so it reads as colour, not a shape
     sea_key = (idx, int(cx), int(cy))
     sea = _SEA_CACHE.get(sea_key)
@@ -464,7 +752,10 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
             if country["i"] not in hot:
                 continue
             for ring in country["p"]:
-                ld.polygon([project(x, y) for x, y in ring], fill=(*RED, alpha))
+                poly = [project(x, y) for x, y in ring]
+                ld.polygon(poly, fill=(*RED, alpha))
+                if len(poly) > 1:
+                    ld.line(poly, fill=(*INK, 60), width=1)
     # many countries at once means a border of that time, so the edge is inked
     if len(hot) > 1 and progress > 0.74:
         edge = max(0.0, min(1.0, (progress - 0.74) / 0.16))
@@ -556,19 +847,261 @@ def scene_draw(img, d, sc, idx, total, progress: float = 1.0):
         caps(d, (x0 + 60, y1 - 66), sc["caption"].upper()[:40], 24, GREY)
 
 
+def _lerp(a, b, t):
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+
+def _curve_pts(p0, p1, n=24, bow=0.18):
+    mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2
+    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+    length = math.hypot(dx, dy) or 1.0
+    nx, ny = -dy / length, dx / length
+    cx, cy = mx + nx * length * bow, my + ny * length * bow
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        x = (1 - t) * (1 - t) * p0[0] + 2 * (1 - t) * t * cx + t * t * p1[0]
+        y = (1 - t) * (1 - t) * p0[1] + 2 * (1 - t) * t * cy + t * t * p1[1]
+        pts.append((x, y))
+    return pts
+
+
+def _pt_at(pts, dist_frac):
+    total = sum(math.dist(a, b) for a, b in zip(pts, pts[1:])) or 1.0
+    want = total * max(0.0, min(1.0, dist_frac))
+    acc = 0.0
+    for a, b in zip(pts, pts[1:]):
+        seg = math.dist(a, b)
+        if acc + seg >= want:
+            t = (want - acc) / seg if seg else 0.0
+            return _lerp(a, b, t), math.atan2(b[1] - a[1], b[0] - a[0])
+        acc += seg
+    return pts[-1], math.atan2(pts[-1][1] - pts[-2][1], pts[-1][0] - pts[-2][0])
+
+
+def _partial_curve(curve, dist_frac):
+    total = sum(math.dist(a, b) for a, b in zip(curve, curve[1:])) or 1.0
+    want = total * max(0.0, min(1.0, dist_frac))
+    cut, acc = [curve[0]], 0.0
+    for a, b in zip(curve, curve[1:]):
+        seg = math.dist(a, b)
+        if acc + seg >= want:
+            left = want - acc
+            t = left / seg if seg else 0.0
+            cut.append(_lerp(a, b, t))
+            break
+        cut.append(b)
+        acc += seg
+    return cut, total
+
+
+def scene_journey(img, d, sc, idx, total, progress: float = 1.0):
+    """Map zoom + track bichhna + train chalna, ek scene ke andar."""
+    _header(d, sc.get("kicker", "THE JOURNEY"))
+    panel = (64, 240, W - 64, SAFE_BOTTOM - 20)
+    torn_card(img, panel, (249, 244, 230), seed=idx + 7, rot=-0.5)
+    px0, py0, px1, py1 = panel
+    pad = 84
+    places = (sc.get("places") or [])[:2]
+    pts_lonlat = [pt for pt in (place_xy(pl) for pl in places) if pt]
+    if len(pts_lonlat) < 2:
+        pts_lonlat = [GAZETTEER["mumbai"], GAZETTEER["thane"]]
+        places = [{"name": "Bombay"}, {"name": "Thane"}]
+    lons = [q[0] for q in pts_lonlat]
+    lats = [q[1] for q in pts_lonlat]
+    lon_c = (min(lons) + max(lons)) / 2
+    lat_c = (min(lats) + max(lats)) / 2
+    # final (zoomed) span itna rakho ki do places screen par saaf alag dikhein
+    span_end_lon = max(0.16, (max(lons) - min(lons)) * 2.4)
+    span_end_lat = max(0.13, (max(lats) - min(lats)) * 2.4)
+    span_full_lon = span_end_lon / 0.45
+    span_full_lat = span_end_lat / 0.45
+    zoom_t = max(0.0, min(1.0, progress / 0.30))
+    zoom_t = zoom_t * zoom_t * (3 - 2 * zoom_t)
+    span_lon = span_full_lon * (1.0 - 0.55 * zoom_t)
+    span_lat = span_full_lat * (1.0 - 0.55 * zoom_t)
+    pw, ph = px1 - px0 - pad * 2, py1 - py0 - pad * 2
+    k = min(pw / (span_lon * math.cos(math.radians(lat_c))), ph / span_lat)
+    cx, cy = (px0 + px1) / 2, (py0 + py1) / 2
+
+    def project(lon, lat):
+        return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
+
+    key = ("journey", round(lon_c, 3), round(lat_c, 3), round(span_lon, 2), round(span_lat, 2))
+    cached = _MAP_CACHE.get(key)
+    if cached is None:
+        strokes = []
+        for country in world():
+            for ring in country["p"]:
+                xs = [pt[0] for pt in ring]
+                ys = [pt[1] for pt in ring]
+                if max(xs) < lon_c - span_lon * 2 or min(xs) > lon_c + span_lon * 2:
+                    continue
+                if max(ys) < lat_c - span_lat * 2 or min(ys) > lat_c + span_lat * 2:
+                    continue
+                strokes.append(_smooth_closed([project(x, y) for x, y in ring]))
+        total_len = sum(math.dist(a, b) for line in strokes for a, b in zip(line, line[1:])) or 1.0
+        _MAP_CACHE[key] = (strokes, total_len)
+    else:
+        strokes, total_len = cached
+
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    sea_key = (idx, int(cx), int(cy))
+    sea = _SEA_CACHE.get(sea_key)
+    if sea is None:
+        sea = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sea)
+        rng = random.Random(idx)
+        for _ in range(14):
+            ox, oy = rng.randint(-120, 120), rng.randint(-120, 120)
+            sd.ellipse([cx + ox - 300, cy + oy - 240, cx + ox + 300, cy + oy + 240], fill=(150, 178, 200, 55))
+        sea = sea.filter(ImageFilter.GaussianBlur(30))
+        _SEA_CACHE[sea_key] = sea
+    layer.alpha_composite(sea)
+    _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
+              sea=(190, 206, 224, 150), land=(226, 216, 190, 235),
+              coastline=(74, 92, 120, 235), width=3)
+    draw_len = total_len * min(1.0, progress / 0.30)
+    drawn = 0.0
+    for line in strokes:
+        if drawn >= draw_len:
+            break
+        part = [line[0]]
+        for a, b in zip(line, line[1:]):
+            seg = math.dist(a, b)
+            if drawn + seg >= draw_len:
+                left = draw_len - drawn
+                if left > 0.5 and seg > 0:
+                    tt = left / seg
+                    part.append((a[0] + (b[0] - a[0]) * tt, a[1] + (b[1] - a[1]) * tt))
+                drawn = draw_len
+                break
+            drawn += seg
+            part.append(b)
+        if len(part) > 1:
+            ld.line(part, fill=(30, 40, 62, 240), width=3, joint="curve")
+
+    p_start = project(*pts_lonlat[0])
+    p_end = project(*pts_lonlat[-1]) if len(pts_lonlat) > 1 else p_start
+    curve = _curve_pts(p_start, p_end, bow=0.07)
+    track_t = max(0.0, min(1.0, (progress - 0.30) / 0.25))
+    if track_t > 0:
+        _track_line(ld, curve, track_t, track_color=(42, 54, 84, 255),
+                    sleeper_color=(120, 92, 58, 255), width=7, sleeper_gap=46)
+    train_t = max(0.0, min(1.0, (progress - 0.55) / 0.40))
+    mode = str(sc.get("mode") or "train").lower()
+    icon_name = {"train": "loco", "ship": "ship", "plane": "plane", "caravan": "camel"}.get(mode, "train")
+    if train_t > 0:
+        pos, ang = _pt_at(curve, max(0.0, train_t - 0.08))
+        tile = Image.new("RGBA", (260, 184), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile, "RGBA")
+        sketch.draw(td, icon_name, (2, 28, 258, 160), 1.0, random.Random(idx * 31 + 7), INK, 6)
+        rot = tile.rotate(-math.degrees(ang), resample=Image.BICUBIC, expand=True)
+        layer.alpha_composite(rot, (int(pos[0] - rot.width / 2), int(pos[1] - rot.height / 2)))
+    if progress > 0.86:
+        pin(ld, p_start[0], p_start[1], 1.0, RED)
+        pin(ld, p_end[0], p_end[1], 0.85, INK)
+    if progress > 0.92:
+        for i, (lon, lat) in enumerate(pts_lonlat[:2]):
+            x, y = project(lon, lat)
+            label = str((places[i] if i < len(places) else {}).get("name", ""))[:20]
+            if not label:
+                continue
+            f = font("black", 30)
+            twd = f.getlength(label)
+            bx0 = min(max(x - twd / 2 - 14, px0 + 16), px1 - twd - 46)
+            by = y + 24
+            ld.rectangle([bx0, by, bx0 + twd + 28, by + 44], fill=CARD, outline=(190, 172, 140), width=2)
+            ld.text((bx0 + 14, by + 6), label, font=f, fill=INK)
+    mask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(mask).rectangle([px0 + 10, py0 + 10, px1 - 10, py1 - 10], fill=255)
+    layer.putalpha(ImageChops.multiply(layer.getchannel("A"), mask))
+    img.alpha_composite(layer)
+    d.rectangle([px0 + 12, py0 + 12, px1 - 12, py1 - 12], outline=(140, 126, 100, 90), width=2)
+    if sc.get("caption"):
+        caps(d, (px0 + 42, py1 - 74), sc["caption"].upper()[:40], 24, GREY)
+
+
+def scene_year(img, d, sc, idx, total, progress: float = 1.0):
+    """Bada saal screen par. Digits ek-ek karke aate hain, phir label neeche."""
+    _header(d, sc.get("kicker", "THE YEAR"))
+    year = str(sc.get("year") or sc.get("value") or "")
+    label = str(sc.get("label") or "")
+    f = font("heavy", 340)
+    while year and f.getlength(year) > (W - 220) and f.size > 120:
+        f = font("heavy", f.size - 12)
+    tw = sum(f.getlength(c) for c in year)
+    x = (W - tw) / 2
+    baseline = 470  # digits ka top (Pillow text y = top)
+    for i, ch in enumerate(year):
+        cw = f.getlength(ch)
+        show_at = i / max(len(year), 1) * 0.55
+        fade = max(0.0, min(1.0, (progress - show_at) / 0.12))
+        if fade > 0:
+            base = RED if i == len(year) - 1 else INK
+            rise = int((1 - fade) * 26)
+            d.text((x, baseline + rise), ch, font=f, fill=(*base, int(255 * fade)))
+        x += cw
+    # "line open" ka animation: do chhoti train-lines, left aur right se beech me milti hui
+    t2 = max(0.0, min(1.0, (progress - 0.40) / 0.35))
+    L, R = W / 2 - 150, W / 2 + 150
+    d.line([W / 2 - 150, baseline + 380, L + (W / 2 - L) * t2, baseline + 380], fill=RED, width=9)
+    d.line([R - (R - (W / 2 + 150)) * 0, baseline + 380, R, baseline + 380], fill=RED, width=0) if False else None
+    # baayein aur daaiyein hissa ek saath badhta hai
+    d.line([L, baseline + 380, L + 150 * t2, baseline + 380], fill=RED, width=9)
+    d.line([R - 150 * t2, baseline + 380, R, baseline + 380], fill=RED, width=9)
+    # beech me khamosh train-icon jab line poori bane
+    if t2 > 0.97:
+        tile = Image.new("RGBA", (360, 240), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile, "RGBA")
+        sketch.draw(td, "loco", (4, 34, 356, 206), 1.0, random.Random(5), INK, 7)
+        img.alpha_composite(tile, (int(W / 2 - 150), int(baseline + 540)))
+    if progress > 0.55 and label:
+        f2, lines = fit(label.upper(), "heavy", 74, W - 240, 2)
+        block(d, (W / 2, baseline + 420), lines, f2, INK, 1.02, "center")
+    if sc.get("note"):
+        f3, note = fit(sc["note"], "serif", 48, W - 280, 2)
+        block(d, (W / 2, baseline + 600), note, f3, GREY, 1.18, "center")
+
+
+
+
 _SCENES_END = "def scene_end("
-def scene_end(img, d, sc, idx, total):
+def scene_end(img, d, sc, idx, total, progress: float = 1.0):
     img.alpha_composite(halftone(620, INK, 17, 5.2), (0, H - 940))
     cx = W / 2
-    d.ellipse([cx - 140, 430, cx + 140, 710], fill=CARD, outline=INK, width=8)
-    pin(d, cx, 600, 1.5)
+    circ_t = _fade01(progress, 0.0, 0.35)
+    if circ_t > 0:
+        d.ellipse([cx - 140, 430, cx + 140, 710], fill=(*CARD, int(255 * circ_t)))
+        end_ang = -90 + 360 * circ_t
+        d.arc([cx - 140, 430, cx + 140, 710], start=-90, end=end_ang, fill=INK, width=8)
+        if circ_t >= 1.0:
+            d.ellipse([cx - 140, 430, cx + 140, 710], outline=INK, width=8)
+    pin_t = _fade01(progress, 0.22, 0.22)
+    if pin_t > 0:
+        pin(d, cx, 600 - int((1 - pin_t) * 90), 1.5)
     f, lines = fit(sc.get("title", "FOLLOW FOR MORE").upper(), "heavy", 112, W - 200, 2)
-    block(d, (cx, 810), lines, f, INK, 1.0, "center")
-    d.line([cx - 120, 810 + len(lines) * 114 + 30, cx + 120, 810 + len(lines) * 114 + 30], fill=RED, width=10)
+    step_e = int(f.size * 1.0)
+    for i, ln in enumerate(lines):
+        lt = _fade01(progress, 0.40 + i * 0.12, 0.14)
+        wln = f.getlength(ln)
+        _text_fade(d, ((W - wln) / 2, 810 + i * step_e), ln, f, INK, lt, rise=20)
+    line_t = _fade01(progress, 0.62, 0.18)
+    if line_t > 0:
+        hw = int(120 * line_t)
+        ly = 810 + len(lines) * 114 + 30
+        d.line([cx - hw, ly, cx + hw, ly], fill=RED, width=10)
     if sc.get("sub"):
         fs, sub = fit(sc["sub"], "body", 44, W - 260, 3)
-        block(d, (cx, 810 + len(lines) * 114 + 86), sub, fs, GREY, 1.2, "center")
-    caps(d, (cx - 148, H - 700), "SABSCENE DAILY", 28, INK, 4.6)
+        step_s = int(fs.size * 1.2)
+        for i, ln in enumerate(sub):
+            lt = _fade01(progress, 0.68 + i * 0.08, 0.14)
+            wln = fs.getlength(ln)
+            _text_fade(d, ((W - wln) / 2, 810 + len(lines) * 114 + 86 + i * step_s), ln, fs, GREY, lt, rise=12)
+    brand_t = _fade01(progress, 0.80, 0.14)
+    if brand_t > 0:
+        caps(d, (cx - 148, H - 700), "SABSCENE DAILY", 28, (*INK, int(255 * brand_t)), 4.6)
 
 
 # --------------------------------------------------------------------- maps
@@ -579,7 +1112,7 @@ _DATA = Path(__file__).resolve().parent.parent / "docmachine" / "studio" / "data
 # script only names a place. lon, lat in degrees.
 GAZETTEER = {
     "india": (78.0, 22.0), "delhi": (77.21, 28.61), "new delhi": (77.21, 28.61),
-    "mumbai": (72.87, 19.07), "kolkata": (88.36, 22.57), "chennai": (80.27, 13.08),
+    "mumbai": (72.87, 19.07), "thane": (72.97, 19.22), "bombay": (72.87, 19.07), "kolkata": (88.36, 22.57), "chennai": (80.27, 13.08),
     "bengaluru": (77.59, 12.97), "bangalore": (77.59, 12.97), "hyderabad": (78.48, 17.38),
     "ahmedabad": (72.57, 23.02), "pune": (73.85, 18.52), "jaipur": (75.79, 26.91),
     "lucknow": (80.94, 26.84), "patna": (85.13, 25.59), "bhopal": (77.41, 23.25),
@@ -660,6 +1193,7 @@ SCENES = {
     "title": scene_title, "big": scene_big, "chapter": scene_big, "fact": scene_fact,
     "stat": scene_fact, "timeline": scene_timeline, "points": scene_points,
     "quote": scene_quote, "map": scene_map, "pin": scene_map, "draw": scene_draw,
+    "journey": scene_journey, "route": scene_journey, "year": scene_year,
     "end": scene_end,
 }
 
@@ -674,8 +1208,16 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     kind = show.get("t", "big")
     if kind in ("map", "pin"):
         scene_map(img, d, show, idx, total, progress)
+    elif kind in ("journey", "route"):
+        scene_journey(img, d, show, idx, total, progress)
+    elif kind == "year":
+        scene_year(img, d, show, idx, total, progress)
     elif kind == "draw":
         scene_draw(img, d, show, idx, total, progress)
+    elif kind == "title":
+        scene_title(img, d, show, idx, total, progress)
+    elif kind in ("big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
+        SCENES.get(kind, scene_big)(img, d, show, idx, total, progress)
     else:
         SCENES.get(kind, scene_big)(img, d, show, idx, total)
     key = seed + 41
@@ -800,7 +1342,8 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         frames = max(int(round(sc["dur"] * FPS)), 2)
         kind = (sc["show"] or {}).get("t")
         clip = clips / f"{sc['id']}.mp4"
-        if kind in ("map", "pin", "draw"):
+        if kind in ("map", "pin", "draw", "journey", "route", "year", "title",
+                    "big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
             fdir = work / f"frames_{sc['id']}"
             fdir.mkdir(parents=True, exist_ok=True)
             # 30 fps: har frame par pen thoda aage badhta hai, atak-atak nahi lagta

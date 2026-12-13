@@ -50,7 +50,12 @@ def _stick(cx, top, h, arm="down", leg="stand", head_r=None):
     neck = hy + hr
     hip = neck + h * 0.42
     foot = top + h
-    out = [_circle(cx, hy, hr, 22), [(cx, neck), (cx, hip)]]
+    # chehra: aankhon ke dot + smile (drawing me jaan aati hai)
+    out = [_circle(cx, hy, hr, 22),
+           _circle(cx - hr * 0.38, hy - hr * 0.12, hr * 0.13, 8),
+           _circle(cx + hr * 0.38, hy - hr * 0.12, hr * 0.13, 8),
+           _arc(cx, hy + hr * 0.08, hr * 0.48, hr * 0.42, 35, 145, 10),
+           [(cx, neck), (cx, hip)]]
     spread = h * 0.30
     if arm == "up":
         out += [[(cx, neck + h * 0.08), (cx - spread, neck - h * 0.10)],
@@ -120,6 +125,61 @@ def _flock_icon():
     for (cx, cy, s) in ((22, 34, 11), (48, 24, 13), (74, 36, 11), (34, 52, 9), (64, 56, 9), (50, 44, 8)):
         out.append([(cx - s, cy), (cx - s * 0.3, cy - s * 0.45), (cx, cy + s * 0.1),
                     (cx + s * 0.3, cy - s * 0.45), (cx + s, cy)])
+    return out
+
+
+
+def _steam_loco(track: bool = False):
+    """Side-view steam engine: lambi boiler, oonchi chimney, bade dhuwe ke gol,
+    spoke wale bade pahije, rod, cylinder aur aage wala cowcatcher (train jaisi pehchan)."""
+    out = []
+    # dhuwa: chimney ke upar bade gol aur peeche chhote gol ki lakeer
+    out += [_circle(70, 9, 6.5, 18), _circle(57, 5, 4.5, 16), _circle(82, 12, 4, 14)]
+    out += [_arc(63, 12, 5, 3.5, 180, 360, 10)]
+    # boiler: lambi gol body, aage (right) gol smokebox muh
+    out += [[(26, 40), (79, 40)], [(26, 62), (79, 62)], [(26, 40), (26, 62)]]
+    out += [_arc(79, 51, 6, 11, -85, 85, 14)]
+    out += [_arc(37, 51, 2.2, 11, -80, 80, 8), _arc(52, 51, 2.2, 11, -80, 80, 8),
+            _arc(66, 51, 2.2, 11, -80, 80, 8)]
+    # oonchi phailti hui chimney + kinara
+    out += [[(65, 40), (67, 20), (73, 20), (75, 40)], [(70, 20), (70, 40)]]
+    out += [_arc(70, 19, 8, 3.2, 180, 360, 12), [(62, 19), (78, 19)]]
+    # steam dome (bada gol) aur chhota dome, ghanti/whistle
+    out += [_arc(45, 40, 8, 9, 180, 360, 14), [(37, 40), (53, 40)]]
+    out += [_arc(31, 40, 4.5, 5.5, 180, 360, 10)]
+    out += [[(57, 40), (57, 30)], _arc(57, 29, 3.2, 3, 180, 360, 8), [(60, 40), (60, 32)]]
+    # haath pakadne wali rail boiler par
+    out += [[(28, 45), (78, 45)], [(34, 45), (34, 40)], [(62, 45), (62, 40)]]
+    # cab (peeche left): oonchi, chhat ki kinari, badi khidki, neeche khula hissa
+    out += [[(6, 26), (25, 26), (25, 66), (8, 66)], [(3, 26), (28, 26)], [(6, 26), (6, 66)]]
+    out += [_rect(10, 32, 21, 45), [(6, 54), (25, 54)]]
+    # footplate poori lambai me aur aage buffer beam
+    out += [[(4, 62), (84, 62), (84, 66), (4, 66)]]
+    out += [[(84, 58), (84, 72)], _circle(86.5, 61, 2.2, 8), _circle(86.5, 70, 2.2, 8)]
+    # headlamp aage upar
+    out += [_rect(79, 29, 86, 38), [(82.5, 29), (82.5, 38)]]
+    # cylinder aur piston rod aage neeche
+    out += [_rect(66, 68, 80, 75), [(66, 71.5), (56, 75)]]
+    # cowcatcher: aage neeche tikkon wala jaal
+    out += [[(80, 70), (97, 88), (84, 88), (80, 70)]]
+    out += [[(84, 74), (94, 86)], [(88, 80), (91, 86)], [(80, 80), (86, 88)]]
+    # bade pahije spoke ke saath + chhota aage wala pahiya
+    for cx, cy, r in ((32, 79, 12.5), (56, 79, 12.5)):
+        out += [_circle(cx, cy, r, 24), _circle(cx, cy, 3.2, 10)]
+        for ang in (0, 45, 90, 135):
+            a = math.radians(ang)
+            dx, dy = r * 0.92 * math.cos(a), r * 0.92 * math.sin(a)
+            out.append([(cx - dx, cy - dy), (cx + dx, cy + dy)])
+    out += [_circle(76, 84, 7, 18), _circle(76, 84, 2.4, 8),
+            [(69.5, 84), (82.5, 84)], [(76, 77.5), (76, 90.5)]]
+    # side rod pahijon ko jodti hui
+    out += [[(20, 75), (44, 75)], [(44, 75), (68, 72)], [(32, 79), (20, 75)], [(56, 79), (68, 72)]]
+    # sidhi (steps) cab ke neeche
+    out += [[(10, 66), (10, 82)], [(10, 74), (18, 74)], [(18, 66), (18, 82)]]
+    if track:
+        out += [[(2, 93), (98, 93)], [(2, 97.5), (98, 97.5)]]
+        for x in range(6, 98, 8):
+            out.append([(x, 91), (x, 99)])
     return out
 
 
@@ -247,32 +307,8 @@ ICONS: dict[str, list[list[tuple[float, float]]]] = {
         [(24, 16), (54, 12), (84, 20), (54, 30), (24, 26)],
         _wave(12, 88, 94, 1.6, 8),
     ],
-    "train": [
-        # bada detailed steam engine: boiler, cab, chimney, dome, cowcatcher, 2 rail
-        [(6, 62), (66, 62), (66, 40), (6, 40), (6, 62)],
-        _arc(6, 51, 6, 11, 90, 270, 10),
-        [(14, 62), (14, 40), (44, 40), (44, 62)],
-        [(66, 40), (66, 20), (84, 20), (84, 62)],
-        [(66, 34), (84, 34)],
-        [(72, 20), (72, 62)],
-        _rect(78, 26, 82, 34),
-        [(10, 40), (10, 30), (18, 30), (18, 40)],
-        _arc(26, 36, 6, 4, 180, 360, 8),          # dome
-        [(34, 40), (34, 30), (40, 30), (40, 40)],
-        [(78, 62), (92, 74), (86, 76), (80, 66)],  # cowcatcher
-        [(84, 62), (92, 66)],
-        _circle(20, 74, 10, 20), _circle(20, 74, 3.5, 10),
-        _circle(48, 74, 10, 20), _circle(48, 74, 3.5, 10),
-        _circle(76, 76, 8, 18), _circle(76, 76, 3, 10),
-        [(20, 74), (48, 74), (76, 76)],
-        [(2, 88), (98, 88)],                      # rail 1
-        [(2, 94), (98, 94)],                      # rail 2
-        (lambda xs=[4, 16, 28, 40, 52, 64, 76, 88, 96]: [(x, 88) for x in xs] + [(96, 94)])( ),
-        # saath me chhota coach
-        [(88, 52), (98, 52), (98, 76)],
-        # sleepers (track ke neeche lakdi)
-        [(x, 88) for x in range(4, 98, 8)] + [(94, 96)],
-    ],
+    "train": _steam_loco(track=True),
+    "loco": _steam_loco(track=False),
     "plane": [
         [(8, 56), (60, 44), (86, 34), (92, 38), (66, 52), (60, 62), (40, 66), (22, 62)],
         [(48, 46), (34, 22), (40, 18), (60, 40)],
@@ -549,6 +585,7 @@ KEYWORDS: dict[str, str] = {
     "flag": "flag", "freedom": "flag", "independence": "flag", "nation": "flag",
     "country": "flag", "republic": "flag", "protest": "flag", "movement": "flag",
     "train": "train", "rail": "train", "railway": "train", "steam": "train",
+    "rail": "loco", "locomotive": "loco", "engine": "loco",
     "track": "train", "locomotive": "train", "station": "train",
     "plane": "plane", "airport": "plane", "flight": "plane", "air": "plane",
     "flew": "plane", "pilot": "plane", "airline": "plane",
