@@ -827,6 +827,52 @@ def _run(args: list[str], cwd: Path | None = None) -> None:
         raise RuntimeError(f"command failed ({r.returncode}): {' '.join(args)}")
 
 
+
+def _ensure_draw_scenes(script: dict, topic: str) -> dict:
+    """Paper script me kam se kam 2 draw scenes rakho (fallback safe)."""
+    scenes = script.get("scenes") or []
+    def _t(sc):
+        return (sc.get("show") or {}).get("t") or sc.get("t") or ""
+    def _n_draw():
+        return sum(1 for sc in scenes if _t(sc) == "draw")
+    # 1) Sabse zyada draw-wale keyword wala scene draw banao
+    try:
+        from . import sketch as _sk
+        best_i, best_n = -1, 0
+        for i, sc in enumerate(scenes):
+            if _t(sc) == "draw" or _t(sc) in ("title", "end"):
+                continue
+            icons = _sk.icons_for((sc.get("say") or "") + " " + (sc.get("show") or {}).get("title", ""))
+            if len(icons) > best_n:
+                best_i, best_n = i, len(icons)
+        if best_i >= 0 and best_n > 0:
+            sc = scenes[best_i]
+            icons = _sk.icons_for((sc.get("say") or "") + " " + (sc.get("show") or {}).get("title", ""))
+            sc["show"] = {"t": "draw", "icons": icons[:3]}
+            if "say" not in sc:
+                sc["say"] = sc.get("text") or ""
+            print(f"[dm] auto-draw scene #{best_i} icons={icons[:3]}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[dm] auto-draw skip ({exc})")
+    # 2) Phir bhi 2 se kam ho to ek extra draw scene jodo (end se pehle)
+    if _n_draw() < 2:
+        try:
+            from . import sketch as _sk
+            icons = _sk.icons_for(topic) or ["city", "flag"]
+        except Exception:
+            icons = ["city", "flag"]
+        new_sc = {"say": f"Here is {topic} in a line.",
+                  "show": {"t": "draw", "icons": icons[:3]}}
+        # end scene se pehle daalo agar end hai
+        if scenes and _t(scenes[-1]) == "end":
+            scenes.insert(len(scenes) - 1, new_sc)
+        else:
+            scenes.append(new_sc)
+        print(f"[dm] auto-draw extra scene joda icons={icons[:3]}")
+    script["scenes"] = scenes
+    return script
+
+
 def build(topic: str | None = None, style: str = "") -> dict:
     style = style or config.get("VIDEO_STYLE", "paper9x16")
     if not topic:
@@ -849,10 +895,15 @@ def build(topic: str | None = None, style: str = "") -> dict:
         print(f"[photo] skip ({exc})")
 
     if style == "paper9x16":
-        n_draw = sum(1 for sc in script.get("scenes", []) if sc.get("t") == "draw")
+        n_draw = sum(1 for sc in script.get("scenes", [])
+                     if (sc.get("show") or {}).get("t") == "draw")
         if n_draw < 2:
-            raise RuntimeError(
-                f"script me sirf {n_draw} draw scene hain (kam se kam 2 chahiye) - video nahi banti")
+            # Fallback/auto-draw: sabse zyada drawing-wale shabd wala scene draw banao,
+            # phir bhi kam ho to ek aur auto-draw scene jodo. Video rukegi nahi.
+            print(f"[dm] script me {n_draw} draw scene mile; auto-draw laga raha hoon")
+            script = _ensure_draw_scenes(script, topic)
+        else:
+            print(f"[dm] draw scenes: {n_draw}")
     voice_scenes(vdir)
     if style == "paper9x16":
         # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
