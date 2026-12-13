@@ -848,6 +848,11 @@ def build(topic: str | None = None, style: str = "") -> dict:
     except Exception as exc:  # noqa: BLE001 - photo na mile to map video chalegi
         print(f"[photo] skip ({exc})")
 
+    if style == "paper9x16":
+        n_draw = sum(1 for sc in script.get("scenes", []) if sc.get("t") == "draw")
+        if n_draw < 2:
+            raise RuntimeError(
+                f"script me sirf {n_draw} draw scene hain (kam se kam 2 chahiye) - video nahi banti")
     voice_scenes(vdir)
     if style == "paper9x16":
         # Paper-collage renderer: Pillow + ffmpeg, no browser needed.

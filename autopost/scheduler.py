@@ -39,6 +39,28 @@ READY = ROOT / "ready"
 STATE_FILE = ROOT / "buffer_state.json"
 POSTED_LOG = ROOT / "posted_log.json"
 
+# Purani (drawing-less) videos jo buffer me atak gayi hain - slug prefix se.
+# Inmein draw scenes nahi hain, isliye upload nahi honge. Nayi videos hamesha
+# fresh slug se banti hain, inhe ye affect nahi karta.
+SKIP_SLUGS = {"ganga-s-sacred-journey-20261212-174602"}
+
+
+def _is_blacklisted(meta: dict) -> bool:
+    return (meta.get("slug") or "") in SKIP_SLUGS
+
+
+def _purge_blacklisted() -> None:
+    # ready_videos() blacklist wale videos pehle se skip kar deti hai,
+    # isliye yahan seedha READY folder scan karo.
+    if not READY.exists():
+        return
+    for d in READY.iterdir():
+        if d.is_dir() and d.name in SKIP_SLUGS:
+            for folder in (d, VIDEOS_DIR / d.name):
+                if folder.exists() and folder.is_dir():
+                    shutil.rmtree(folder, ignore_errors=True)
+                    print(f"[purge] purani bina-drawing video hata di: {folder.name}")
+
 
 def _load_state() -> dict:
     # Primary: buffer_state.json (git committed hai, har run me).
@@ -193,7 +215,7 @@ def ready_videos() -> list[dict]:
             if candidates:
                 video = candidates[0]
                 meta["video"] = str(video)
-        if video.exists():
+        if video.exists() and not _is_blacklisted(meta):
             meta["_ready_dir"] = str(d)
             out.append(meta)
     return out
@@ -379,6 +401,7 @@ def _upload_day(state: dict, today_key: str) -> int:
 def catchup() -> int:
     """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
+    _purge_blacklisted()
     _maybe_weekly_learn(state)
     now = datetime.now()
     today_key = now.strftime("%Y-%m-%d")
