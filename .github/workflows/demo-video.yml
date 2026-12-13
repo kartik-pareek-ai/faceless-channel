@@ -40,20 +40,28 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
+            cloud/requirements-edge.txt
             cloud/requirements-cloud.txt
             tts_engine/requirements.txt
 
       # CPU torch PEHLE: warna requirements ka kittenml dependency CUDA torch
       # (2GB+) kheench laata hai aur CPU runner par bekar download hota hai.
+      # Sirf tab chahiye jab Dhvani/Kitten voice on ho (repo var VOICE_ENGINE=dhvani).
       - name: CPU torch + Dhvani/Kitten deps
+        if: vars.VOICE_ENGINE == 'dhvani'
         run: |
           pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -r tts_engine/requirements.txt
 
-      - name: Install Python deps
+      - name: Install Python deps (edge-tts mode)
+        run: pip install -r cloud/requirements-edge.txt
+
+      - name: Install Python deps (Dhvani/Kitten voice deps)
+        if: vars.VOICE_ENGINE == 'dhvani'
         run: pip install -r cloud/requirements-cloud.txt
 
       - name: Cache Dhvani model (download time bachega)
+        if: vars.VOICE_ENGINE == 'dhvani'
         uses: actions/cache@v4
         with:
           path: |
