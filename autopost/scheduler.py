@@ -41,16 +41,26 @@ POSTED_LOG = ROOT / "posted_log.json"
 
 
 def _load_state() -> dict:
-    if STATE_FILE.exists():
-        try:
-            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            return {}
+    # Primary: buffer_state.json (git committed hai, har run me).
+    # Cache file ab nahi aata, lekin purana cache wali file backup hai.
+    for path in (STATE_FILE, ROOT / ".buffer_state.cache.json"):
+        if path.exists():
+            try:
+                return json.loads(path.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                continue
     return {}
 
 
 def _save_state(state: dict) -> None:
     STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    # Cache backup bhi likho (.buffer_state.cache.json), taaki purani
+    # cache-restore wali workflow runs me state kho na jaye.
+    try:
+        (ROOT / ".buffer_state.cache.json").write_text(
+            json.dumps(state, indent=2), encoding="utf-8")
+    except Exception:
+        pass
 
 
 VIDEOS_DIR = ROOT / "docmachine" / "videos"

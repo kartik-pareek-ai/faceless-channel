@@ -52,8 +52,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            buffer_state.json
             ready
+            .buffer_state.cache.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
@@ -123,8 +123,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            buffer_state.json
             ready
+            .buffer_state.cache.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
 
