@@ -160,6 +160,27 @@ Rules:
 - No emojis, no quotes inside values."""
 
 
+_HI_RULES = (
+    "Narration language: SHUDDH HINDI in Devanagari script ONLY (for example: भारत का नया सैटेलाइट आकाश में है।). "
+    "Har \"say\" poori tarah Devanagari Hindi me likho. English shabd sirf naam ho tabhi (जैसे ISRO, NavIC) — baaki sab Hindi. "
+    "Numbers shabdon me likho (दो हज़ार छब्बीस), digits sirf year/value field me.\n"
+    "EMOTION TAGS (har \"say\" ke bilkul shuruat me ek tag zaroor lagao): [NORMAL]=aam baat, [EXCITED]=khushi/jeet/wow, "
+    "[SAD]=dukh/bichhadna, [ANGRY]=gussa/tension. Example: \"[EXCITED] वाह! भारत का सैटेलाइट आकाश में पहुँच गया!\" "
+    "Poora say SHUDDH HINDI (Devanagari) me likho — ek bhi English sentence nahi."
+)
+_EN_RULES = (
+    "Narration language: natural spoken English ONLY. Har \"say\" poori tarah simple English me likho — "
+    "Hindi/Devanagari kabhi nahi. Numbers words me (twenty twenty-six), digits sirf year/value field me.\n"
+    "EMOTION TAGS: skip entirely — voice English hai, koi [TAG] mat lagao. "
+    "Har \"say\" seedha English line ho."
+)
+
+
+def _english_script_prompt(prompt: str) -> str:
+    """English mode me prompt ke Hindi narration/emotion paragraphs swap karo."""
+    return prompt.replace(_HI_RULES, _EN_RULES)
+
+
 def _slug(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:48] or "video"
     return f"{slug}-{time.strftime('%Y%m%d-%H%M%S')}"
@@ -601,7 +622,11 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
         if i == 0:
             t = "title"
         if not say:
-            say = topic if i == 0 else "यही वो बात है जो ज़्यादातर लोग चूक जाते हैं।"
+            if i == 0:
+                say = topic
+            else:
+                say = ("यही वो बात है जो ज़्यादातर लोग चूक जाते हैं।" if _hindi_mode()
+                       else "And that is the part most people miss.")
         clean: dict = {"t": t}
         if show.get("kicker"):
             clean["kicker"] = _short(show["kicker"], 32).upper()
@@ -1050,6 +1075,8 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
         all_notes = (all_notes + "\n" + style_lessons).strip() if all_notes else style_lessons
     if style == "paper9x16":
         prompt = PAPER_PROMPT.format(topic=topic, notes=all_notes or "(none)")
+        if not _hindi_mode():
+            prompt = _english_script_prompt(prompt)
     elif style == "cartoon9x16":
         # Cartoon trial ke liye: atlas prompt na lage, simple cartoon prompt use karo
         prompt = (
@@ -1076,9 +1103,9 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
         }
     if style == "paper9x16":
         scenes = _normalise_paper_scenes(data.get("scenes") or [], topic)
-        # Guard: say me Latin shabd mile to voice clone glitch karta hai.
-        # Ek corrective retry - same prompt + sakht Hindi note.
-        bad = [sc for sc in scenes if re.search(r"[A-Za-z]{3,}", sc.get("say") or "")]
+        # Guard (sirf Hindi mode me): say me Latin shabd mile to voice glitch
+        # karta hai. Ek corrective retry - same prompt + sakht Hindi note.
+        bad = [sc for sc in scenes if re.search(r"[A-Za-z]{3,}", sc.get("say") or "")] if _hindi_mode() else []
         if bad:
             print(f"[dm] {len(bad)} say lines me English shabd mile - pure Hindi me retry")
             retry_notes = ((all_notes + "\n") if all_notes else "") + (
@@ -1094,9 +1121,14 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
             except Exception as exc:  # noqa: BLE001
                 print(f"[dm] Hindi retry fail ({exc}); pehli script hi rahegi")
         if not any(sc["show"].get("t") == "end" for sc in scenes):
-            scenes.append({"say": "हर दिन एक नई कहानी के लिए फ़ॉलो करें।",
-                           "show": {"t": "end", "title": "और कहानियाँ के लिए फ़ॉलो करें",
-                                    "sub": "हर दिन एक नई कहानी"}})
+            if _hindi_mode():
+                scenes.append({"say": "हर दिन एक नई कहानी के लिए फ़ॉलो करें।",
+                               "show": {"t": "end", "title": "और कहानियाँ के लिए फ़ॉलो करें",
+                                        "sub": "हर दिन एक नई कहानी"}})
+            else:
+                scenes.append({"say": "Follow for one new story every day.",
+                               "show": {"t": "end", "title": "Follow for more",
+                                        "sub": "One new story every day."}})
     elif style != "atlas9x16":
         scenes = _normalise_scenes(data.get("scenes") or [], topic)
     else:
@@ -1248,8 +1280,53 @@ def resume_build(vdir) -> dict:
     return meta
 
 
+def _hindi_mode() -> bool:
+    """Hindi script+clone sirf tab jab dono flags ho (locked setup).
+    Default ab: English script + edge-tts voice (tez + free)."""
+    return (config.language() == "hindi"
+            and config.get("VOICE_ENGINE", "edge").lower() == "dhvani")
+
+
+def _edge_scene(text: str, out_wav: Path, voice: str, rate: str = "+8%") -> list | None:
+    """edge-tts se scene banao: real WordBoundary timings ke saath wav.
+    Success par words list, fail par None. Dhvani se ~50x tez."""
+    import asyncio
+    import edge_tts
+    mp3 = out_wav.with_suffix(".mp3")
+
+    async def run():
+        comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+        words = []
+        with open(mp3, "wb") as fh:
+            async for chunk in comm.stream():
+                kind = chunk.get("type")
+                if kind == "audio":
+                    fh.write(chunk["data"])
+                elif kind == "WordBoundary":
+                    words.append({
+                        "w": chunk["text"],
+                        "s": round(chunk["offset"] / 10_000_000, 3),
+                        "e": round((chunk["offset"] + chunk["duration"]) / 10_000_000, 3),
+                    })
+        return words
+
+    try:
+        words = asyncio.run(run())
+        if not mp3.exists() or mp3.stat().st_size < 500 or not words:
+            return None
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                        "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+                       check=True, capture_output=True)
+        mp3.unlink(missing_ok=True)
+        return words if out_wav.exists() and out_wav.stat().st_size > 1000 else None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice] edge-tts fail: {exc}")
+        return None
+
+
 def voice_scenes(vdir: Path) -> None:
-    """Hindi voice: Dhvani 0.5 clone (main) -> Kitten TTS (backup)."""
+    """Voice: default edge-tts (English, free, seconds me). VOICE_ENGINE=dhvani
+    + CONTENT_LANGUAGE=hindi ho tabhi Bunty clone (locked setup)."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     scenes = _all_scenes(script)
     voice_speed = script.get("speed")
@@ -1260,7 +1337,8 @@ def voice_scenes(vdir: Path) -> None:
     vout = vdir / "voice"
     vout.mkdir(parents=True, exist_ok=True)
     from .tts import _estimate_words
-    def _sidecar(sid: str, say_clean: str, wav: Path, engine: str) -> bool:
+    def _sidecar(sid: str, say_clean: str, wav: Path, engine: str,
+                 words: list | None = None) -> bool:
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
@@ -1270,7 +1348,8 @@ def voice_scenes(vdir: Path) -> None:
             dur = float(probe.stdout.strip())
         except ValueError:
             dur = max(1.0, len(say_clean.split()) / 2.2)
-        data = {"dur": round(dur, 3), "words": _estimate_words(say_clean, dur)}
+        data = {"dur": round(dur, 3),
+                "words": words if words is not None else _estimate_words(say_clean, dur)}
         (vout / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
         (vout / f"{sid}.txt").write_text(f"{engine}|{say_clean}", encoding="utf-8")
         return True
@@ -1288,25 +1367,37 @@ def voice_scenes(vdir: Path) -> None:
     if not jobs:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return
-    for job in jobs:
-        sid = job["id"]
-        tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
-        out_wav = vout / f"{sid}.wav"
-        # Owner feedback: emotion se speed badalne par voice me glitch/cut aata
-        # tha. Ab har scene normal Bunty pace par - sirf script.speed.
-        print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
-        if _dhvani_scene(tagged, out_wav, speed=voice_speed):
-            _sidecar(sid, job["text"], out_wav, "dhvani-clone")
-        elif _kitten_scene(tagged, out_wav):
-            print(f"[voice] {sid} Kitten backup chal gaya")
-            _sidecar(sid, job["text"], out_wav, "kitten-backup")
-        else:
-            print(f"[voice] {sid} Dhvani aur Kitten dono fail")
+    if config.get("VOICE_ENGINE", "edge").lower() == "edge":
+        ev = config.voice()
+        for job in jobs:
+            sid = job["id"]
+            out_wav = vout / f"{sid}.wav"
+            print(f"[voice] {sid} edge-tts ({ev}): {job['text'][:48]}...")
+            words = _edge_scene(job["text"], out_wav, ev)
+            if words is not None:
+                _sidecar(sid, job["text"], out_wav, f"edge:{ev}", words=words)
+            else:
+                print(f"[voice] {sid} edge-tts fail")
+    else:
+        for job in jobs:
+            sid = job["id"]
+            tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
+            out_wav = vout / f"{sid}.wav"
+            # Owner feedback: emotion se speed badalne par voice me glitch/cut aata
+            # tha. Ab har scene normal Bunty pace par - sirf script.speed.
+            print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
+            if _dhvani_scene(tagged, out_wav, speed=voice_speed):
+                _sidecar(sid, job["text"], out_wav, "dhvani-clone")
+            elif _kitten_scene(tagged, out_wav):
+                print(f"[voice] {sid} Kitten backup chal gaya")
+                _sidecar(sid, job["text"], out_wav, "kitten-backup")
+            else:
+                print(f"[voice] {sid} Dhvani aur Kitten dono fail")
     still = [j["id"] for j in jobs if not (vout / f"{j['id']}.wav").exists()]
     if still:
         raise RuntimeError(
-            f"Voice nahi bani scenes {still}: Dhvani aur Kitten dono fail. "
-            "assets/bunty_ref.wav + dhvani model check karo."
+            f"Voice nahi bani scenes {still}: "
+            f"engine={config.get('VOICE_ENGINE', 'edge')}. Network/TTS check karo."
         )
     print(f"[voice] scenes ready: {len(scenes)}")
 
