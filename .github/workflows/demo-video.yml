@@ -2,6 +2,7 @@ name: Demo video (manual, no upload)
 
 # Manual demo: ek video banata hai aur artifact me deta hai. Upload kabhi nahi.
 # "Demo video do" bolne par yahi chalega — PC par kuch load karne ki zaroorat nahi.
+# paper9x16 style pure Pillow+ffmpeg par chalta hai — Node/Chromium ki zaroorat nahi.
 
 on:
   workflow_dispatch:
@@ -38,39 +39,34 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: cloud/requirements-cloud.txt
+          cache-dependency-path: |
+            cloud/requirements-cloud.txt
+            tts_engine/requirements.txt
+
+      # CPU torch PEHLE: warna requirements ka kittenml dependency CUDA torch
+      # (2GB+) kheench laata hai aur CPU runner par bekar download hota hai.
+      - name: CPU torch + Dhvani/Kitten deps
+        run: |
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r tts_engine/requirements.txt
 
       - name: Install Python deps
         run: pip install -r cloud/requirements-cloud.txt
 
-      - name: Setup Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: docmachine/studio/package-lock.json
-
-      - name: Cache Dhvani model + Chromium (download time bachega)
+      - name: Cache Dhvani model (download time bachega)
         uses: actions/cache@v4
         with:
           path: |
             ${{ github.workspace }}/cache/dhvani_repo
             ${{ github.workspace }}/.cache/huggingface
-            ~/.cache/ms-playwright
-          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('cloud/requirements-cloud.txt') }}
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('cloud/requirements-cloud.txt', 'tts_engine/requirements.txt') }}
           restore-keys: |
             dhvani-gh-v1-${{ runner.os }}-
 
-      - name: Install ffmpeg + Chromium deps
+      - name: Install ffmpeg
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ffmpeg
-          cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
-
-      - name: CPU torch + Dhvani/Kitten deps
-        run: |
-          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -r tts_engine/requirements.txt
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Write secrets (sirf runner par, repo me kabhi nahi)
         env:
