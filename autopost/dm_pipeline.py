@@ -835,6 +835,117 @@ def _lesson_block() -> str:
     )
 
 
+DESIGN_PROMPT = """You are the DESIGN IMPROVEMENT AGENT of a faceless vertical short video channel (paper9x16 style).
+The owner cannot review every video daily, so YOU must catch weak design yourself.
+Read today's video plan. For the NEXT video, decide:
+1. DESIGN FIX: kya badalna hai (icon, animation, layout, text size) - ek concrete change.
+2. NEW ICON: agar koi cheez (object/animal/person action) sahi se dikh nahi sakti,
+   to uska NAAM do (snake_case, jaise "steam_roller" ya "tea_cup") aur ek line me batao
+   kaise banana chahiye (shape, parts). Sirf tab jab sach me naya icon chahiye.
+3. NEW ANIMATION: agar koi scene type weak hai, to uska naam (snake_case) aur
+   ek line me animation kaisa hona chahiye (kya move karega, kab).
+Har baat ek line me, kul zyada se zyada 3 baatein. Purani seekh repeat mat karo.
+Answer with ONE JSON object only, no markdown:
+{{"design_fixes": ["ek line"], "new_icons": [{{"name": "snake_case", "how": "ek line me kaise banao"}}], "new_animations": [{{"name": "snake_case", "how": "ek line me animation kaisa"}}]}}
+
+Topic: {topic}
+Video plan:
+{plan}
+
+Owner ki seekhein (inhe repeat mat karo, inke aage badho):
+{lessons}
+"""
+
+
+def _last_design_plan() -> str:
+    try:
+        state = channel_lessons.load_state()
+    except Exception:  # noqa: BLE001
+        return ""
+    last = state.get("last_design_plan") or {}
+    rows = []
+    for f in last.get("design_fixes") or []:
+        rows.append(f"design fix diya tha: {f}")
+    for it in last.get("new_icons") or []:
+        rows.append(f"naya icon manga tha: {it.get('name')} ({it.get('how')})")
+    for it in last.get("new_animations") or []:
+        rows.append(f"naya animation manga tha: {it.get('name')} ({it.get('how')})")
+    return "\n".join(rows)
+
+
+def _last_design_note() -> str:
+    prev = _last_design_plan()
+    if not prev:
+        return ""
+    return (
+        "PICHLI BAAR AI NE YE DESIGN SUDHAAR MAANGE THE (inhe is baar dhyan rakho, "
+        "khaas karke icon aur animation wale):\n" + prev + "\n\n"
+    )
+
+
+def _design_block() -> str:
+    try:
+        state = channel_lessons.load_state()
+    except Exception:  # noqa: BLE001
+        state = {}
+    rows = []
+    for it in state.get("design_queue") or []:
+        if isinstance(it, dict):
+            rows.append(f"- icon {it.get('name')}: {it.get('how')}")
+    for it in state.get("animation_queue") or []:
+        if isinstance(it, dict):
+            rows.append(f"- animation {it.get('name')}: {it.get('how')}")
+    if not rows:
+        return ""
+    return (
+        "DESIGN QUEUE (owner/AI ne pehle maange hue naye icon aur animations - "
+        "agar aaj ke scene me ye cheez mile to inka istemaal karo):\n"
+        + "\n".join(rows) + "\n\n"
+    )
+
+
+def _record_design_ideas(script: dict, topic: str) -> None:
+    """Har video ke baad design agent: design fix + naye icon/animation maang.
+
+    Output channel_lessons.json ke state me save hota hai (design_queue,
+    animation_queue, last_design_plan). Director unhe padhta hai. Naye icon
+    ka code abhi khud nahi banta - queue me likha rehta hai taaki owner ya
+    main usse bana sakein. Fail ho to skip, video rukti nahi.
+    """
+    try:
+        flat = _all_scenes(script)
+        plan = " | ".join(
+            f"{(sc.get('show') or {}).get('t', 'scene')}: {(sc.get('say') or '')[:90]}"
+            for sc in flat
+        ) or "(no scenes)"
+        prompt = DESIGN_PROMPT.format(topic=topic, plan=plan, lessons=_lesson_block() or "(none)")
+        text = llm.chat_any(prompt)
+        data = llm._extract_json(text) or {}
+        fixes = [str(x).strip()[:220] for x in ((data.get("design_fixes") or [])[:2]) if str(x).strip()]
+        icons = []
+        for it in (data.get("new_icons") or [])[:2]:
+            if isinstance(it, dict) and str(it.get("name") or "").strip():
+                icons.append({"name": str(it["name"]).strip().lower().replace(" ", "_")[:40],
+                              "how": str(it.get("how") or "")[:220]})
+        anims = []
+        for it in (data.get("new_animations") or [])[:2]:
+            if isinstance(it, dict) and str(it.get("name") or "").strip():
+                anims.append({"name": str(it["name"]).strip().lower().replace(" ", "_")[:40],
+                              "how": str(it.get("how") or "")[:220]})
+        if fixes or icons or anims:
+            channel_lessons.append_state({
+                "design_queue": icons,
+                "animation_queue": anims,
+                "last_design_plan": {"design_fixes": fixes, "new_icons": icons, "new_animations": anims,
+                                    "topic": topic, "checked_at": channel_lessons.today_iso()},
+            })
+            if fixes:
+                channel_lessons.append_lessons([f"DESIGN: {f}" for f in fixes])
+            print(f"[design] fixes={fixes} icons={[i['name'] for i in icons]} animations={[a['name'] for a in anims]}")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[design] skip ({exc})")
+
+
 def _record_day_lessons(script: dict, topic: str) -> None:
     """Video banne ke BAAD ek chhota AI call: aaj ke video se 1-2 nayi seekh nikalo.
 
@@ -883,7 +994,8 @@ def _direct_visuals(script: dict, topic: str) -> dict:
         lines.append(f"{i}. say: {sc.get('say') or ''}")
         cur = (sc.get("show") or {}).get("t", "")
         lines.append(f"   current visual: {cur}")
-    prompt = _lesson_block() + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines))
+    prompt = (_lesson_block() + _design_block() + _last_design_note()
+              + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines)))
     try:
         data = _dm_chat(prompt)
     except Exception as exc:  # noqa: BLE001
@@ -1182,6 +1294,10 @@ def build(topic: str | None = None, style: str = "") -> dict:
             _record_day_lessons(script, topic)
         except Exception as exc:  # noqa: BLE001
             print(f"[lessons] skip ({exc})")
+        try:
+            _record_design_ideas(script, topic)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[design] skip ({exc})")
     voice_scenes(vdir)
     if style == "paper9x16":
         # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
