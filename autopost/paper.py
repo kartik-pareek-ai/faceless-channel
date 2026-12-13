@@ -803,15 +803,16 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         if kind in ("map", "pin", "draw"):
             fdir = work / f"frames_{sc['id']}"
             fdir.mkdir(parents=True, exist_ok=True)
-            count = max(14, int(round(sc["dur"] * 15)))
+            # 30 fps: har frame par pen thoda aage badhta hai, atak-atak nahi lagta
+            count = max(18, int(round(sc["dur"] * FPS)))
             # a drawing finishes at 78% of the scene, then the frame holds
             for k in range(count):
                 prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
                 still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
                     fdir / f"f{k:04d}.jpg", quality=94)
-            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", "15",
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
                 "-i", str(fdir / "f%04d.jpg"),
-                "-vf", f"fps={FPS},tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
+                "-vf", f"tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
                 "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
             print(f"paper: {kind} {sc['id']} drawn in {count} frames")
             continue
