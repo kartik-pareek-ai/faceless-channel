@@ -12,7 +12,10 @@ from googleapiclient.http import MediaFileUpload
 
 from . import config
 
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
 
 
 class YouTubeError(RuntimeError):

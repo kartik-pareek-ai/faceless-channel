@@ -67,30 +67,55 @@ def _yt_views(video_id: str) -> dict:
 
 
 def _ig_views(media_id: str) -> dict:
-    """Instagram Graph insights: views/likes/comments (free, same token)."""
+    """Instagram views/likes/comments.
+
+    Pehle insights try karta hai. Agar app ko insights permission nahi ho
+    (error #10), to basic fields se likes/comments le leta hai.
+    Views ke liye instagram_business_basic permission chahiye hota hai.
+    """
     if not media_id:
         return {}
     try:
         import requests
         from .instagram import _check, _token, _version
         version, token = _version(), _token()
-        data = _check(
+        try:
+            data = _check(
+                requests.get(
+                    f"https://graph.facebook.com/{version}/{media_id}/insights",
+                    params={"metric": "views,likes,comments", "access_token": token},
+                    timeout=60,
+                ),
+                "ig insights",
+            )
+            out = {}
+            for row in data.get("data") or []:
+                name = row.get("name")
+                vals = row.get("values") or []
+                if name and vals:
+                    out[name] = int(vals[-1].get("value") or 0)
+            if out:
+                return out
+        except Exception as exc:  # noqa: BLE001 - permission na ho to fallback
+            print(f"[analytics] ig insights nahi mila ({media_id}): {exc}")
+        # Fallback: basic media fields (insights permission ke bina bhi milte hain).
+        basic = _check(
             requests.get(
-                f"https://graph.facebook.com/{version}/{media_id}/insights",
-                params={"metric": "views,likes,comments", "access_token": token},
+                f"https://graph.facebook.com/{version}/{media_id}",
+                params={"fields": "like_count,comments_count", "access_token": token},
                 timeout=60,
             ),
-            "ig insights",
+            "ig basic counts",
         )
         out = {}
-        for row in data.get("data") or []:
-            name = row.get("name")
-            vals = row.get("values") or []
-            if name and vals:
-                out[name] = int(vals[-1].get("value") or 0)
+        if basic.get("like_count") is not None:
+            out["likes"] = int(basic.get("like_count") or 0)
+        if basic.get("comments_count") is not None:
+            out["comments"] = int(basic.get("comments_count") or 0)
+        out["source"] = "basic_fields"
         return out
     except Exception as exc:  # noqa: BLE001
-        print(f"[analytics] ig insights fail ({media_id}): {exc}")
+        print(f"[analytics] ig views fail ({media_id}): {exc}")
         return {}
 
 
