@@ -78,12 +78,14 @@ npm ci
 node bin/check.mjs --fetch   # Kokoro voice model download
 ```
 
-Keys: `.env.example` copy karke `.env` banao.
+Keys: `.env.example` copy karke `.env` banao. LLM chain: NVIDIA → OpenRouter → Groq → Gemini; jis provider ki key .env me hai wahi try hoga, pehla jo jawab de wahi chalega.
 
 | Key | Kahan se |
 |---|---|
 | `NVIDIA_API_KEY` | build.nvidia.com → Settings → API Keys (free, `nvapi-` se shuru) |
 | `OPENROUTER_API_KEY` (backup) | openrouter.ai → Keys (free models `:free` se khatam) |
+| `GROQ_API_KEY` (backup) | console.groq.com → API Keys (free) |
+| `GEMINI_API_KEY` (backup) | aistudio.google.com → API key (free; TTS wali hi key chalegi) |
 | `ELEVENLABS_API_KEY` + `ELEVENLABS_VOICE_ID` (optional) | elevenlabs.io → Profile → API keys. Bina iske Kokoro chalega. |
 | YouTube | Google Cloud → YouTube Data API v3 → OAuth Desktop client → `youtube_client_secret.json` project folder me |
 | `IG_USER_ID` + `IG_ACCESS_TOKEN` | developers.facebook.com → app → Instagram product → long-lived token. IG account Business/Creator hona chahiye |

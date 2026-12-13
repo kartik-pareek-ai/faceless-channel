@@ -146,24 +146,19 @@ def _slug(text: str) -> str:
 
 
 def _dm_chat(prompt: str) -> dict:
-    nvidia_key = config.get("NVIDIA_API_KEY")
-    openrouter_key = config.get("OPENROUTER_API_KEY")
-    if nvidia_key:
-        for model in ([config.get("NVIDIA_MODEL")] if config.get("NVIDIA_MODEL") else llm.NVIDIA_MODELS):
-            try:
-                return llm._extract_json(llm._chat(llm.NVIDIA_URL, nvidia_key, model, prompt))
-            except Exception as exc:  # noqa: BLE001
-                print(f"[dm] NVIDIA {model} failed: {exc}")
-    if openrouter_key:
+    # NVIDIA -> OpenRouter -> Groq -> Gemini, jis key ho. JSON parse bhi andar re-try.
+    providers = llm._providers()
+    if not providers:
+        raise RuntimeError("koi LLM API key set nahi hai (.env check karo)")
+    last = None
+    for name, url, key, model, headers in providers:
         try:
-            return llm._extract_json(llm._chat(
-                llm.OPENROUTER_URL, openrouter_key,
-                config.get("OPENROUTER_MODEL", llm.OPENROUTER_MODEL), prompt,
-                {"HTTP-Referer": "https://localhost", "X-Title": "autopost"},
-            ))
+            text = llm._chat(url, key, model, prompt, headers)
+            return llm._extract_json(text)
         except Exception as exc:  # noqa: BLE001
-            print(f"[dm] OpenRouter failed: {exc}")
-    raise RuntimeError("no LLM key worked")
+            last = exc
+            print(f"[dm] {name} ({model}) failed: {exc}")
+    raise RuntimeError(f"no LLM key worked (last: {last})")
 
 
 _DANGLING = {"at", "in", "of", "to", "for", "with", "on", "by", "from", "and", "the", "a", "an"}
