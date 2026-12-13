@@ -491,6 +491,7 @@ def catchup() -> int:
     if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
         top_up()
+        _maybe_weekly_long()
         return 0
     code = _upload_day(state, today_key)
     top_up()

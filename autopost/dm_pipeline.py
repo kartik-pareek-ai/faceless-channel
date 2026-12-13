@@ -1231,6 +1231,16 @@ def resume_build(vdir) -> dict:
     return meta
 
 
+# Dhvani ko emotion control nahi hai - sirf speed/guidance milta hai.
+# Isliye scene ke emotion tag ko pace me badalte hain: excited tez,
+# whisper/dard bhari dheemi. script.speed (0.98) ke saath multiply hota hai.
+_EMOTION_PACE = {
+    "excited": 1.06, "shout": 1.10, "surprise": 1.05, "question": 1.04,
+    "angry": 1.02, "firm": 1.00, "warm": 0.99, "normal": 1.0,
+    "sad": 0.94, "whisper": 0.90,
+}
+
+
 def voice_scenes(vdir: Path) -> None:
     """Hindi voice: Dhvani 0.5 clone (main) -> Kitten TTS (backup)."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
@@ -1275,8 +1285,11 @@ def voice_scenes(vdir: Path) -> None:
         sid = job["id"]
         tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
         out_wav = vout / f"{sid}.wav"
-        print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
-        if _dhvani_scene(tagged, out_wav, speed=voice_speed):
+        base = voice_speed if voice_speed else 1.0
+        pace = _EMOTION_PACE.get(job.get("emotion", "normal"), 1.0)
+        scene_speed = round(min(1.15, max(0.85, base * pace)), 3)
+        print(f"[voice] {sid} Dhvani clone (main, speed={scene_speed}): {job['text'][:48]}...")
+        if _dhvani_scene(tagged, out_wav, speed=scene_speed):
             _sidecar(sid, job["text"], out_wav, "dhvani-clone")
         elif _kitten_scene(tagged, out_wav):
             print(f"[voice] {sid} Kitten backup chal gaya")

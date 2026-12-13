@@ -534,16 +534,25 @@ def build_weekly_long() -> dict | None:
     print(f"[long] ready -> {dest}")
     return meta
 
-def _upload_long_meta(meta: dict, state_file=None) -> dict:
-    """Ready long meta ko YouTube par upload karo + long_state update + folder saaf."""
+def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None) -> dict:
+    """Ready long meta ko YouTube par upload karo + long_state update + folder saaf.
+
+    meta me saved absolute paths purane runner ke hote hain - isliye video
+    hamesha meta.json wali folder me dhundte hain.
+    """
     from . import youtube
     state_file = state_path_resolved(state_file)
-    video = Path(meta.get("video") or "")
-    ready_dir = Path(meta.get("ready_dir") or video.parent)
+    base = Path(ready_dir) if ready_dir else None
+    if base is None or not base.exists():
+        base = Path(meta.get("ready_dir") or "")
+    if not base.exists():
+        base = Path(meta.get("video") or "").parent
+    video = base / f"{meta.get('slug')}.mp4"
     if not video.exists():
-        cand = sorted(ready_dir.glob("*.mp4")) if ready_dir.exists() else []
+        cand = sorted(base.glob("*.mp4")) if base.exists() else []
         if cand:
             video = cand[0]
+    ready_dir = base
     vid = youtube.upload(video, meta["title"],
                          (meta.get("hook") or "") + "\n\nMade with free tools.",
                          meta.get("tags") or [], privacy="public")
@@ -563,6 +572,10 @@ def _upload_long_meta(meta: dict, state_file=None) -> dict:
         shutil.rmtree(ready_dir, ignore_errors=True)
     except Exception:
         pass
+    try:
+        shutil.rmtree(VIDEOS / str(meta.get("slug") or ""), ignore_errors=True)
+    except Exception:
+        pass
     return {"youtube_id": vid, "title": meta["title"]}
 
 
@@ -570,12 +583,34 @@ def state_path_resolved(state_file=None):
     return Path(state_file) if state_file else (ROOT / "long_state.json")
 
 
+def _pending_ready_longs() -> list[Path]:
+    """ready/long/ me bane par abhi tak upload na hue long videos."""
+    base = READY / "long"
+    if not base.exists():
+        return []
+    return sorted(base.glob("*/meta.json"))
+
+
 def maybe_long(state_path: Path | None = None) -> dict | None:
     """Scheduler catchup se: aaj LONG_DAYS me hai aur is hafte 2 se kam hue hain to ek long upload karo."""
+    state_file = state_path or (ROOT / "long_state.json")
+    # Pehle pichle pending ready longs upload karo - build ho chuka tha,
+    # bas upload fail hua tha. Naya build tabhi jab koi pending na ho.
+    pendings = _pending_ready_longs()
+    for meta_path in pendings:
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            res = _upload_long_meta(meta, state_file, ready_dir=meta_path.parent)
+            print(f"[long] pending ready upload ho gaya: {res.get('youtube_id')}")
+            return res
+        except Exception as exc:  # noqa: BLE001
+            print(f"[long] pending ready upload fail ({meta_path.parent.name}): {exc}")
+    if pendings:
+        # Upload fail ho raha hai - naya ghanton ka build mat karo, agle run retry
+        return None
     today = datetime.now().date()
     if today.weekday() not in _long_days():
         return None
-    state_file = state_path or (ROOT / "long_state.json")
     try:
         state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
     except Exception:  # noqa: BLE001
@@ -611,6 +646,12 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
     # uploaded file saaf (jagah bachegi)
     try:
         shutil.rmtree(meta["ready_dir"], ignore_errors=True)
+    except Exception:  # noqa: BLE001
+        pass
+    # source vdir (voice wavs + script + frames) bhi hatao - warna
+    # docmachine/videos cache har hafte GB jama karta jaata
+    try:
+        shutil.rmtree(VIDEOS / meta["slug"], ignore_errors=True)
     except Exception:  # noqa: BLE001
         pass
     return {"youtube_id": vid, "title": meta["title"]}

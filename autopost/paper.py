@@ -18,7 +18,10 @@ from __future__ import annotations
 
 import json
 import math
+import multiprocessing
+import os
 import random
+import shutil
 import subprocess
 import sys
 import time
@@ -1256,6 +1259,18 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     return out.convert("RGBA")
 
 
+def _frame_init(w: int, h: int) -> None:
+    # spawn context me har worker apna module import karta hai (canvas 1080x1920)
+    set_canvas(w, h)
+
+
+def _render_frame(job) -> None:
+    fdir, name, sc, idx, total, k, count = job
+    prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
+    still(sc, idx, total, seed=11 + idx * 7, progress=prog).convert("RGB").save(
+        str(Path(fdir) / name), quality=94)
+
+
 # --------------------------------------------------------------------- timeline
 def timeline(vdir: Path) -> dict:
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
@@ -1463,38 +1478,66 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         print(f"paper: {name} {now - clock:.0f}s")
         clock = now
 
+    # Frames CPU-bound hain (har frame ek full Pillow render). Scenes ke
+    # andar ke frames ko worker processes me baanto - long video ke hazaron
+    # frames isi se bane the, iske bina render ghanton leta tha.
+    workers = int(os.environ.get("PAPER_WORKERS", "0") or 0)
+    if workers <= 0:
+        workers = max(1, min(4, os.cpu_count() or 2))
+    pool = None
+    if workers > 1:
+        try:
+            pool = multiprocessing.get_context("spawn").Pool(
+                workers, initializer=_frame_init, initargs=(W, H))
+        except Exception:  # noqa: BLE001
+            pool = None
+    print(f"paper: frame workers = {workers if pool else 1}")
+
     # 1+2. picture: a still with slow motion, except maps, which are drawn by hand
-    for i, sc in enumerate(tl["scenes"]):
-        frames = max(int(round(sc["dur"] * FPS)), 2)
-        kind = (sc["show"] or {}).get("t")
-        clip = clips / f"{sc['id']}.mp4"
-        if kind in ("map", "pin", "draw", "journey", "route", "year", "title",
-                    "big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
-            fdir = work / f"frames_{sc['id']}"
-            fdir.mkdir(parents=True, exist_ok=True)
-            # 30 fps: har frame par pen thoda aage badhta hai, atak-atak nahi lagta
-            count = max(18, int(round(sc["dur"] * FPS)))
-            # a drawing finishes at 78% of the scene, then the frame holds
-            for k in range(count):
-                prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
-                still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
-                    fdir / f"f{k:04d}.jpg", quality=94)
-            sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
-                "-i", str(fdir / "f%04d.jpg"),
-                "-vf", f"tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
-                "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
-            print(f"paper: {kind} {sc['id']} drawn in {count} frames")
-            continue
-        still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
-        zin = i % 2 == 0
-        z = (f"min(1+0.10*on/{frames},1.10)" if zin else f"max(1.10-0.10*on/{frames},1.0)")
-        drift = f"(on-{frames})*1.4" if i % 4 == 1 else "0"
-        sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
-            "-t", f"{sc['dur']:.3f}", "-i", str(stills / f"{sc['id']}.png"),
-            "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
-                   f"y='ih/2-(ih/zoom/2)+{drift}':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
-            "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            str(clip)])
+    try:
+        for i, sc in enumerate(tl["scenes"]):
+            frames = max(int(round(sc["dur"] * FPS)), 2)
+            kind = (sc["show"] or {}).get("t")
+            clip = clips / f"{sc['id']}.mp4"
+            if kind in ("map", "pin", "draw", "journey", "route", "year", "title",
+                        "big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
+                fdir = work / f"frames_{sc['id']}"
+                fdir.mkdir(parents=True, exist_ok=True)
+                # 30 fps: har frame par pen thoda aage badhta hai, atak-atak nahi lagta
+                count = max(18, int(round(sc["dur"] * FPS)))
+                # a drawing finishes at 78% of the scene, then the frame holds
+                if pool is not None:
+                    jobs = [(str(fdir), f"f{k:04d}.jpg", sc, i, total, k, count)
+                            for k in range(count)]
+                    for _ in pool.imap_unordered(_render_frame, jobs, chunksize=8):
+                        pass
+                else:
+                    for k in range(count):
+                        prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
+                        still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
+                            fdir / f"f{k:04d}.jpg", quality=94)
+                sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
+                    "-i", str(fdir / "f%04d.jpg"),
+                    "-vf", f"tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
+                    "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
+                # hazaron JPG frames cache me na jamein - clip ban gayi to kaat do
+                shutil.rmtree(fdir, ignore_errors=True)
+                print(f"paper: {kind} {sc['id']} drawn in {count} frames")
+                continue
+            still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
+            zin = i % 2 == 0
+            z = (f"min(1+0.10*on/{frames},1.10)" if zin else f"max(1.10-0.10*on/{frames},1.0)")
+            drift = f"(on-{frames})*1.4" if i % 4 == 1 else "0"
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
+                "-t", f"{sc['dur']:.3f}", "-i", str(stills / f"{sc['id']}.png"),
+                "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
+                       f"y='ih/2-(ih/zoom/2)+{drift}':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
+                "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                str(clip)])
+    finally:
+        if pool is not None:
+            pool.terminate()
+            pool.join()
 
     step("picture")
     # 3. join with dissolves
@@ -1566,6 +1609,7 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
             "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
             "-shortest", "-movflags", "+faststart", str(out)])
         print(f"paper: done (no captions) -> {out}  ({dur_of(out):.1f}s)")
+        shutil.rmtree(work, ignore_errors=True)
         return out
     # 6. captions as one transparent track, then a single overlay
     pngs, spans = captions(vdir, tl, work)
@@ -1602,6 +1646,7 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
         "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "copy", "-shortest",
         "-movflags", "+faststart", str(out)])
     print(f"paper: done -> {out}  ({dur_of(out):.1f}s, {len(pngs)} captions)")
+    shutil.rmtree(work, ignore_errors=True)
     return out
 
 
