@@ -16,7 +16,7 @@ from pathlib import Path
 from . import config, dm_pipeline, hf_pipeline, learn, pipeline, research
 
 # Default video style: atlas9x16 (Internet-history wala style jo user ko sabse zyada pasand aaya).
-DEFAULT_STYLE = "atlas9x16"
+DEFAULT_STYLE = "paper9x16"
 
 
 def _cmd_auth(_args: argparse.Namespace) -> int:

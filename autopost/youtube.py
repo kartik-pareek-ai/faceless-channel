@@ -59,6 +59,10 @@ def get_service(interactive: bool = True):
     if creds and creds.expired and creds.refresh_token and scopes_ok:
         try:
             creds.refresh(Request())
+            try:
+                config.YT_TOKEN.write_text(creds.to_json(), encoding="utf-8")
+            except Exception:  # noqa: BLE001 - save fail ho to bhi ye run chalega
+                pass
         except Exception as exc:  # purana token toota hai to re-auth maango
             if not interactive:
                 raise YouTubeError(

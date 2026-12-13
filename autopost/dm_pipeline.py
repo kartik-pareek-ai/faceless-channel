@@ -1038,7 +1038,7 @@ def _direct_visuals(script: dict, topic: str) -> dict:
     print(f"[director] visual plan laga: {[ (s.get('show') or {}).get('t') for s in scenes_flat ]}")
     return script
 
-def build_script(topic: str, style: str = "atlas9x16", notes: str = "") -> dict:
+def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
     """LLM scenes -> Documentary Machine script.json shape."""
     lessons = learn.lessons_for_prompt()
     all_notes = notes
