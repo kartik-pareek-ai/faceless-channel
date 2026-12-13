@@ -5,7 +5,7 @@
   "chunk_chars": 140,
   "pause_ms": 200,
   "dhvani": {
-    "steps": 5,
+    "steps": 3,
     "ref_wav": "assets/bunty_ref.wav",
     "ref_txt": "assets/bunty_ref.txt",
     "note": "Dhvani 0.5 clone (main). Bunty ki awaaz assets/bunty_ref.wav (3.25s) se clone hoti hai. Model: cache/dhvani_repo ya DHVANI_MODEL_DIR env, varna HF mirror skandyruban/dhvaani-0.5 se download."
