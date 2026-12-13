@@ -51,6 +51,12 @@ def append_state(patch: dict) -> dict:
                     existing.append(it)
                     names.add(it.get("name"))
             state[key] = existing[-40:]
+        elif key in ("built_icons", "built_animations") and isinstance(val, list):
+            existing = list(state.get(key) or [])
+            for x in val:
+                if x not in existing:
+                    existing.append(x)
+            state[key] = existing[-200:]
         elif key == "analyzed_ids" and isinstance(val, list):
             existing = list(state.get(key) or [])
             for x in val:
