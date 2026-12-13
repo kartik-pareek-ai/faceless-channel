@@ -217,7 +217,6 @@ def fit(text: str, kind: str, size: int, max_w: int, max_lines: int = 3) -> tupl
 def block(draw, xy, lines, f, fill, gap: float = 1.06, align="left") -> int:
     x, y = xy
     step = int(f.size * gap)
-    tops = []
     for line in lines:
         wpx = f.getlength(line)
         px = x if align == "left" else (x - wpx / 2 if align == "center" else x - wpx)
@@ -290,22 +289,6 @@ def dashed_curve(draw, pts, color=RED, width=9, dash=20, gap=14) -> None:
 
 # --------------------------------------------------------------------- scenes
 
-_RECENT_COAST: dict = {}
-
-
-def _coast_strokes(lon_c, lat_c, span_lon, span_lat, project):
-    """Severity filter: viewport ke aas-paas wali coasts hi rakho."""
-    strokes = []
-    for country in world():
-        for ring in country["p"]:
-            xs = [pt[0] for pt in ring]
-            ys = [pt[1] for pt in ring]
-            if max(xs) < lon_c - span_lon * 2 or min(xs) > lon_c + span_lon * 2:
-                continue
-            if max(ys) < lat_c - span_lat * 2 or min(ys) > lat_c + span_lat * 2:
-                continue
-            strokes.append([project(x, y) for x, y in ring])
-    return strokes
 
 
 
@@ -334,8 +317,6 @@ def _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
     phir har ring ko polygon ke roop me bharo, phir coast ki line kheecho.
     Ye hi ekmap ko 'sirf chaar lines' se asal map banata hai.
     """
-    import math as _m
-    W_, H_ = ld.im.size
     x0, y0 = project(lon_c - span_lon * 0.5, lat_c + span_lat * 0.5)
     x1, y1 = project(lon_c + span_lon * 0.5, lat_c - span_lat * 0.5)
     x0, x1 = min(x0, x1), max(x0, x1)
@@ -391,8 +372,10 @@ def _title_journey_strip(img, d, sc, idx: int = 0, progress: float = 1.0):
     names = [str(pl.get("name")) for pl in places] if len(places) == 2 else None
     if not names:
         return
-    p0xy = place_xy(places[0]) or (72.87, 19.07)
-    p1xy = place_xy(places[1]) or (72.97, 19.22)
+    p0xy = place_xy(places[0])
+    p1xy = place_xy(places[1])
+    if not p0xy or not p1xy:
+        return
     span_lon = max(0.16, abs(p1xy[0] - p0xy[0]) * 2.4)
     span_lat = max(0.13, abs(p1xy[1] - p0xy[1]) * 2.4)
     bx0, by0, bx1, by1 = 96, H - 800, W - 96, H - 330
@@ -404,16 +387,6 @@ def _title_journey_strip(img, d, sc, idx: int = 0, progress: float = 1.0):
     def project(lon, lat):
         return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
 
-    try:
-        strokes = _RECENT_COAST.get((round(lon_c, 3), round(lat_c, 3)))
-    except Exception:
-        strokes = None
-    if strokes is None:
-        strokes = _coast_strokes(lon_c, lat_c, span_lon * 0.72, span_lat * 0.72, project)
-        try:
-            _RECENT_COAST[(round(lon_c, 3), round(lat_c, 3))] = strokes
-        except Exception:
-            pass
     layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ld = ImageDraw.Draw(layer)
     drawn_map = _map_fill(ld, project, lon_c, lat_c, span_lon, span_lat,
@@ -486,8 +459,6 @@ def scene_big(img, d, sc, idx, total, progress: float = 1.0):
                font=font("heavy", 200), fill=(*RED, int(255 * num_t)))
     f, lines = fit(sc.get("title", "").upper(), "heavy", 100, W - 320, 3)
     step = int(f.size * 0.98)
-    for i,Image_line in enumerate([]):
-        pass
     for i, ln in enumerate(lines):
         lt = _fade01(progress, 0.18 + i * 0.13, 0.14)
         _text_fade(d, (152, 670 + i * step), ln, f, INK, lt, rise=20)
@@ -669,9 +640,14 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
     pad = 84
 
     places = (sc.get("places") or [])[:4]
-    pts = [p for p in (place_xy(pl) for pl in places) if p]
+    _mpairs = [(pl, place_xy(pl)) for pl in places]
+    _mpairs = [(pl, xy) for pl, xy in _mpairs if xy]
+    pts = [xy for _, xy in _mpairs]
+    if _mpairs:
+        places = [pl for pl, _xy in _mpairs]
     if not pts:
         pts = [GAZETTEER["india"]]
+        places = [{"name": "India"}]
     lons = [p[0] for p in pts]
     lats = [p[1] for p in pts]
     lon_c = (min(lons) + max(lons)) / 2
@@ -685,8 +661,8 @@ def scene_map(img, d, sc, idx, total, progress: float = 1.0):
     def project(lon, lat):
         return cx + (lon - lon_c) * k * math.cos(math.radians(lat_c)), cy - (lat - lat_c) * k
 
-    key = (round(lon_cbody) if False else (round(lon_c, 3), round(lat_c, 3), round(span_lon, 3),
-           round(span_lat, 3), int(px0), int(py0), int(px1), int(py1), int(cx), int(cy), round(k, 4)))
+    key = (round(lon_c, 3), round(lat_c, 3), round(span_lon, 3),
+           round(span_lat, 3), int(px0), int(py0), int(px1), int(py1), int(cx), int(cy), round(k, 4))
     cached = _MAP_CACHE.get(key)
     if cached is None:
         strokes: list[list[tuple[float, float]]] = []
@@ -903,7 +879,11 @@ def scene_journey(img, d, sc, idx, total, progress: float = 1.0):
     px0, py0, px1, py1 = panel
     pad = 84
     places = (sc.get("places") or [])[:2]
-    pts_lonlat = [pt for pt in (place_xy(pl) for pl in places) if pt]
+    _jpairs = [(pl, place_xy(pl)) for pl in places]
+    _jpairs = [(pl, xy) for pl, xy in _jpairs if xy]
+    pts_lonlat = [xy for _, xy in _jpairs]
+    if len(pts_lonlat) >= 2:
+        places = [pl for pl, _xy in _jpairs]
     if len(pts_lonlat) < 2:
         pts_lonlat = [GAZETTEER["mumbai"], GAZETTEER["thane"]]
         places = [{"name": "Bombay"}, {"name": "Thane"}]
@@ -1046,8 +1026,6 @@ def scene_year(img, d, sc, idx, total, progress: float = 1.0):
     # "line open" ka animation: do chhoti train-lines, left aur right se beech me milti hui
     t2 = max(0.0, min(1.0, (progress - 0.40) / 0.35))
     L, R = W / 2 - 150, W / 2 + 150
-    d.line([W / 2 - 150, baseline + 380, L + (W / 2 - L) * t2, baseline + 380], fill=RED, width=9)
-    d.line([R - (R - (W / 2 + 150)) * 0, baseline + 380, R, baseline + 380], fill=RED, width=0) if False else None
     # baayein aur daaiyein hissa ek saath badhta hai
     d.line([L, baseline + 380, L + 150 * t2, baseline + 380], fill=RED, width=9)
     d.line([R - 150 * t2, baseline + 380, R, baseline + 380], fill=RED, width=9)
@@ -1223,7 +1201,7 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     elif kind in ("big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
         SCENES.get(kind, scene_big)(img, d, show, idx, total, progress)
     else:
-        SCENES.get(kind, scene_big)(img, d, show, idx, total)
+        SCENES.get(kind, scene_big)(img, d, show, idx, total, progress)
     key = seed + 41
     if key not in _GRAIN_CACHE:
         g = _noise(W, H, key).convert("L").point(lambda v: int(128 + (v - 128) * 1.2))
@@ -1247,8 +1225,10 @@ def timeline(vdir: Path) -> dict:
             if vf.exists():
                 data = json.loads(vf.read_text(encoding="utf-8"))
                 dur_v = float(data.get("dur") or 0)
-                words = [{"w": w["w"], "s": round(w["s"] + LEAD, 3), "e": round(w["e"] + LEAD, 3)}
-                         for w in data.get("words", [])]
+                words = [{"w": str(w.get("w") or w.get("text") or ""),
+                            "s": round(float(w.get("s") or w.get("start") or 0) + LEAD, 3),
+                            "e": round(float(w.get("e") or w.get("end") or 0) + LEAD, 3)}
+                         for w in (data.get("words") or []) if isinstance(w, dict)]
             elif say:
                 dur_v = len(say.split()) / 2.6
             dur = max(MIN_DUR, LEAD + dur_v + PAUSE)
@@ -1328,6 +1308,8 @@ def dur_of(path: Path) -> float:
 def build(vdir: Path, music: str | None = None, preview: bool = False, out_name: str | None = None) -> Path:
     vdir = Path(vdir).resolve()
     tl = timeline(vdir)
+    if not tl["scenes"]:
+        raise RuntimeError("script me koi scene nahi mila (chapters khaali?)")
     work = vdir / ".paper"
     stills, clips = work / "stills", work / "clips"
     for p in (stills, clips):

@@ -67,9 +67,13 @@ def ease_value(name: str, t: float) -> float:
         t2 = t - 2.625 / 2.75
         return 7.5625 * t2 * t2 + 0.984375
     if name == "back_out":
+        if t <= 0.0:
+            return 0.0
+        if t >= 1.0:
+            return 1.0
         c = 1.70158
         u = t - 1
-        return _clamp01(1 + (c + 1) * u ** 3 + c * u ** 2) if t < 1 else 1.0
+        return _clamp01(1 + (c + 1) * u ** 3 + c * u ** 2)
     # ease_out (default): cubic
     return 1.0 - (1.0 - t) ** 3
 
@@ -82,6 +86,10 @@ def warp(kind: str, progress: float) -> tuple[float, float]:
     if delay > 0:
         p = _clamp01((p - delay) / max(0.05, 1.0 - delay))
     e = ease_value(str(m.get("ease") or "ease_out"), p)
+    if _clamp01(progress) <= 0.0:
+        e = 0.0
+    elif _clamp01(progress) >= 1.0:
+        e = 1.0
     speed = max(0.5, min(2.0, float(m.get("speed") or 1.0)))
     if speed != 1.0:
         # power curve: 0->0, 1->1, beech me tez/dheela asar

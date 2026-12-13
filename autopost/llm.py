@@ -58,6 +58,8 @@ def chat_any(prompt: str) -> str:
     for name, url, key, model, headers in _providers():
         try:
             text = _chat(url, key, model, prompt, headers)
+            if not isinstance(text, str):
+                text = json.dumps(text) if text is not None else ""
             if text and text.strip():
                 print(f"[llm] {name} ({model}) ne jawab diya")
                 return text

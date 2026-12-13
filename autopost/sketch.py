@@ -541,7 +541,7 @@ ICONS: dict[str, list[list[tuple[float, float]]]] = {
         _circle(34, 62, 10, 16),
         _circle(66, 58, 5, 12),
         [(70, 40), (88, 16)],
-        _music_note(24, 26, 0.9),
+        *_music_note(24, 26, 0.9),
     ],
     "cycle": [
         _circle(26, 68, 14, 20),
@@ -591,8 +591,8 @@ KEYWORDS: dict[str, str] = {
     "sword": "sword", "soldier": "sword", "killed": "sword", "conquest": "sword",
     "flag": "flag", "freedom": "flag", "independence": "flag", "nation": "flag",
     "country": "flag", "republic": "flag", "protest": "flag", "movement": "flag",
-    "train": "train", "rail": "train", "railway": "train", "steam": "train",
-    "rail": "loco", "locomotive": "loco", "engine": "loco",
+    "train": "train", "railway": "train", "steam": "train",
+    "rail": "loco", "engine": "loco",
     "track": "train", "locomotive": "train", "station": "train",
     "plane": "plane", "airport": "plane", "flight": "plane", "air": "plane",
     "flew": "plane", "pilot": "plane", "airline": "plane",
@@ -613,10 +613,10 @@ KEYWORDS: dict[str, str] = {
     "sun": "sun", "heat": "sun", "summer": "sun", "monsoon": "sun", "rain": "sun",
     "river": "bridge", "water": "well", "well": "well", "canal": "bridge", "dam": "bridge",
     "bridge": "bridge", "crossing": "bridge", "city": "city", "town": "city",
-    "village": "city", "capital": "city", "urban": "city", "crowd": "city",
+    "village": "city", "capital": "city", "urban": "city",
     "lighthouse": "lighthouse", "tower": "lighthouse", "signal": "lighthouse",
     "factory": "factory", "mill": "factory", "industry": "factory", "machine": "factory",
-    "work": "person", "worker": "person", "people": "person", "man": "person",
+    "work": "person", "worker": "person", "man": "person",
     "woman": "person", "child": "person", "family": "person", "life": "person",
     "who": "person", "person": "person", "leader": "person", "freedom fighter": "flag",
     "fire": "fire", "burnt": "fire", "destroyed": "fire", "war fire": "fire",
@@ -692,9 +692,10 @@ def draw(layer, name: str, box, progress: float = 1.0, rng: random.Random | None
     strokes = ICONS.get(name)
     if not strokes:
         return 0.0
+    strokes = [s for s in strokes if s and all(len(pt) == 2 for pt in s)]
     rng = rng or random.Random(7)
     prog = _smooth_prog(float(progress))
-    scaled = [_stretch(s, box, rng) for s in strokes]
+    scaled = [_stretch(s, box, rng) for s in strokes if s]
     total = sum(length_of(s) for s in scaled) or 1.0
     want = total * prog
     drawn = 0.0

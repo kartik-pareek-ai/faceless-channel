@@ -133,7 +133,7 @@ def _llm_pick(candidates: list[str], trends: list[str]) -> str:
         "and tech ONLY if it has a map/place/time story. "
         "Prefer topics people search for right now; a surprising or useful angle wins. "
         + "Reply with ONLY the topic text, nothing else." + chr(10) + chr(10)
-        + f"Trending headlines:" + chr(10) + chr(10).join(f"- {t}" for t in trends[:20]) + chr(10) + chr(10)
+        + "Trending headlines:" + chr(10) + chr(10).join(f"- {t}" for t in trends[:20]) + chr(10) + chr(10)
         + "Candidate topics:" + chr(10) + chr(10).join(f"- {t}" for t in candidates)
     )
     for name, url, key, model, headers in llm._providers():

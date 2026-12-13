@@ -95,8 +95,6 @@ def _join_with_transitions(clips: list[Path], total: float, work: Path) -> Path:
     offsets: list[float] = []
     # Each beat clip already contains its own duration; xfade eats TRANSITION
     # seconds from the overlap, so offsets shrink by TRANSITION each step.
-    run = 0.0
-    labels: list[str] = []
     durations: list[float] = []
     for clip in clips:
         durations.append(probe_duration(work / clip.name))
@@ -104,7 +102,6 @@ def _join_with_transitions(clips: list[Path], total: float, work: Path) -> Path:
     offsets.append(offset)
     for index in range(1, len(clips)):
         kind = "fade" if index % 2 == 1 else "wipeleft"
-        left = "[0:v]" if index == 1 else f"[x{index - 1}]"
         if index == 1:
             filters.append(
                 f"[0:v][1:v]xfade=transition={kind}:duration={TRANSITION}:offset={offsets[-1]:.3f}[x1]"

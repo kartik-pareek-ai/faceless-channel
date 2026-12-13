@@ -132,7 +132,6 @@ def build_talking_clip(
     if not levels:
         levels = [0.0] * frames
 
-    fade = 6  # frames of mouth easing so the flap does not look mechanical
     amount = 0.0
     sequence_dir = out_path.parent / (out_path.stem + "_frames")
     sequence_dir.mkdir(parents=True, exist_ok=True)

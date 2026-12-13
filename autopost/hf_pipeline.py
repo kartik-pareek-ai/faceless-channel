@@ -6,6 +6,8 @@ word captions, lip-syncing avatar) instead of static Pillow images.
 """
 from __future__ import annotations
 
+import math
+
 import html
 import json
 import re
@@ -107,7 +109,7 @@ def build_composition(meta_words: list[dict], scenes: list[dict], times: list[tu
     bob_keys = []
     for step in range(int(total / 0.35) + 1):
         t = step * 0.35
-        y = 6.0 * __import__("math").sin(2 * __import__("math").pi * t / 2.8)
+        y = 6.0 * math.sin(2 * math.pi * t / 2.8)
         bob_keys.append(f'tl.to("#avatarBox",{{y:{y:.1f},duration:0.35,ease:"sine.inOut"}},{t:.2f});')
 
     scene_anims = []

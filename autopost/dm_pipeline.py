@@ -173,6 +173,8 @@ def _dm_chat(prompt: str) -> dict:
     for name, url, key, model, headers in providers:
         try:
             text = llm._chat(url, key, model, prompt, headers)
+            if not isinstance(text, str):
+                return text if isinstance(text, dict) else {}
             return llm._extract_json(text)
         except Exception as exc:  # noqa: BLE001
             last = exc
@@ -424,7 +426,10 @@ def _normalise_atlas_scenes(raw: list, topic: str) -> list[dict]:
             clean["label"] = str(show.get("label") or "")[:60]
             clean.setdefault("view", {"lon": 78, "lat": 22, "span": 50})
         if t == "chapter":
-            clean["n"] = int(show.get("n") or (i + 1))
+            try:
+                clean["n"] = int(show.get("n") or (i + 1))
+            except (TypeError, ValueError):
+                clean["n"] = i + 1
             clean["title"] = str(show.get("title") or topic)[:50]
             if show.get("sub"):
                 clean["sub"] = str(show["sub"])[:60]
@@ -693,7 +698,10 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
             if show.get("title"):
                 clean["title"] = _short(show["title"], 34)
         elif t == "big":
-            clean["n"] = int(show.get("n") or (i + 1))
+            try:
+                clean["n"] = int(show.get("n") or (i + 1))
+            except (TypeError, ValueError):
+                clean["n"] = i + 1
             clean["title"] = _short(show.get("title") or topic, 44)
             if show.get("sub"):
                 clean["sub"] = _short(show["sub"], 60)
@@ -1006,11 +1014,17 @@ def _direct_visuals(script: dict, topic: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"[director] visual plan fail ({exc}); purana visual chalega")
         return script
+    if not isinstance(data, dict):
+        print("[director] jawab dict nahi aya, purana chalega")
+        return script
     new_scenes = data.get("scenes") or []
     if not isinstance(new_scenes, list) or len(new_scenes) != len(scenes_flat):
         print(f"[director] plan ka size galat ({len(new_scenes)} vs {len(scenes_flat)}), purana chalega")
         return script
     cleaned = _normalise_paper_scenes(new_scenes, topic)
+    if len(cleaned) != len(scenes_flat):
+        print(f"[director] normalise ke baad size badla ({len(cleaned)} vs {len(scenes_flat)}), purana chalega")
+        return script
     # director ke scenes ki "say" purani wali hi rakho (order/sentence safe)
     for old, new in zip(scenes_flat, cleaned):
         new["say"] = old.get("say") or new.get("say")
@@ -1129,7 +1143,7 @@ def _estimate_words(text: str, duration: float) -> list[dict]:
 def voice_scenes(vdir: Path) -> None:
     """ElevenLabs first per scene (when configured), else Kokoro via studio voice.py."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
-    scenes = [sc for ch in script["chapters"] for sc in ch["scenes"]]
+    scenes = _all_scenes(script)
     vout = vdir / "voice"
     vout.mkdir(parents=True, exist_ok=True)
     done_ids: set[int] = set()
@@ -1225,7 +1239,9 @@ def _ensure_draw_scenes(script: dict, topic: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"[dm] auto-draw skip ({exc})")
 
-    if _n_draw() < 2:
+    _tries = 0
+    while _n_draw() < 2 and _tries < 3:
+        _tries += 1
         try:
             from . import sketch as _sk
             icons = _sk.icons_for(topic) or ["city", "flag"]
@@ -1251,6 +1267,7 @@ def _ensure_draw_scenes(script: dict, topic: str) -> dict:
                 scenes.insert(len(scenes) - 1, new_sc)
             else:
                 scenes.append(new_sc)
+        scenes = _all_scenes(script)
         print(f"[dm] auto-draw extra scene joda icons={icons[:2]}")
     return script
 def build(topic: str | None = None, style: str = "") -> dict:
