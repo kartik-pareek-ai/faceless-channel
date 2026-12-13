@@ -601,7 +601,7 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
         if i == 0:
             t = "title"
         if not say:
-            say = topic if i == 0 else "And that is the part most people miss."
+            say = topic if i == 0 else "यही वो बात है जो ज़्यादातर लोग चूक जाते हैं।"
         clean: dict = {"t": t}
         if show.get("kicker"):
             clean["kicker"] = _short(show["kicker"], 32).upper()
@@ -1076,10 +1076,27 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
         }
     if style == "paper9x16":
         scenes = _normalise_paper_scenes(data.get("scenes") or [], topic)
+        # Guard: say me Latin shabd mile to voice clone glitch karta hai.
+        # Ek corrective retry - same prompt + sakht Hindi note.
+        bad = [sc for sc in scenes if re.search(r"[A-Za-z]{3,}", sc.get("say") or "")]
+        if bad:
+            print(f"[dm] {len(bad)} say lines me English shabd mile - pure Hindi me retry")
+            retry_notes = ((all_notes + "\n") if all_notes else "") + (
+                "zaroori: pichli baar 'say' me English/roman shabd aa gaye the. "
+                "Is baar har 'say' 100% Devanagari Hindi me - ek bhi Latin letter nahi, "
+                "angrezi shabd bhi nahi (voice clone unhe tod deta hai).")
+            try:
+                data2 = _dm_chat(PAPER_PROMPT.format(topic=topic, notes=retry_notes))
+                scenes2 = _normalise_paper_scenes(data2.get("scenes") or [], topic)
+                if scenes2 and len([s for s in scenes2
+                                    if re.search(r"[A-Za-z]{3,}", s.get("say") or "")]) < len(bad):
+                    scenes, data = scenes2, data2
+            except Exception as exc:  # noqa: BLE001
+                print(f"[dm] Hindi retry fail ({exc}); pehli script hi rahegi")
         if not any(sc["show"].get("t") == "end" for sc in scenes):
-            scenes.append({"say": "Follow for one new story like this, every single day.",
-                           "show": {"t": "end", "title": "Follow for more",
-                                    "sub": "One new story every day."}})
+            scenes.append({"say": "हर दिन एक नई कहानी के लिए फ़ॉलो करें।",
+                           "show": {"t": "end", "title": "और कहानियाँ के लिए फ़ॉलो करें",
+                                    "sub": "हर दिन एक नई कहानी"}})
     elif style != "atlas9x16":
         scenes = _normalise_scenes(data.get("scenes") or [], topic)
     else:
