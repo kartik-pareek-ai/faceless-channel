@@ -402,6 +402,23 @@ def _upload_day(state: dict, today_key: str) -> int:
     return 0
 
 
+def _weekly_analytics() -> None:
+    """Hafton me ek baar views analysis (10+ din purani videos). Fail-safe."""
+    try:
+        from . import analytics, lessons as channel_lessons
+        state = channel_lessons.load_state()
+        last = str(state.get("last_analyzed_day") or "")
+        from datetime import datetime
+        try:
+            gap = (datetime.now().date() - datetime.strptime(last[:10], "%Y-%m-%d").date()).days if last else 99
+        except Exception:  # noqa: BLE001
+            gap = 99
+        if gap >= 7:
+            analytics.analyze()
+    except Exception as exc:  # noqa: BLE001 - analysis fail ho to catchup nahi rukta
+        print(f"[analytics] skip ({exc})")
+
+
 def catchup() -> int:
     """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
@@ -411,6 +428,7 @@ def catchup() -> int:
     today_key = now.strftime("%Y-%m-%d")
     owed = _owed_upload_days(state, now)
     print(f"[catchup] owed upload days: {owed or 'none'} buffer={len(pending_videos())}/{buffer_target()}")
+    _weekly_analytics()
     # Ek din mein max ek upload, chahe kitne din miss hue hon
     if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
