@@ -418,6 +418,20 @@ def _weekly_analytics() -> None:
         print(f"[analytics] skip ({exc})")
 
 
+def _maybe_weekly_long() -> None:
+    """Hafta me 2 baar long video (Wed + Sun IST default, LONG_DAYS env).
+
+    Shorts/upload flow se alag hai. Fail ho to catchup kabhi nahi rukta.
+    Alag workflow nahi hai - yehi daily run ke andar chalta hai, isliye
+    extra GitHub minutes nahi lagte.
+    """
+    try:
+        from . import long_video
+        long_video.maybe_long()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[long] weekly long skip ({exc})")
+
+
 def catchup() -> int:
     """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
@@ -435,6 +449,7 @@ def catchup() -> int:
         return 0
     code = _upload_day(state, today_key)
     top_up()
+    _maybe_weekly_long()
     return code
 
 
