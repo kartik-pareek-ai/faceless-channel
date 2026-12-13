@@ -133,12 +133,12 @@ def main(argv: list[str] | None = None) -> int:
 
     make_dm = sub.add_parser("make-dm", help="build one Documentary Machine video (atlas main, cartoon backup), do not post")
     make_dm.add_argument("--topic", default="", help="empty = auto-pick topic")
-    make_dm.add_argument("--style", default=DEFAULT_STYLE, choices=["atlas9x16", "cartoon9x16"])
+    make_dm.add_argument("--style", default=DEFAULT_STYLE, choices=["atlas9x16", "cartoon9x16", "paper9x16"])
     make_dm.set_defaults(func=_cmd_make_dm)
 
     auto = sub.add_parser("auto", help="full auto: topic -> research -> script -> voice -> atlas video -> upload")
     auto.add_argument("--topic", default="", help="empty = auto topic research (history/news/science/tech sab chalega)")
-    auto.add_argument("--style", default=DEFAULT_STYLE, choices=["atlas9x16", "cartoon9x16"])
+    auto.add_argument("--style", default=DEFAULT_STYLE, choices=["atlas9x16", "cartoon9x16", "paper9x16"])
     auto.add_argument("--privacy", default="public", choices=["public", "unlisted", "private"])
     auto.add_argument("--build-only", action="store_true", help="no posting")
     auto.add_argument("--no-youtube", action="store_true")

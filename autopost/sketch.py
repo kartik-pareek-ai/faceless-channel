@@ -39,14 +39,102 @@ def _wave(x0, x1, y, amp=3.0, n=14) -> list[tuple[float, float]]:
     return [(x0 + (x1 - x0) * i / n, y + amp * math.sin(i * 1.6)) for i in range(n + 1)]
 
 
+def _stick(cx, top, h, arm="down", leg="stand", head_r=None):
+    """Ek stick-figure insaan (gol chehra, dandi badan) 0..100 box me.
+
+    arm: down | up | wave | dance | point | hold
+    leg: stand | run | walk | dance
+    """
+    hr = head_r if head_r is not None else h * 0.11
+    hy = top + hr                      # head centre
+    neck = hy + hr
+    hip = neck + h * 0.42
+    foot = top + h
+    out = [_circle(cx, hy, hr, 22), [(cx, neck), (cx, hip)]]
+    spread = h * 0.30
+    if arm == "up":
+        out += [[(cx, neck + h * 0.08), (cx - spread, neck - h * 0.10)],
+                [(cx, neck + h * 0.08), (cx + spread, neck - h * 0.10)]]
+    elif arm == "wave":
+        out += [[(cx, neck + h * 0.08), (cx - spread * 0.9, neck + h * 0.16)],
+                [(cx, neck + h * 0.04), (cx + spread, neck - h * 0.16)]]
+    elif arm == "dance":
+        out.append([(cx, neck + h * 0.06), (cx - spread * 1.1, neck - h * 0.04),
+                    (cx - spread * 1.25, neck - h * 0.20)])
+        out.append([(cx, neck + h * 0.06), (cx + spread * 1.1, neck + h * 0.02),
+                    (cx + spread * 1.3, neck - h * 0.12)])
+    elif arm == "point":
+        out += [[(cx, neck + h * 0.08), (cx - spread * 0.8, neck + h * 0.18)],
+                [(cx, neck + h * 0.08), (cx + spread * 1.15, neck + h * 0.02)]]
+    elif arm == "hold":
+        out += [[(cx, neck + h * 0.08), (cx - spread * 0.55, neck + h * 0.24)],
+                [(cx, neck + h * 0.08), (cx + spread * 0.55, neck + h * 0.24)]]
+    else:
+        out += [[(cx, neck + h * 0.08), (cx - spread * 0.8, neck + h * 0.26)],
+                [(cx, neck + h * 0.08), (cx + spread * 0.8, neck + h * 0.26)]]
+    if leg == "run":
+        out.append([(cx, hip), (cx - spread * 0.75, hip + h * 0.16), (cx - spread * 0.95, foot)])
+        out.append([(cx, hip), (cx + spread * 0.55, hip + h * 0.20), (cx + spread * 1.05, foot - h * 0.04)])
+    elif leg == "walk":
+        out.append([(cx, hip), (cx - spread * 0.6, hip + h * 0.20), (cx - spread * 0.75, foot)])
+        out.append([(cx, hip), (cx + spread * 0.7, hip + h * 0.14), (cx + spread * 0.9, foot)])
+    elif leg == "dance":
+        out.append([(cx, hip), (cx - spread * 0.9, hip + h * 0.18), (cx - spread * 1.1, foot)])
+        out.append([(cx, hip), (cx + spread * 0.9, hip + h * 0.10), (cx + spread * 1.25, foot - h * 0.06)])
+    else:
+        out.append([(cx, hip), (cx - spread * 0.55, foot)])
+        out.append([(cx, hip), (cx + spread * 0.55, foot)])
+    return out
+
+
+def _flower(cx, cy, r=4.5):
+    """Chhota phool: beech gol, 5 pankhudiyan."""
+    out = [_circle(cx, cy, r * 0.45, 10)]
+    for a in (90, 162, 234, 306, 18):
+        px = cx + r * math.cos(math.radians(a))
+        py = cy - r * math.sin(math.radians(a))
+        out.append(_circle(px, py, r * 0.55, 8))
+    return out
+
+
+def _music_note(cx, cy, s=1.0):
+    return [_circle(cx, cy, 4.5 * s, 12),
+            [(cx + 4.5 * s, cy), (cx + 4.5 * s, cy - 14 * s), (cx + 10 * s, cy - 12 * s)]]
+
+
+def _crowd_icon():
+    """Bheed: peeche chhote sir, saamne 3 bade stick log."""
+    out = []
+    for cx in (18, 38, 62, 82):                     # back row: sir + kandhe
+        out += [_circle(cx, 30, 6, 14), [(cx - 8, 44), (cx, 40), (cx + 8, 44)]]
+    out += _stick(24, 46, 42, "wave")
+    out += _stick(50, 42, 48, "up")
+    out += _stick(76, 46, 42, "wave")
+    out.append([(6, 92), (94, 92)])
+    return out
+
+
+def _flock_icon():
+    """Pakshiyon ka jhund: har pakshi do pankh ki lakeerein."""
+    out = []
+    for (cx, cy, s) in ((22, 34, 11), (48, 24, 13), (74, 36, 11), (34, 52, 9), (64, 56, 9), (50, 44, 8)):
+        out.append([(cx - s, cy), (cx - s * 0.3, cy - s * 0.45), (cx, cy + s * 0.1),
+                    (cx + s * 0.3, cy - s * 0.45), (cx + s, cy)])
+    return out
+
+
 # --------------------------------------------------------------------- icons
 ICONS: dict[str, list[list[tuple[float, float]]]] = {
     "ship": [
-        [(8, 60), (92, 60), (78, 78), (50, 88), (22, 78), (8, 60)],
-        [(50, 60), (50, 12)],
-        [(53, 18), (86, 56), (53, 56)],
-        [(47, 30), (24, 56), (47, 56)],
-        _wave(10, 90, 95, 2.2),
+        # bada jahaz: poora box, keel, mast, 2 bade pal, jhanda, leharen
+        [(8, 66), (92, 66), (80, 82), (52, 90), (20, 82), (8, 66)],
+        [(14, 72), (86, 72)],
+        [(50, 66), (50, 4)],
+        [(53, 9), (94, 48), (53, 50)],
+        [(47, 22), (16, 54), (47, 54)],
+        [(40, 66), (40, 50)],
+        [(50, 4), (62, 7), (50, 11)],
+        _wave(8, 92, 97, 2.2),
     ],
     "anchor": [
         _circle(50, 14, 8),
@@ -160,13 +248,30 @@ ICONS: dict[str, list[list[tuple[float, float]]]] = {
         _wave(12, 88, 94, 1.6, 8),
     ],
     "train": [
-        [(14, 50), (14, 76), (84, 76), (84, 50)],
-        [(20, 50), (20, 36), (44, 36), (44, 50)],
-        [(66, 50), (66, 28), (76, 28), (76, 50)],
-        _circle(28, 82, 7),
-        _circle(56, 82, 7),
-        _circle(76, 82, 7),
-        [(6, 92), (94, 92)],
+        # bada detailed steam engine: boiler, cab, chimney, dome, cowcatcher, 2 rail
+        [(6, 62), (66, 62), (66, 40), (6, 40), (6, 62)],
+        _arc(6, 51, 6, 11, 90, 270, 10),
+        [(14, 62), (14, 40), (44, 40), (44, 62)],
+        [(66, 40), (66, 20), (84, 20), (84, 62)],
+        [(66, 34), (84, 34)],
+        [(72, 20), (72, 62)],
+        _rect(78, 26, 82, 34),
+        [(10, 40), (10, 30), (18, 30), (18, 40)],
+        _arc(26, 36, 6, 4, 180, 360, 8),          # dome
+        [(34, 40), (34, 30), (40, 30), (40, 40)],
+        [(78, 62), (92, 74), (86, 76), (80, 66)],  # cowcatcher
+        [(84, 62), (92, 66)],
+        _circle(20, 74, 10, 20), _circle(20, 74, 3.5, 10),
+        _circle(48, 74, 10, 20), _circle(48, 74, 3.5, 10),
+        _circle(76, 76, 8, 18), _circle(76, 76, 3, 10),
+        [(20, 74), (48, 74), (76, 76)],
+        [(2, 88), (98, 88)],                      # rail 1
+        [(2, 94), (98, 94)],                      # rail 2
+        (lambda xs=[4, 16, 28, 40, 52, 64, 76, 88, 96]: [(x, 88) for x in xs] + [(96, 94)])( ),
+        # saath me chhota coach
+        [(88, 52), (98, 52), (98, 76)],
+        # sleepers (track ke neeche lakdi)
+        [(x, 88) for x in range(4, 98, 8)] + [(94, 96)],
     ],
     "plane": [
         [(8, 56), (60, 44), (86, 34), (92, 38), (66, 52), (60, 62), (40, 66), (22, 62)],
@@ -320,6 +425,98 @@ ICONS: dict[str, list[list[tuple[float, float]]]] = {
         _arc(50, 20, 12, 4, 0, 360, 12),
         _wave(40, 60, 48, 1.4, 6),
     ],
+    # ----- naya: stick-figure log, bheed, action dikhaane wale drishya -----
+    "person_wave": _stick(50, 12, 76, "wave"),
+    "person_run": _stick(50, 16, 70, "point", "run"),
+    "person_dance": _stick(50, 14, 74, "dance", "dance"),
+    "person_point": _stick(50, 14, 74, "point"),
+    "crowd": _crowd_icon(),
+    "cheering": _stick(32, 22, 58, "up") + _stick(64, 26, 52, "wave")
+    + _flower(48, 16, 5) + _flower(16, 30, 4) + _flower(84, 28, 4),
+    "dancing": _stick(30, 16, 72, "dance", "dance") + _stick(66, 20, 64, "dance", "dance")
+    + _music_note(48, 18, 1.0) + _music_note(84, 12, 0.8),
+    "singing": _stick(50, 16, 72, "hold") + _music_note(28, 22, 1.1) + _music_note(72, 18, 1.1)
+    + _music_note(50, 10, 0.9),
+    "flock": _flock_icon(),
+    "bird": [
+        _circle(46, 54, 10, 18),
+        [(54, 50), (66, 54), (54, 58)],                 # chonch
+        [(44, 52), (30, 38), (36, 32), (44, 46)],        # pankh upar
+        [(50, 62), (50, 72)],
+        [(50, 72), (42, 80)],
+        [(50, 72), (58, 80)],
+        _wave(10, 90, 92, 1.8, 10),                     # zameen/lehar
+    ],
+    "horse": [
+        [(24, 46), (42, 40), (58, 46), (60, 60), (40, 64), (26, 58), (24, 46)],
+        [(58, 46), (68, 34), (78, 30)],
+        [(78, 30), (84, 36), (76, 42), (68, 40)],
+        [(70, 36), (74, 30), (80, 28)],
+        [(26, 48), (16, 60), (18, 68)],                 # poonchh
+        [(30, 60), (28, 76), (26, 84)],
+        [(38, 62), (38, 78), (40, 86)],
+        [(52, 60), (54, 78), (56, 86)],
+        [(58, 56), (62, 78), (64, 86)],
+        [(44, 44), (52, 34)],                           # ayaal
+    ],
+    "lion": [
+        [(28, 52), (44, 46), (60, 52), (60, 68), (44, 74), (28, 68), (28, 52)],
+        _circle(70, 56, 15, 22),
+        [(70, 41), (64, 34), (72, 32)],                 # kaan
+        [(70, 71), (70, 80), (64, 86)],
+        [(40, 70), (38, 84), (36, 88)],
+        [(60, 70), (60, 84), (62, 88)],
+        [(28, 56), (14, 64), (16, 78)],                 # poonchh
+    ],
+    "snake": [
+        _arc(46, 78, 34, 12, 0, 40, 12),
+        [(40, 70), (46, 58), (54, 50)],
+        [(54, 50), (58, 38), (62, 26)],
+        _circle(66, 22, 8, 14),
+        [(72, 20), (80, 17)],
+        [(80, 17), (84, 13), (80, 20)],
+    ],
+    "fish": [
+        [(18, 50), (45, 34), (70, 34), (84, 50), (70, 66), (45, 66), (18, 50)],
+        [(18, 50), (8, 36), (10, 64), (18, 50)],
+        _arc(45, 50, 12, 14, 120, 240, 10),
+        _circle(72, 44, 2.5, 8),
+    ],
+    "bottle": [
+        [(40, 10), (60, 10), (60, 18), (40, 18), (40, 10)],
+        [(40, 18), (40, 26), (32, 36), (32, 82), (42, 90), (58, 90), (68, 82), (68, 36), (60, 26), (60, 18)],
+        [(32, 52), (68, 52), (68, 68), (32, 68), (32, 52)],
+        _wave(38, 62, 60, 1.3, 6),
+    ],
+    "bag": [
+        [(28, 22), (72, 22), (72, 84), (28, 84), (28, 22)],
+        _arc(50, 22, 13, 11, 180, 360, 12),
+        [(28, 36), (72, 36)],
+        _rect(40, 48, 60, 66),
+    ],
+    "camera": [
+        _rect(16, 36, 84, 76),
+        _circle(50, 56, 13, 20), _circle(50, 56, 7, 14),
+        [(36, 36), (42, 24), (58, 24), (64, 36)],
+        [(20, 28), (30, 28), (30, 36)],
+    ],
+    "radio": [
+        _rect(12, 40, 88, 80),
+        _circle(34, 62, 10, 16),
+        _circle(66, 58, 5, 12),
+        [(70, 40), (88, 16)],
+        _music_note(24, 26, 0.9),
+    ],
+    "cycle": [
+        _circle(26, 68, 14, 20),
+        _circle(74, 68, 14, 20),
+        [(26, 68), (44, 50), (74, 68)],
+        [(44, 50), (50, 44), (66, 44), (74, 68)],
+        [(44, 50), (48, 68)],
+        [(66, 44), (70, 40), (76, 40)],
+        [(36, 40), (50, 40)],
+        [(26, 68), (74, 68)],
+    ],
 }
 
 
@@ -382,6 +579,24 @@ KEYWORDS: dict[str, str] = {
     "compass": "compass", "route": "compass", "direction": "compass", "journey": "compass",
     "explore": "compass", "explorer": "compass", "travel": "compass",
     "camel": "camel", "desert": "camel", "sand": "camel", "caravan": "camel",
+    # naya: stick log, bheed, action, jaanwar, roz ki cheezein
+    "dancing": "dancing", "dance": "dancing", "nach": "dancing",
+    "singing": "singing", "song": "singing", "sang": "singing", "gaan": "singing",
+    "cheering": "cheering", "cheer": "cheering", "applause": "cheering",
+    "clapping": "cheering", "waved": "person_wave", "wave": "person_wave",
+    "running": "person_run", "ran": "person_run", "walked": "person_point",
+    "crowd": "crowd", "people": "crowd", "public": "crowd", "audience": "crowd",
+    "gathered": "crowd", "thousands": "crowd", "villagers": "crowd", "protesters": "crowd",
+    "flock": "flock", "birds": "flock", "bird": "bird",
+    "horse": "horse", "horses": "horse", "cavalry": "horse",
+    "lion": "lion", "tiger": "lion", "animal": "lion", "animals": "lion",
+    "snake": "snake", "cobra": "snake", "fish": "fish", "shark": "fish",
+    "bottle": "bottle", "bottles": "bottle",
+    "bag": "bag", "bags": "bag", "backpack": "bag", "suitcase": "bag",
+    "camera": "camera", "photo": "camera", "photograph": "camera",
+    "radio": "radio", "television": "radio",
+    "bicycle": "cycle", "cycle": "cycle",
+    "celebrated": "cheering", "celebration": "cheering", "festival crowd": "crowd",
 }
 
 
@@ -408,6 +623,13 @@ def icons_for(text: str, given=None, limit: int = 2) -> list[str]:
 
 
 # --------------------------------------------------------------------- drawing
+def _smooth_prog(p: float) -> float:
+    # ease-in-out: pen shuru aur aakhir me halka dheela, beech me tez.
+    # 30 fps par ye ekdum smooth lagta hai, jump nahi.
+    p = max(0.0, min(1.0, float(p)))
+    return p * p * (3 - 2 * p)
+
+
 def _stretch(stroke, box, rng) -> list[tuple[float, float]]:
     x0, y0, x1, y1 = box
     sx, sy = (x1 - x0) / 100.0, (y1 - y0) / 100.0
@@ -427,9 +649,7 @@ def draw(layer, name: str, box, progress: float = 1.0, rng: random.Random | None
     if not strokes:
         return 0.0
     rng = rng or random.Random(7)
-    prog = max(0.0, min(1.0, float(progress)))
-    # ease-out, so the pencil starts quick and settles: reads smoother at 12 fps
-    prog = 1 - (1 - prog) ** 1.8
+    prog = _smooth_prog(float(progress))
     scaled = [_stretch(s, box, rng) for s in strokes]
     total = sum(length_of(s) for s in scaled) or 1.0
     want = total * prog
@@ -439,10 +659,17 @@ def draw(layer, name: str, box, progress: float = 1.0, rng: random.Random | None
             break
         part = [line[0]]
         for a, b in zip(line, line[1:]):
-            drawn += math.dist(a, b)
-            part.append(b)
-            if drawn >= want:
+            seg = math.dist(a, b)
+            if drawn + seg >= want:
+                # aakhri hisse ko bhi chhota sa tukda bana kar dikhao (partial tick)
+                left = want - drawn
+                if left > 0.5 and seg > 0:
+                    t = left / seg
+                    part.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+                drawn = want
                 break
+            drawn += seg
+            part.append(b)
         if len(part) > 1:
             layer.line(part, fill=(*color, 236), width=width, joint="curve")
             layer.line([(x + 1.6, y + 1.4) for x, y in part], fill=(*color, 58), width=max(1, width // 3))
