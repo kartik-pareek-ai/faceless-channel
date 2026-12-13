@@ -4,12 +4,15 @@ PC band ho tab bhi video banegi aur upload hogi. Koi paisa nahi lagta.
 
 ## Kaise chalega
 
-- Roz subah 7:00 IST (01:30 UTC) par GitHub ek chhota Linux computer deta hai.
+- Roz 4 slots par GitHub ek chhota Linux computer deta hai (06:53, 10:47, 15:11, 19:43 IST).
+  Pehla slot upload karta hai. GitHub schedule late chalta hai ya drop karta hai, isliye baaki
+  slots fallback hain: din ka upload ho chuka ho to wo sirf buffer top up karte hain.
 - Us par wahi purana kaam chalta hai: topic → script → voice → Atlas video → upload.
 - Private repo par GitHub har mahine **$12 free compute** deta hai
   (~2,000 minutes). Ek video banane me ~3-4 min, poora din (1 upload +
-  1 nayi video) ~8 min. Mahine ka kharcha ~250 min — free limit ke andar.
-- **Roz 1 upload** (7 din / hafta, 7:00 IST). Ek din me 2 kabhi nahi.
+  1 nayi video) ~8 min. Har fallback slot ~2-3 min leta hai, isliye din ka
+  total ~15 min. Mahine ka kharcha ~450 min — free limit ke andar.
+- **Roz 1 upload** (7 din / hafta, pehla slot 06:53 IST). Ek din me 2 kabhi nahi.
 - Schedule kabhi-kabhi thoda late ho sakta hai — isliye buffer me 3 videos
   pehle se ready rehte hain. Ek din miss hua to agle din catchup 1 video
   upload karega (roz max 1 hi, backlog ek saath nahi).
