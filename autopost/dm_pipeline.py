@@ -1104,11 +1104,11 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
 
 
 
-def _dhvani_scene(text: str, out_wav: Path) -> bool:
+def _dhvani_scene(text: str, out_wav: Path, speed: float | None = None) -> bool:
     """Dhvani 0.5 clone (Bunty ref). Fail ho to False."""
     try:
         from tts_engine.tts_generator import synth_scene
-        return synth_scene(text, out_wav, engine="dhvani")
+        return synth_scene(text, out_wav, engine="dhvani", speed=speed)
     except Exception as exc:  # noqa: BLE001
         print(f"[voice] dhvani unavailable ({exc}), backup try hoga")
         return False
@@ -1235,6 +1235,11 @@ def voice_scenes(vdir: Path) -> None:
     """Hindi voice: Dhvani 0.5 clone (main) -> Kitten TTS (backup)."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     scenes = _all_scenes(script)
+    voice_speed = script.get("speed")
+    try:
+        voice_speed = float(voice_speed) if voice_speed else None
+    except (TypeError, ValueError):
+        voice_speed = None
     vout = vdir / "voice"
     vout.mkdir(parents=True, exist_ok=True)
     from .tts import _estimate_words
@@ -1271,7 +1276,7 @@ def voice_scenes(vdir: Path) -> None:
         tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
         out_wav = vout / f"{sid}.wav"
         print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
-        if _dhvani_scene(tagged, out_wav):
+        if _dhvani_scene(tagged, out_wav, speed=voice_speed):
             _sidecar(sid, job["text"], out_wav, "dhvani-clone")
         elif _kitten_scene(tagged, out_wav):
             print(f"[voice] {sid} Kitten backup chal gaya")

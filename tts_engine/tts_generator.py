@@ -90,7 +90,8 @@ def _load_dhvani():
     if "dhvani" not in _models:
         import torch
         n = os.cpu_count() or 4
-        per = int(os.environ.get("DHVANI_THREADS", "0") or 0) or max(1, n - 1)
+        # Saare cores use karo — 2 vCPU runner par n-1=1 thread inference ko aadha slow karta tha.
+        per = int(os.environ.get("DHVANI_THREADS", "0") or 0) or max(1, n)
         torch.set_num_threads(per)
         try:
             torch.set_num_interop_threads(1)
@@ -138,7 +139,7 @@ def _load_kitten():
     return _models["kitten"]
 
 
-def _gen_dhvani(text: str, tmp_wav: Path, steps: int = 5) -> "object":
+def _gen_dhvani(text: str, tmp_wav: Path, steps: int = 5, speed: float = 1.0) -> "object":
     import soundfile as sf
     import torch
 
@@ -149,7 +150,7 @@ def _gen_dhvani(text: str, tmp_wav: Path, steps: int = 5) -> "object":
     tts = _load_dhvani()
     with torch.inference_mode():
         tts.synthesize(text, str(ref_wav), ref_text, str(tmp_wav),
-                       num_step=steps, seed=666)
+                       num_step=steps, speed=speed, seed=666)
     arr, sr = sf.read(str(tmp_wav))
     if sr != SAMPLE_RATE:
         raise RuntimeError(f"Dhvani sample rate {sr} hai, {SAMPLE_RATE} chahiye")
@@ -199,7 +200,7 @@ def available_engines() -> list[str]:
 
 
 def synthesize(text: str, out_path, engine: str = "dhvani", device: str = "auto",
-               pause_ms: int = 200, steps: int | None = None) -> Path:
+               pause_ms: int = 200, steps: int | None = None, speed: float | None = None) -> Path:
     """Tagged script -> ek final wav. Har tukde ke beech pause (default 200ms)."""
     import numpy as np
     import soundfile as sf
@@ -225,7 +226,8 @@ def synthesize(text: str, out_path, engine: str = "dhvani", device: str = "auto"
             if engine == "kitten":
                 audio = _gen_kitten(kitten_model, piece, kitten_voice)
             else:
-                audio = _gen_dhvani(piece, tmp_wav, steps=steps)
+                audio = _gen_dhvani(piece, tmp_wav, steps=steps,
+                                    speed=float(speed or 1.0))
             chunks.append(audio)
             chunks.append(silence)
     if chunks:
@@ -245,10 +247,10 @@ def synthesize(text: str, out_path, engine: str = "dhvani", device: str = "auto"
     return out_path
 
 
-def synth_scene(text: str, out_wav, engine: str = "dhvani") -> bool:
+def synth_scene(text: str, out_wav, engine: str = "dhvani", speed: float | None = None) -> bool:
     """Ek scene ka audio banao. Fail ho to False (caller backup try karega)."""
     try:
-        synthesize(text, out_wav, engine=engine)
+        synthesize(text, out_wav, engine=engine, speed=speed)
         p = Path(out_wav)
         return p.exists() and p.stat().st_size > 1000
     except Exception as exc:  # noqa: BLE001
