@@ -1,0 +1,9 @@
+# Edge-tts mode (default) ke liye halki requirements — koi torch/voice model nahi.
+# Dhvani/Kitten chahiye to repo variable VOICE_ENGINE=dhvani set karo;
+# tab workflows torch + tts_engine deps + model cache install karte hain.
+requests>=2.31
+edge-tts>=7.0
+pillow>=10.0
+numpy
+google-api-python-client>=2.130
+google-auth-oauthlib>=1.2
