@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, images, learn, lessons as channel_lessons, llm, research, sketch, tts
+from . import config, images, learn, lessons as channel_lessons, llm, motion_presets, research, sketch, tts
 
 ROOT = config.ROOT
 STUDIO = ROOT / "docmachine" / "studio"
@@ -750,6 +750,8 @@ and the fields that template needs:
 - end:      {{"t":"end","title":"Follow for more","sub":"one new story every day"}}
 
 DRAW icons (names only, inhi me se chunna - naye auto icons bhi shamil hain): {draw_icons}
+BOT ANIMATION PRESETS (in kinds par bot ka apna motion feel laga hai, jaise tez count-up ya bounce): {motion_presets}
+Renderer progress ko usi feel se warp karega, isliye fact/timeline/points/year/end me text hamesha chhota rakho.
 Old list (reference): ship, sail, anchor, port, coin, money, gem, jar, amphora,
 temple, palace, crown, sword, flag, city, factory, train, loco, plane, phone, rocket,
 planet, star, sun, mountain, tree, leaf, wheat, elephant, camel, lamp, scroll, book,
@@ -896,6 +898,8 @@ def _design_block() -> str:
     for it in state.get("animation_queue") or []:
         if isinstance(it, dict):
             rows.append(f"- animation {it.get('name')}: {it.get('how')}")
+    for n in state.get("built_animations") or []:
+        rows.append(f"- animation preset ready: {n} (bot ne banaya, renderer me laga hai)")
     if not rows:
         return ""
     return (
@@ -910,8 +914,8 @@ def _record_design_ideas(script: dict, topic: str) -> None:
 
     Output channel_lessons.json ke state me save hota hai (design_queue,
     animation_queue, last_design_plan). Director unhe padhta hai. Naye icon
-    ka code abhi khud nahi banta - queue me likha rehta hai taaki owner ya
-    main usse bana sakein. Fail ho to skip, video rukti nahi.
+    ka code icon bot (autopost/icon_bot.py) khud banata hai aur test karke
+    merge karta hai. Fail ho to skip, video rukti nahi.
     """
     try:
         flat = _all_scenes(script)
@@ -996,7 +1000,7 @@ def _direct_visuals(script: dict, topic: str) -> dict:
         cur = (sc.get("show") or {}).get("t", "")
         lines.append(f"   current visual: {cur}")
     prompt = (_lesson_block() + _design_block() + _last_design_note()
-              + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines), draw_icons=", ".join(sorted(sketch.ICONS))))
+              + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines), motion_presets=", ".join(sorted(motion_presets.AUTO_MOTION)), draw_icons=", ".join(sorted(sketch.ICONS))))
     try:
         data = _dm_chat(prompt)
     except Exception as exc:  # noqa: BLE001

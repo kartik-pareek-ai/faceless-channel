@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-from . import sketch
+from . import motion_presets, sketch
 
 W, H = 1080, 1920
 FPS = 30
@@ -1202,6 +1202,10 @@ _GRAIN_CACHE: dict[int, Image.Image] = {}
 
 
 def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -> Image.Image:
+    # Bot preset: har scene kind ka apna motion feel (speed/ease/pop).
+    # Endpoints 0/1 par sahi rehte hain, isliye aakhri frame hamesha poora dikhega.
+    kind0 = (scene.get("show") or {}).get("t", "")
+    progress, _pop = motion_presets.warp(str(kind0), progress)
     img = paper_bg(seed).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
     show = scene.get("show") or {}
@@ -1225,6 +1229,7 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
         g = _noise(W, H, key).convert("L").point(lambda v: int(128 + (v - 128) * 1.2))
         _GRAIN_CACHE[key] = Image.merge("RGB", (g, g, g))
     out = ImageChops.overlay(img.convert("RGB"), _GRAIN_CACHE[key])
+    out = motion_presets.apply_pop(out, _pop)
     return out.convert("RGBA")
 
 

@@ -1,19 +1,19 @@
 name: Daily video
 
-# FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes.
-# This workflow uses ~8 min/day (1 upload + 1 new buffer video). ~250 min/month.
-# Schedule runs in UTC. 01:23 UTC = 06:53 IST. Buffer is topped up so a late/dropped
-# run never means a missed upload day. Runs only from the default branch.
+# FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes per ACCOUNT (per repo nahi, sab repos share karte hain).
+# Is workflow ka ~8 min/day hisaab hai (1 upload + 1 buffer video). Bot workflow alag se ~2-3 min/run leta hai.
+# Schedule runs in UTC. 01:23 UTC = 06:53 IST. Buffer is top
+# up so a late/dropped run never means a missed upload day. Runs only from the default branch.
 # GitHub fires schedules in waves and can run them hours late or drop them, so there
-# are 4 slots a day. Extra runs are harmless: catchup uploads only when today is still
-# owed (state last_upload_day), otherwise it just tops up the buffer.
+# are 2 slots a day: subah (06:53 IST) aur shaam ko fallback. Minutes bachane ke liye
+# 4 slots hata kar 2 kar diye hain (owner ki maang). Agar subah wala run drop/late ho
+# bhi gaya to shaam wala catchup upload kar dega. Ek din me ek hi upload hota hai
+# kyunki catchup sirf tabhi upload karta hai jab today owed ho (state last_upload_day).
 
 on:
   schedule:
-    - cron: "23 1 * * *"   # 06:53 IST - main slot
-    - cron: "17 5 * * *"   # 10:47 IST - fallback
-    - cron: "41 9 * * *"   # 15:11 IST - fallback
-    - cron: "13 14 * * *"  # 19:43 IST - fallback
+    - cron: "23 1 * * *"   # 06:53 IST - main slot (subah)
+    - cron: "43 12 * * *"  # 18:13 IST - fallback (shaam; subah drop ho to ye upload karega)
   workflow_dispatch:
     inputs:
       mode:

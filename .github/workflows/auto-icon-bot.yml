@@ -1,7 +1,7 @@
 name: Auto icon bot
 
-# Roz ek baar design queue check karta hai. Naya icon chahiye to AI se banwata hai,
-# test karta hai, aur pass ho to PR khol kar khud merge kar deta hai.
+# Roz ek baar queues check karta hai. Naya icon chahiye to AI se banwata hai; naya animation
+# chahiye to motion preset banwata hai. Dono test karke PR khol kar khud merge kar deta hai.
 # Koi naya kharcha nahi: wahi free LLM keys, wahi free Actions minutes.
 
 on:
@@ -30,6 +30,7 @@ jobs:
     outputs:
       changed: ${{ steps.bot.outputs.changed }}
       icons: ${{ steps.bot.outputs.icons }}
+      animations: ${{ steps.bot.outputs.animations }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -61,7 +62,7 @@ jobs:
       - name: Test changed code
         if: steps.bot.outputs.changed == 'true'
         run: |
-          python -m py_compile autopost/sketch.py autopost/icon_bot.py autopost/dm_pipeline.py autopost/lessons.py
+          python -m py_compile autopost/sketch.py autopost/icon_bot.py autopost/dm_pipeline.py autopost/lessons.py autopost/motion_presets.py autopost/paper.py
           python - <<'PY'
           from autopost import sketch
           bot_icons = list(sketch.AUTO_ICONS.keys())
@@ -78,6 +79,7 @@ jobs:
           name: auto-icon-change
           path: |
             autopost/sketch.py
+            autopost/motion_presets.py
             channel_lessons.json
           retention-days: 3
 
@@ -102,16 +104,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ICONS: ${{ needs.build-icon.outputs.icons }}
+          ANIMATIONS: ${{ needs.build-icon.outputs.animations }}
           DO_MERGE: ${{ github.event.inputs.merge || 'true' }}
         run: |
           git config user.name "faceless-icon-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
           BRANCH="bot/auto-icon-$(date -u +%Y%m%d%H%M)"
           git switch -c "$BRANCH"
-          git add autopost/sketch.py channel_lessons.json
-          git commit -m "feat(bot): auto icon $ICONS"
+          git add autopost/sketch.py autopost/motion_presets.py channel_lessons.json
+          git commit -m "feat(bot): auto icon $ICONS animation $ANIMATIONS"
           git push -u origin "$BRANCH"
-          gh pr create --title "feat(bot): auto icon $ICONS" --body "Icon bot ne design queue se naya icon banaya aur test pass kiya: $ICONS. Test dobara chala kar merge hoga." --base main --head "$BRANCH"
+          gh pr create --title "feat(bot): auto icon $ICONS" --body "Icon bot ne design queue se naya icon banaya aur animation_queue se motion preset banaya. Icons: $ICONS. Animations: $ANIMATIONS. Test dobara chala kar merge hoga." --base main --head "$BRANCH"
           if [ "$DO_MERGE" = "true" ]; then
             sleep 5
             PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number')

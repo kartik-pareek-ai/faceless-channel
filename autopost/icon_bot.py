@@ -1,4 +1,4 @@
-"""Auto icon bot: design_queue se naya icon khud banata hai, test karta hai.
+"""Auto build bot: design_queue se icon + animation_queue se motion preset khud banata hai, test karta hai.
 
 Flow:
 1. channel_lessons.json ki design_queue padho (AI design agent ne maange hue icon).
@@ -9,25 +9,30 @@ Flow:
    built_icons me daalo aur ek seekh likho.
 5. Workflow is change ko dekh kar branch + PR banayega, test dobara chala kar merge karega.
 
-Fail-safe hai: koi icon fail ho to queue me pada rehta hai (agla run try karega),
-video flow rukta nahi. Animation queue yahan nahi banti - uska code scene renderer
-me hota hai, isliye wo human/PR ke liye chhodi gayi hai.
+Fail-safe hai: koi icon/animation fail ho to queue me pada rehta hai (agla run try karega),
+video flow rukta nahi. Animation yahan scene code nahi banti: bot sirf motion preset
+data (speed/ease/pop) banata hai, aur paper.py us data se har frame warp karta hai.
+Isliye galat preset bhi video tod nahi sakta - sirf feel badlegi, scene poora dikhega.
 """
 from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
 
-from . import config, lessons as channel_lessons, llm, sketch
+from . import config, lessons as channel_lessons, llm, motion_presets, sketch
 
 ROOT = Path(__file__).resolve().parent.parent
 SKETCH_PATH = ROOT / "autopost" / "sketch.py"
 AUTO_START = "# __AUTO_ICONS_START__"
 AUTO_END = "# __AUTO_ICONS_END__"
-MAX_PER_RUN = 2
+MAX_PER_RUN = int(os.environ.get("ICON_BOT_MAX_PER_RUN", "0") or 0)  # 0 = sab (koi limit nahi)
+MOTION_PATH = ROOT / "autopost" / "motion_presets.py"
+MOTION_START = "# __AUTO_MOTION_START__"
+MOTION_END = "# __AUTO_MOTION_END__"
 
 ICON_PROMPT = """You draw simple pencil icons for a video channel.
 Reply with ONE JSON object only, no markdown, no code.
@@ -135,6 +140,120 @@ def _write_sketch(strokes_by_name: dict) -> None:
     SKETCH_PATH.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
 
 
+ANIM_PROMPT = """You tune the animation feel for a faceless short video channel (paper look).
+Reply with ONE JSON object only, no markdown.
+A new animation named "{name}" is needed. How it should feel: {how}
+
+Output exactly like this shape:
+{{"kind": "fact", "speed": 1.4, "ease": "bounce_out", "pop": 0.08, "delay": 0.0}}
+
+Rules:
+- "kind" sirf inme se ek ho: title, big, fact, timeline, points, quote, map, draw, journey, year, end.
+- "speed" 0.5 se 2.0 ke beech ka number.
+- "ease" sirf inme se ek ho: linear, ease_out, ease_in_out, bounce_out, back_out.
+- "pop" 0.0 se 0.3 ke beech (0 = no zoom punch).
+- "delay" 0.0 se 0.2 ke beech.
+- Sirf JSON do, aur kuch nahi."""
+
+
+def validate_preset(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    kind = str(raw.get("kind") or "").strip().lower()
+    if kind not in motion_presets.KINDS:
+        return None
+    ease = str(raw.get("ease") or "ease_out").strip().lower()
+    if ease not in motion_presets.EASES:
+        ease = "ease_out"
+    try:
+        speed = float(raw.get("speed", 1.0))
+        pop = float(raw.get("pop", 0.0))
+        delay = float(raw.get("delay", 0.0))
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(speed) and math.isfinite(pop) and math.isfinite(delay)):
+        return None
+    return {"speed": round(max(0.5, min(2.0, speed)), 2),
+            "ease": ease,
+            "pop": round(max(0.0, min(0.3, pop)), 2),
+            "delay": round(max(0.0, min(0.2, delay)), 2)}
+
+
+def _ask_animation(name: str, how: str) -> dict | None:
+    prompt = ANIM_PROMPT.format(name=name, how=how or name)
+    for attempt in range(2):
+        text = llm.chat_any(prompt)
+        data = llm._extract_json(text) or {}
+        preset = validate_preset(data)
+        if preset:
+            return preset
+        print(f"[icon_bot] animation {name}: galat preset aaya (try {attempt + 1}), dobara pooch raha hoon")
+        prompt = prompt + "\nPichla jawab galat tha. Sirf sahi JSON preset do."
+    return None
+
+
+def _ask_animation_full(name: str, how: str):
+    """(kind, preset) do ya None. Kind validate karein."""
+    prompt = ANIM_PROMPT.format(name=name, how=how or name)
+    for attempt in range(2):
+        text = llm.chat_any(prompt)
+        data = llm._extract_json(text) or {}
+        preset = validate_preset(data)
+        if preset:
+            return str(data.get("kind") or "").strip().lower(), preset
+        print(f"[icon_bot] animation {name}: galat preset aaya (try {attempt + 1}), dobara pooch raha hoon")
+        prompt = prompt + "\nPichla jawab galat tha. Sirf sahi JSON preset do."
+    return None
+
+
+def _motion_test(name: str, kind: str, preset: dict) -> bool:
+    """Preset laga kar asal me kuch frames render kar ke dikhao."""
+    try:
+        from . import paper
+        old = motion_presets.AUTO_MOTION.get(kind)
+        motion_presets.AUTO_MOTION[kind] = preset
+        try:
+            scenes = {
+                "fact": {"t": "fact", "value": "34", "suffix": " km", "label": "test"},
+                "year": {"t": "year", "year": 1853, "label": "test"},
+                "points": {"t": "points", "items": [{"text": "one"}, {"text": "two"}]},
+                "timeline": {"t": "timeline", "events": [{"when": "1853", "label": "a"}, {"when": "1854", "label": "b"}]},
+                "end": {"t": "end", "title": "Follow"},
+            }
+            sc = {"show": scenes.get(kind, {"t": "fact", "value": "34", "label": "test"})}
+            for prog in (0.0, 0.3, 0.6, 1.0):
+                img = paper.still(sc, 0, 1, 11, prog)
+                assert img.size == (1080, 1920)
+            # endpoints sahi hon: 0 khaali-ish, 1 par kuch dikhe
+            warped0, _ = motion_presets.warp(kind, 0.0)
+            warped1, _ = motion_presets.warp(kind, 1.0)
+            assert warped0 == 0.0 and warped1 == 1.0
+        finally:
+            if old is None:
+                motion_presets.AUTO_MOTION.pop(kind, None)
+            else:
+                motion_presets.AUTO_MOTION[kind] = old
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[icon_bot] animation test fail ({name}): {exc}")
+        return False
+
+
+def _write_motion(presets: dict) -> None:
+    text = MOTION_PATH.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    assert text.count(MOTION_START) == 1 and text.count(MOTION_END) == 1, "AUTO_MOTION markers nahi mile"
+    lines = [MOTION_START, "AUTO_MOTION: dict = {"]
+    for kind in motion_presets.KINDS:
+        if kind in presets:
+            lines.append(f"    {kind!r}: {presets[kind]!r},")
+    lines.append("}")
+    lines.append(MOTION_END)
+    start = text.index(MOTION_START)
+    end = text.index(MOTION_END) + len(MOTION_END)
+    text = text[:start] + "\n".join(lines) + text[end:]
+    MOTION_PATH.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+
+
 def _save_state(state: dict) -> None:
     p = ROOT / "channel_lessons.json"
     p.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -160,7 +279,7 @@ def run() -> dict:
 
     made: dict[str, list] = {}
     current_auto = dict(getattr(sketch, "AUTO_ICONS", {}) or {})
-    for name, how in todo[:MAX_PER_RUN]:
+    for name, how in todo[:MAX_PER_RUN] if MAX_PER_RUN > 0 else todo:
         strokes = _ask_icon(name, how)
         if not strokes:
             print(f"[icon_bot] {name}: icon nahi bana, queue me rehne do")
@@ -171,22 +290,62 @@ def run() -> dict:
         print(f"[icon_bot] {name}: icon ban gaya ({len(strokes)} strokes), test pass")
 
     if not made:
-        return {"changed": False, "icons": []}
-
-    merged = dict(current_auto)
-    merged.update(made)
-    _write_sketch(merged)
+        print("[icon_bot] koi icon nahi bana")
+        made = {}
 
     names = sorted(made)
-    state["built_icons"] = sorted(set(built) | set(names))
-    state["design_queue"] = [
-        it for it in queue
-        if not (isinstance(it, dict) and str(it.get("name") or "").strip().lower().replace(" ", "_") in made)
-    ]
-    _save_state(state)
-    channel_lessons.append_lessons([f"AUTO ICON: '{n}' bot ne banaya aur test pass kiya" for n in names])
-    print(f"[icon_bot] SKETCH UPDATE: {names}")
-    return {"changed": True, "icons": names}
+    if made:
+        merged = dict(current_auto)
+        merged.update(made)
+        _write_sketch(merged)
+        state["built_icons"] = sorted(set(built) | set(names))
+        state["design_queue"] = [
+            it for it in queue
+            if not (isinstance(it, dict) and str(it.get("name") or "").strip().lower().replace(" ", "_") in made)
+        ]
+
+    # --- animation_queue: bot khud preset banaye, test kare, queue se hataaye ---
+    anim_queue = state.get("animation_queue") or []
+    built_anims = list(state.get("built_animations") or [])
+    made_anims = []
+    current_motion = dict(motion_presets.AUTO_MOTION)
+    for it in anim_queue:
+        if not isinstance(it, dict):
+            continue
+        anm = str(it.get("name") or "").strip().lower().replace(" ", "_")
+        if not _valid_name(anm) or anm in built_anims:
+            continue
+        pair = _ask_animation_full(anm, str(it.get("how") or ""))
+        if not pair:
+            print(f"[icon_bot] animation {anm}: preset nahi bana, queue me rehne do")
+            continue
+        akind, preset = pair
+        if not _motion_test(anm, akind, preset):
+            continue
+        current_motion[akind] = preset
+        made_anims.append(f"{anm}({akind})")
+        print(f"[icon_bot] animation {anm}: {akind} preset ban gaya, test pass")
+
+    if made_anims:
+        _write_motion(current_motion)
+        state["built_animations"] = sorted(set(built_anims) | set(made_anims))
+        state["animation_queue"] = [
+            it for it in anim_queue
+            if not (isinstance(it, dict) and f"{str(it.get('name') or '').strip().lower().replace(' ', '_')}({str(it.get('kind') or '')})" in made_anims)
+            and not (isinstance(it, dict) and str(it.get("name") or "").strip().lower().replace(" ", "_") in {m.split("(")[0] for m in made_anims})
+        ]
+
+    if made or made_anims:
+        _save_state(state)
+        notes = []
+        if made:
+            notes += [f"AUTO ICON: '{n}' bot ne banaya aur test pass kiya" for n in names]
+        if made_anims:
+            notes += [f"AUTO ANIMATION: '{n}' bot ne preset banaya aur test pass kiya" for n in made_anims]
+        channel_lessons.append_lessons(notes)
+        print(f"[icon_bot] UPDATE icons={names} animations={made_anims}")
+        return {"changed": True, "icons": names, "animations": made_anims}
+    return {"changed": False, "icons": [], "animations": []}
 
 
 def main() -> int:
@@ -195,7 +354,8 @@ def main() -> int:
     if out:
         with out.open("a", encoding="utf-8") as fh:
             fh.write(f"changed={'true' if result['changed'] else 'false'}\n")
-            fh.write(f"icons={','.join(result['icons'])}\n")
+            fh.write(f"icons={','.join(result.get('icons') or [])}\n")
+            fh.write(f"animations={','.join(result.get('animations') or [])}\n")
     return 0
 
 
