@@ -1,0 +1,14 @@
+# GitHub Actions (Ubuntu, CPU-only) ke liye halki requirements.
+# torch/torchaudio workflow me pehle --index-url .../whl/cpu se install hote hain.
+# Baaki yahan se aayenge. transformers yahan NAHI hai — Dhvani ka inference
+# seedha PyTorch + bundled zipvoice code se chalta hai, transformers nahi chahiye.
+
+numpy
+soundfile
+safetensors
+huggingface_hub
+vocos
+pydub
+einops
+tensorboard   # zipvoice utils/common.py top-level SummaryWriter import ke liye
+packaging

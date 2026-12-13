@@ -291,10 +291,15 @@ def top_up(target: int | None = None) -> int:
         tries += 1
         print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
         try:
-            dm_pipeline.build()
+
+            result = dm_pipeline.build()
+
             made += 1
+
         except Exception as exc:  # noqa: BLE001 - ek build fail ho to din ruke nahi
+
             print(f"[buffer] build fail ({exc}); agla try...")
+
     print(f"[buffer] ready: {len(pending_videos())} unposted video(s) in buffer")
     return made
 
@@ -432,11 +437,16 @@ def _maybe_weekly_long() -> None:
         print(f"[long] weekly long skip ({exc})")
 
 
+
+
 def catchup() -> int:
     """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
+
     _purge_blacklisted()
+
     _maybe_weekly_learn(state)
+
     now = datetime.now()
     today_key = now.strftime("%Y-%m-%d")
     owed = _owed_upload_days(state, now)
@@ -518,6 +528,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p_clean = sub.add_parser("clean", help="purane posted videos hatao, space saaf karo")
     p_clean.set_defaults(func=lambda a: clean_space())
+
+
+
 
     p_loop = sub.add_parser("loop", help="run forever (build buffer + daily upload)")
     p_loop.set_defaults(func=lambda a: loop())

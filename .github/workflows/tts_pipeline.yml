@@ -1,0 +1,293 @@
+name: TTS Pipeline (Dhvani CPU)
+
+# Dhvani 0.5 clone TTS — GitHub Actions CPU runner par.
+# 1-minute script test:
+#   Actions tab -> "TTS Pipeline (Dhvani CPU)" -> Run workflow
+#   -> mode=single, steps=5, script_file khaali (default test script chalegi)
+# Long script (10 min):
+#   mode=parallel -> script 4 hisson me split hoga, 4 jobs parallel chalengi,
+#   phir ek stitch job sabko jod degi. Wall time ~1/4 ho jayega.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "single = ek job, parallel = 4 parallel chunks + stitch"
+        required: true
+        default: single
+        type: choice
+        options: [single, parallel]
+      steps:
+        description: "num_step: 5 tez, 6 thoda behtar quality"
+        required: true
+        default: "5"
+        type: choice
+        options: ["5", "6", "8"]
+      script_file:
+        description: "Repo me text file ka path (khaali = default 1-min test script)"
+        required: false
+        default: ""
+        type: string
+      script_text:
+        description: "Ya seedha yahan text likho (script_file khaali ho tabhi use hoga)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  HF_HOME: ${{ github.workspace }}/.cache/huggingface
+  HF_HUB_DISABLE_SYMLINKS_WARNING: "1"
+  PIP_CACHE_DIR: ${{ github.workspace }}/.cache/pip
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  # ---------------- SINGLE (chhoti script, 1 job) ----------------
+  single:
+    if: ${{ inputs.mode == 'single' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pip + HF / model cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/.cache/pip
+            ${{ github.workspace }}/.cache/huggingface
+            ${{ github.workspace }}/cache/dhvani_repo
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('requirements-gh.txt') }}
+          restore-keys: |
+            dhvani-gh-v1-${{ runner.os }}-
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU torch + deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-gh.txt
+
+      - name: Prepare input script
+        env:
+          SCRIPT_FILE: ${{ inputs.script_file }}
+          SCRIPT_TEXT: ${{ inputs.script_text }}
+        run: |
+          mkdir -p tts_input out
+          if [ -n "$SCRIPT_FILE" ] && [ -f "$SCRIPT_FILE" ]; then
+            cp "$SCRIPT_FILE" tts_input/script.txt
+          elif [ -n "$SCRIPT_TEXT" ]; then
+            printf '%s' "$SCRIPT_TEXT" > tts_input/script.txt
+          else
+            cat > tts_input/script.txt <<'EOF'
+            क्या आपको लगता है ये सिर्फ़ एक शुरुआत थी?
+            नहीं, ये एक पूरे देश के बदलने की शुरुआत थी।
+            उस दिन हर आँख में एक ही सवाल था, क्या सच में ये छोटी सी कोशिश इतना बड़ा बदलाव लाएगी?
+            गाँव गाँव में लोग जाग गए थे, शहरों में भी एक ही चर्चा थी।
+            बच्चों से लेकर बड़े बुज़ुर्गों तक, सबकी निगाहें उसी तरफ़ थीं।
+            ये कहानी सिर्फ़ एक दिन की नहीं थी, ये एक सोच के जागने की कहानी थी।
+            हर कदम पर मुश्किलें आईं, लेकिन हौसला कभी कम नहीं हुआ।
+            और फिर वह पल आया जब सबने कहा, हाँ, अब बदलाव सच में होगा।
+            इसी जज़्बे ने इतिहास बनाया, और आगे भी यही जज़्बा रास्ता दिखाएगा।
+            तो सुनो दोस्तों, ये सिर्फ़ शुरुआत है, असली कहानी अभी बाकी है।
+            EOF
+          fi
+          echo "--- script ---"
+          cat tts_input/script.txt
+
+      - name: Generate TTS
+        run: |
+          python -u generate_tts.py --input tts_input/script.txt --out out/output.wav --steps ${{ inputs.steps }}
+
+      - name: Summary
+        if: always()
+        run: |
+          cat tts_summary.json 2>/dev/null || echo "summary nahi mili"
+          ls -lh out/output.wav 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: output-single
+          path: |
+            out/output.wav
+            tts_summary.json
+          if-no-files-found: warn
+
+  # ---------------- SPLIT (script ko 4 hisson me kaato) ----------------
+  split:
+    if: ${{ inputs.mode == 'parallel' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      chunks: ${{ steps.make.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Make chunks (4)
+        id: make
+        env:
+          SCRIPT_FILE: ${{ inputs.script_file }}
+          SCRIPT_TEXT: ${{ inputs.script_text }}
+        run: |
+          mkdir -p chunks
+          if [ -n "$SCRIPT_FILE" ] && [ -f "$SCRIPT_FILE" ]; then
+            cp "$SCRIPT_FILE" script_all.txt
+          elif [ -n "$SCRIPT_TEXT" ]; then
+            printf '%s' "$SCRIPT_TEXT" > script_all.txt
+          else
+            cat > script_all.txt <<'EOF'
+            क्या आपको लगता है ये सिर्फ़ एक शुरुआत थी?
+            नहीं, ये एक पूरे देश के बदलने की शुरुआत थी।
+            उस दिन हर आँख में एक ही सवाल था, क्या सच में ये छोटी सी कोशिश इतना बड़ा बदलाव लाएगी?
+            गाँव गाँव में लोग जाग गए थे, शहरों में भी एक ही चर्चा थी।
+            बच्चों से लेकर बड़े बुज़ुर्गों तक, सबकी निगाहें उसी तरफ़ थीं।
+            ये कहानी सिर्फ़ एक दिन की नहीं थी, ये एक सोच के जागने की कहानी थी।
+            हर कदम पर मुश्किलें आईं, लेकिन हौसला कभी कम नहीं हुआ।
+            और फिर वह पल आया जब सबने कहा, हाँ, अब बदलाव सच में होगा।
+            इसी जज़्बे ने इतिहास बनाया, और आगे भी यही जज़्बा रास्ता दिखाएगा।
+            तो सुनो दोस्तों, ये सिर्फ़ शुरुआत है, असली कहानी अभी बाकी है।
+            EOF
+          fi
+          python - <<'PY'
+          import json, pathlib
+          lines = [l for l in pathlib.Path("script_all.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
+          n = 4
+          parts = [[] for _ in range(n)]
+          for i, l in enumerate(lines):
+              parts[i % n].append(l) if False else None
+          # sequential chunks (order sahi rahe isliye): pehle hisse, baad wala hisse
+          per = (len(lines) + n - 1) // n
+          parts = [lines[i*per:(i+1)*per] for i in range(n)]
+          for i, p in enumerate(parts):
+              pathlib.Path(f"chunks/chunk_{i:02d}.txt").write_text("\n".join(p)+("\n" if p else ""), encoding="utf-8")
+          print("chunks:", [len(p) for p in parts])
+          PY
+          echo "chunks=$(ls chunks | wc -l)" >> "$GITHUB_OUTPUT"
+          ls -lh chunks
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: script-chunks
+          path: chunks/
+          if-no-files-found: error
+
+  # ---------------- GENERATE (4 parallel jobs) ----------------
+  generate:
+    if: ${{ inputs.mode == 'parallel' }}
+    needs: split
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        chunk: [0, 1, 2, 3]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pip + HF / model cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/.cache/pip
+            ${{ github.workspace }}/.cache/huggingface
+            ${{ github.workspace }}/cache/dhvani_repo
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('requirements-gh.txt') }}
+          restore-keys: |
+            dhvani-gh-v1-${{ runner.os }}-
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU torch + deps
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements-gh.txt
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: script-chunks
+          path: chunks
+
+      - name: Generate this chunk
+        run: |
+          python -u generate_tts.py --input chunks/chunk_${{ matrix.chunk }}.txt --out out/chunk_${{ matrix.chunk }}.wav --steps ${{ inputs.steps }}
+          cat tts_summary.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: audio-chunk-${{ matrix.chunk }}
+          path: |
+            out/chunk_${{ matrix.chunk }}.wav
+            tts_summary.json
+          if-no-files-found: warn
+
+  # ---------------- STITCH (halka job, sab jodo) ----------------
+  stitch:
+    if: ${{ inputs.mode == 'parallel' }}
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install light deps (soundfile)
+        run: python -m pip install soundfile numpy
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: audio-chunk-*
+          path: parts
+          merge-multiple: false
+      - name: Stitch all chunks in order
+        run: |
+          python - <<'PY'
+          import glob, json, pathlib
+          import numpy as np, soundfile as sf
+          files = []
+          for d in sorted(glob.glob("parts/audio-chunk-*")):
+              w = sorted(glob.glob(d + "/*.wav"))
+              if w: files.append(w[0])
+          print("order:", files)
+          sr, chunks, total_s = 24000, [], 0.0
+          pause = np.zeros(int(sr*0.2), dtype=np.float32)
+          for f in files:
+              x, s = sf.read(f)
+              assert s == sr, f"sr mismatch {f}: {s}"
+              if x.ndim > 1: x = x[:,0]
+              chunks.append(x.astype(np.float32)); total_s += len(x)/s
+          out = []
+          for i,c in enumerate(chunks):
+              if i: out.append(pause)
+              out.append(c)
+          final = np.concatenate(out) if out else np.zeros(sr)
+          sf.write("final.wav", final, sr, subtype="PCM_16")
+          # summaries jodo (har chunk ka tts_summary.json)
+          tot_gen = tot_audio = 0.0
+          for d in sorted(glob.glob("parts/audio-chunk-*")):
+              p = pathlib.Path(d)/"tts_summary.json"
+              if p.exists():
+                  j = json.loads(p.read_text()); tot_gen += j.get("generation_s",0); tot_audio += j.get("audio_s",0)
+          print("="*60)
+          print(" FINAL SUMMARY (parallel)")
+          print(f" Audio Duration         : {total_s:.1f}s ({total_s/60:.2f} min)")
+          print(f" Total generation time  : {tot_gen:.1f}s (4 jobs ka jod)")
+          if tot_audio: print(f" Effective RTF          : {tot_gen/max(tot_audio,0.01):.2f}x")
+          print(f" GitHub Runner Minutes  : 4 parallel jobs * apna wall time (Actions tab me har job par dikhta hai)")
+          print("="*60)
+          PY
+          ls -lh final.wav
+      - uses: actions/upload-artifact@v4
+        with:
+          name: output-final
+          path: final.wav
+          if-no-files-found: warn

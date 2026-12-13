@@ -25,6 +25,8 @@ jobs:
     env:
       PYTHONUTF8: "1"
       PYTHONPATH: ${{ github.workspace }}
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      DHVANI_MODEL_DIR: ${{ github.workspace }}/cache/dhvani_repo
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,14 +50,16 @@ jobs:
           cache: npm
           cache-dependency-path: docmachine/studio/package-lock.json
 
-      - name: Cache voice model + Chromium (~400 MB, download time bachega)
+      - name: Cache Dhvani model + Chromium (download time bachega)
         uses: actions/cache@v4
         with:
           path: |
-            docmachine/studio/models/kokoro-v1.0.onnx
-            docmachine/studio/models/voices-v1.0.bin
+            ${{ github.workspace }}/cache/dhvani_repo
+            ${{ github.workspace }}/.cache/huggingface
             ~/.cache/ms-playwright
-          key: faceless-assets-v1
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('cloud/requirements-cloud.txt') }}
+          restore-keys: |
+            dhvani-gh-v1-${{ runner.os }}-
 
       - name: Install ffmpeg + Chromium deps
         run: |
@@ -63,10 +67,10 @@ jobs:
           sudo apt-get install -y ffmpeg
           cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
 
-      - name: Voice model (Kokoro ~350 MB, free download)
+      - name: CPU torch + Dhvani/Kitten deps
         run: |
-          cd docmachine/studio
-          if [ ! -f models/kokoro-v1.0.onnx ]; then node bin/check.mjs --fetch; fi
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r tts_engine/requirements.txt
 
       - name: Write secrets (sirf runner par, repo me kabhi nahi)
         env:
