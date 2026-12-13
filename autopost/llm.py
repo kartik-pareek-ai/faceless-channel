@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 
 import requests
 
@@ -11,7 +12,7 @@ from . import config
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 # Tried in order if the first one fails (NVIDIA retires models without notice).
 NVIDIA_MODELS = [
@@ -116,11 +117,29 @@ def _chat(url: str, api_key: str, model: str, prompt: str, extra_headers: dict |
         "temperature": 0.7,
         "max_tokens": 1600,
     }
-    resp = requests.post(url, json=payload, headers=headers, timeout=120)
-    resp.raise_for_status()
-    message = resp.json()["choices"][0]["message"]
-    # Reasoning models can leave "content" empty and answer in "reasoning_content".
-    return message.get("content") or message.get("reasoning_content") or ""
+    last_exc = None
+    for attempt in range(3):
+        try:
+            resp = requests.post(url, json=payload, headers=headers, timeout=120)
+            if resp.status_code in (429, 500, 502, 503) and attempt < 2:
+                time.sleep(3 * (attempt + 1))
+                continue
+        except requests.RequestException as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(2)
+                continue
+            raise
+        resp.raise_for_status()
+        message = resp.json()["choices"][0]["message"]
+        # Reasoning models can leave "content" empty and answer in "reasoning_content".
+        text = (message.get("content") or message.get("reasoning_content") or "").strip()
+        if text or attempt == 2:
+            return text
+        time.sleep(2)
+    if last_exc:
+        raise last_exc
+    return ""
 
 
 def _extract_json(text: str) -> dict:
@@ -128,7 +147,32 @@ def _extract_json(text: str) -> dict:
     end = text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("model did not return JSON")
-    return json.loads(text[start : end + 1])
+    try:
+        return json.loads(text[start : end + 1])
+    except json.JSONDecodeError:
+        pass
+    # Fallback: trailing junk/multiple JSON - pehla balanced {...} nikaalo
+    depth = 0
+    in_str = False
+    esc = False
+    for i in range(start, len(text)):
+        ch = text[i]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(text[start : i + 1])
+    raise ValueError("model did not return valid JSON")
 
 
 def _clean_text(value: object) -> str:
