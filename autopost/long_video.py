@@ -35,6 +35,34 @@ VENV_PY = _win_py if _win_py.exists() else (_posix_py if _posix_py.exists() else
 # Landscape size: YouTube long video standard.
 LW, LH = 1920, 1080
 FPS = 30
+
+
+def _hindi_mode() -> bool:
+    """Hindi script+clone sirf tab jab dono flags ho (locked setup).
+    Default: English script + edge-tts voice."""
+    return (config.language() == "hindi"
+            and config.get("VOICE_ENGINE", "edge").lower() == "dhvani")
+
+
+def _en_prompt(text: str) -> str:
+    """English mode me prompt ke Hindi narration/emotion paragraphs swap karo."""
+    if _hindi_mode():
+        return text
+    return (text
+        .replace("IN HINDI (Devanagari script),",
+                 "IN ENGLISH,")
+        .replace('Numbers words me likho ("अठारह सौ तिरपन")',
+                 'Numbers words me likho ("eighteen fifty three")')
+        .replace(
+            "EMOTION TAGS (har \"say\" ke bilkul shuruat me ek tag zaroor):\n"
+            "- [NORMAL] = aam baat / samjhana. [EXCITED] = khushi/jeet/wow.\n"
+            "- [SAD] = dukh/bichhadna. [ANGRY] = gussa/tension.\n"
+            "- Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, "
+            "[FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, "
+            "[SHOUT]=chetaavni. Example: \"[EXCITED] वाह! कमाल हो गया!\"",
+            "EMOTION TAGS: none — English voice, no tags. Har \"say\" seedha English line."))
+
+
 LONG_PROMPT = """Topic: {topic}
 Research notes (trending headlines, may be empty): {notes}
 Write a 6 to 9 minute LONG DOCUMENTARY in PAPER COLLAGE style (aged cream paper,
@@ -176,11 +204,16 @@ def build_long_script(topic: str, notes: str = "") -> dict:
     story_lines: list[str] = []
     # Chapter plan topic se derive karo: fixed train-plan har topic par repeat nahi.
     plan_templates = [
-        "Shuruaat: pehle kya tha, aur ye kahani kyun shuru hui",
-        "Beech ka sangharsh: mushkilein, paisa, log, rukawat",
-        "Woh din: sabse bada pal, jab sab badal gaya",
-        "Asar: iske baad kya-kya badla, kis-kis ki zindagi",
-        "Aaj: woh cheez aaj kahan khadi hai, aur aage kya",
+        ("The beginning: what came before, and why this story started" if not _hindi_mode() else
+         "Shuruaat: pehle kya tha, aur ye kahani kyun shuru hui"),
+        ("The middle struggle: problems, money, people, obstacles" if not _hindi_mode() else
+         "Beech ka sangharsh: mushkilein, paisa, log, rukawat"),
+        ("The big day: the moment everything changed" if not _hindi_mode() else
+         "Woh din: sabse bada pal, jab sab badal gaya"),
+        ("The aftermath: what changed after, whose lives" if not _hindi_mode() else
+         "Asar: iske baad kya-kya badla, kis-kis ki zindagi"),
+        ("Today: where it stands now, and what comes next" if not _hindi_mode() else
+         "Aaj: woh cheez aaj kahan khadi hai, aur aage kya"),
     ]
     total_ch = len(plan_templates)
     CHAPTER_PLAN_LOCAL = plan_templates
@@ -188,14 +221,14 @@ def build_long_script(topic: str, notes: str = "") -> dict:
     hook_out = topic
     tags_out = ["india", "history", "documentary", "story"]
     for ci, ch_title in enumerate(CHAPTER_PLAN_LOCAL):
-        prompt = CHAPTER_PROMPT.format(
+        prompt = _en_prompt(CHAPTER_PROMPT.format(
             topic=topic, notes=notes or "(none)",
             num=ci + 1, total=total_ch, chapter_title=ch_title,
             prev_titles="; ".join(prev_titles) or "(none)",
             story_so_far=" ".join(story_lines[-2:]) or "(start of story)",
             draw_icons=", ".join(sorted(sketch.ICONS)),
             lessons=lessons or "(none)",
-        )
+        ))
         scenes = []
         for attempt in range(3):
             try:
@@ -208,7 +241,8 @@ def build_long_script(topic: str, notes: str = "") -> dict:
                 if ci == 0 and scenes and scenes[0]["show"].get("t") != "title":
                     scenes[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER",
                                           "title": _short_title(topic),
-                                          "sub": "ek sacchi kahani",
+                                          "sub": ("ek sacchi kahani" if _hindi_mode()
+                                                  else "a true story"),
                                           "places": []}
                 if ci == total_ch - 1 and scenes and scenes[-1]["show"].get("t") != "end":
                     scenes[-1]["show"] = {"t": "end", "title": "Follow for more",
@@ -222,7 +256,9 @@ def build_long_script(topic: str, notes: str = "") -> dict:
         if not scenes:
             # LLM 3 attempts fail. Abhi ke liye chapter-wise fallback (har chapter alag).
             # NOTE: fallback har chapter me alag lines deta hai, repeat nahi hoga.
-            scenes = _fallback_chapter_scenes(topic, ci, total_ch)
+            scenes = (_fallback_chapter_scenes_en(topic, ci, total_ch)
+                      if not _hindi_mode() else
+                      _fallback_chapter_scenes(topic, ci, total_ch))
         chapters.append({"title": ch_title, "scenes": scenes})
         prev_titles.append(ch_title)
         for sc in scenes[-2:]:
@@ -348,6 +384,59 @@ def _fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
     elif out[-1]["show"]["t"] == "end" and ci < total_ch - 1:
         out[-1]["show"] = {"t": "big", "n": ci + 1, "kicker": "PART", "title": "the story continues", "sub": "next turn"}
     return out
+
+
+def _fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]:
+    """English mode fallback: LLM fail ho to bhi har chapter alag lines."""
+    part = f"part {ci + 1} of {total_ch}"
+    says = [
+        f"Let's begin. This is {part} of the story of {topic}.",
+        f"In those days, everything was different. The challenges were real, and the path was not easy.",
+        f"Hold your breath. This is the most emotional turn of {topic} so far.",
+        f"Now for the most exciting part. The moment everyone has been waiting for is here.",
+        f"The story is moving toward its final stage. What happens here will stay with you.",
+        f"Every step of this journey carried risk, effort, and a little bit of luck.",
+        f"People gathered from miles around, all eyes fixed on the same place.",
+        f"And then it happened — the moment that changed everything we thought we knew.",
+        f"Look at what came next. The impact reached far beyond what anyone expected.",
+        f"This chapter of {topic} shows how one decision can reshape an entire era.",
+        f"The story of {topic} is not finished yet, but its lessons are already clear.",
+        f"Follow for one long story every week, drawn on paper.",
+    ]
+    kinds = ["title", "map", "draw", "fact", "journey", "draw", "year",
+             "quote", "timeline", "draw", "points", "end"]
+    shows = {
+        "title": {"t": "title", "kicker": "A STORY IN PAPER", "title": _short_title(topic),
+                  "sub": "a true story", "places": []},
+        "map": {"t": "map", "kicker": "ON THE MAP", "places": [{"name": "Delhi"}, {"name": "Mumbai"}],
+                "highlight": ["IND"], "caption": "India"},
+        "draw": {"t": "draw", "kicker": "THE PICTURE", "title": "the moment",
+                 "icons": ["train", "city"], "labels": ["the journey", "the city"]},
+        "fact": {"t": "fact", "kicker": "THE NUMBER", "value": str(ci + 1), "suffix": "",
+                 "label": "this part of the story"},
+        "journey": {"t": "journey", "kicker": "THE JOURNEY", "mode": "train",
+                    "places": [{"name": "Delhi"}, {"name": "Mumbai"}], "caption": "the route"},
+        "year": {"t": "year", "kicker": "THE YEAR", "year": 2024, "label": "the turning point"},
+        "quote": {"t": "quote", "kicker": "THE ARGUMENT", "text": "History is made by those who show up.",
+                  "by": "the story so far"},
+        "timeline": {"t": "timeline", "kicker": "THE TIMELINE", "title": "how it grew",
+                     "events": [{"when": "start", "label": "the beginning"},
+                                {"when": "now", "label": "today"}]},
+        "points": {"t": "points", "kicker": "WHY IT MATTERED", "title": "the stakes",
+                   "items": [{"text": "the risk"}, {"text": "the reward"}]},
+        "end": {"t": "end", "title": "Follow for more",
+                "sub": "One long story every week"},
+    }
+    out = [{"say": says[k % len(says)], "show": dict(shows[kinds[k % len(kinds)]])}
+           for k in range(12)]
+    if ci < total_ch - 1:
+        out[-1]["show"] = {"t": "big", "n": ci + 1, "kicker": "PART",
+                           "title": "the story continues", "sub": "next turn"}
+    if ci == 0:
+        out[0]["show"] = dict(shows["title"])
+    return out
+
+
 def _normalise_long_scenes(raw_scenes: list, topic: str) -> list[dict]:
     """Shorts ke _normalise_paper_scenes ko bina 9-scene cap ke chalao.
     Wo function pehle 9 scenes hi leta hai (Shorts ke liye sahi hai).
