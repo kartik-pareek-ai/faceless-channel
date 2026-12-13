@@ -73,6 +73,18 @@ import safetensors.torch
 import torch
 import torchaudio
 from huggingface_hub import hf_hub_download
+
+
+def _save_wav(path: str, wav: torch.Tensor, sample_rate: int) -> None:
+    """soundfile se save - torchaudio.save torchcodec chahta hai jo CPU par fail hota hai."""
+    import soundfile as sf
+    a = wav.detach().cpu().float().numpy()
+    if a.ndim == 2 and a.shape[0] <= 8:  # (C, T) -> (T, C)
+        a = a.T
+    a = np.clip(a, -1.0, 1.0)
+    if a.ndim == 1:
+        a = a[:, None]
+    sf.write(str(path), a, sample_rate)
 def fix_random_seed(random_seed: int):
     import random as _r
     _r.seed(random_seed); np.random.seed(random_seed)
@@ -432,7 +444,7 @@ def generate_sentence_raw_evaluation(
     # Adjust wav volume if necessary
     if prompt_rms < target_rms:
         wav = wav * prompt_rms / target_rms
-    torchaudio.save(save_path, wav.cpu(), sample_rate=sampling_rate)
+    _save_wav(save_path, wav, sampling_rate)
 
     return metrics
 
@@ -640,7 +652,7 @@ def generate_sentence(
         "rtf_vocoder": rtf_vocoder,
     }
 
-    torchaudio.save(save_path, final_wav.cpu(), sample_rate=sampling_rate)
+    _save_wav(save_path, final_wav, sampling_rate)
     return metrics
 
 

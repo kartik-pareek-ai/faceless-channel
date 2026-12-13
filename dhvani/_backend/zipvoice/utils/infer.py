@@ -249,13 +249,27 @@ def load_prompt_wav(prompt_wav: str, sampling_rate: int):
         Loaded prompt waveform with target sampling rate,
         PyTorch tensor of shape (C, T)
     """
-    prompt_wav, prompt_sampling_rate = torchaudio.load(prompt_wav)
+    # soundfile use karo: torchaudio>=2.9 load/save ke liye torchcodec maangta
+    # hai jo CPU runners par native lib fail karti hai.
+    import soundfile as sf
+
+    data, prompt_sampling_rate = sf.read(prompt_wav, dtype="float32", always_2d=True)
+    prompt_wav = torch.from_numpy(data.T.copy())  # (C, T), torchaudio.load jaisa
 
     if prompt_sampling_rate != sampling_rate:
-        resampler = torchaudio.transforms.Resample(
-            orig_freq=prompt_sampling_rate, new_freq=sampling_rate
-        )
-        prompt_wav = resampler(prompt_wav)
+        try:
+            resampler = torchaudio.transforms.Resample(
+                orig_freq=prompt_sampling_rate, new_freq=sampling_rate
+            )
+            prompt_wav = resampler(prompt_wav)
+        except Exception:
+            # fallback: seedha numpy linear resample (mono hi expected)
+            import numpy as np
+            mono = data[:, 0] if data.shape[1] else data[:, 0]
+            n_out = int(round(len(mono) * sampling_rate / prompt_sampling_rate))
+            mono = np.interp(np.linspace(0, len(mono) - 1, n_out),
+                             np.arange(len(mono)), mono).astype("float32")
+            prompt_wav = torch.from_numpy(mono[None, :])
     return prompt_wav
 
 
