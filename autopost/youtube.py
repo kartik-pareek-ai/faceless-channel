@@ -52,11 +52,26 @@ def get_service(interactive: bool = True):
     creds = None
     if config.YT_TOKEN.exists():
         creds = Credentials.from_authorized_user_file(str(config.YT_TOKEN), SCOPES)
-    if creds and creds.expired and creds.refresh_token:
-        creds.refresh(Request())
-    if not creds or not creds.valid:
+    # Purana token sirf upload scope ka ho sakta hai. Views padhne ke liye
+    # readonly bhi chahiye. Scope kam ho to token naya authorize maangega.
+    scopes_have = set(getattr(creds, "scopes", None) or []) if creds else set()
+    scopes_ok = set(SCOPES) <= scopes_have if scopes_have else True
+    if creds and creds.expired and creds.refresh_token and scopes_ok:
+        try:
+            creds.refresh(Request())
+        except Exception as exc:  # purana token toota hai to re-auth maango
+            if not interactive:
+                raise YouTubeError(
+                    "पुराना token काम नहीं कर रहा। PC पर एक बार "
+                    "python -m autopost.main auth चलाओ।"
+                ) from exc
+            raise
+    if not creds or not creds.valid or not scopes_ok:
         if not interactive:
-            raise YouTubeError("not authorised yet, run: python -m autopost.main auth")
+            raise YouTubeError(
+                "token scope kam hai (readonly nahi mila). Local PC par ek baar "
+                "python -m autopost.main auth chalao, token browser se naya banega."
+            )
         flow = InstalledAppFlow.from_client_config(_client_config(), SCOPES)
         creds = flow.run_local_server(port=0)
         config.YT_TOKEN.write_text(creds.to_json(), encoding="utf-8")
