@@ -199,13 +199,14 @@ def available_engines() -> list[str]:
 
 
 def synthesize(text: str, out_path, engine: str = "dhvani", device: str = "auto",
-               pause_ms: int = 200) -> Path:
+               pause_ms: int = 200, steps: int | None = None) -> Path:
     """Tagged script -> ek final wav. Har tukde ke beech pause (default 200ms)."""
     import numpy as np
     import soundfile as sf
 
     cfg = load_config()
-    steps = int(cfg.get("dhvani", {}).get("steps", 5))
+    if steps is None:
+        steps = int(cfg.get("dhvani", {}).get("steps", 5))
     chunk_chars = int(cfg.get("chunk_chars", 140))
     tmp_wav = ROOT / "tts_tmp_scene.wav"
     chunks: list = []
@@ -261,12 +262,9 @@ if __name__ == "__main__":
     ap.add_argument("--text-file", default=None)
     ap.add_argument("--out", required=True)
     ap.add_argument("--engine", default="dhvani", choices=["dhvani", "kitten"])
-    ap.add_argument("--steps", type=int, default=5, help="Dhvani num_step (5 tez, 6 behtar)")
+    ap.add_argument("--steps", type=int, default=None, help="Dhvani num_step (default: config, 5 tez, 6 behtar)")
     ap.add_argument("--pause-ms", type=int, default=200)
     a = ap.parse_args()
     text = Path(a.text_file).read_text(encoding="utf-8") if a.text_file else a.text
-    cfg = load_config()
-    if a.engine == "dhvani":
-        cfg.setdefault("dhvani", {})["steps"] = a.steps
-    synthesize(text, a.out, engine=a.engine, pause_ms=a.pause_ms)
+    synthesize(text, a.out, engine=a.engine, pause_ms=a.pause_ms, steps=a.steps)
     print("saved:", a.out)

@@ -50,7 +50,8 @@ jobs:
           fetch-depth: 1
 
       - name: Restore buffer state (uploaded videos aur state agle din ke liye)
-        uses: actions/cache@v4
+        id: buffer-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ready
@@ -58,6 +59,34 @@ jobs:
             topics_used.txt
             topics_used_long.txt
             docmachine/videos
+          key: faceless-buffer-${{ github.run_id }}
+          restore-keys: |
+            faceless-buffer-
+
+      # Cache versions include the path list. Restore earlier versions if no
+      # cache exists yet for the current list, then save under the new version.
+      - name: Restore previous buffer cache
+        id: previous-buffer-cache
+        if: steps.buffer-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ready
+            .buffer_state.cache.json
+            topics_used.txt
+            topics_used_long.txt
+          key: faceless-buffer-${{ github.run_id }}
+          restore-keys: |
+            faceless-buffer-
+
+      - name: Restore legacy buffer cache
+        if: steps.buffer-cache.outputs.cache-matched-key == '' && steps.previous-buffer-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ready
+            .buffer_state.cache.json
+            topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
             faceless-buffer-
@@ -124,13 +153,14 @@ jobs:
 
       - name: Save buffer for tomorrow
         if: always()
-        uses: actions/cache@v4
+        uses: actions/cache/save@v4
         with:
           path: |
             ready
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
+            docmachine/videos
           key: faceless-buffer-${{ github.run_id }}
 
       - name: Keep schedule alive (60-day rule — har run ek chhota commit karta hai)
@@ -139,7 +169,7 @@ jobs:
           date -u +"%Y-%m-%d %H:%M UTC" > .last-run.txt
           git config user.name "faceless-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
-          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt
+          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt \
             topics_used_long.txt learnings.json style_trials.json channel_lessons.json long_state.json; do
             [ -f "$f" ] && git add "$f"
           done
