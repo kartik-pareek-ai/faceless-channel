@@ -556,6 +556,13 @@ ICONS: dict[str, list[list[tuple[float, float]]]] = {
 }
 
 
+# __AUTO_ICONS_START__
+AUTO_ICONS: dict = {}
+# __AUTO_ICONS_END__
+
+for _n, _s in AUTO_ICONS.items():
+    ICONS.setdefault(_n, _s)
+
 # Words that put a drawing on screen. Longest match wins, so "sailing ship"
 # beats "ship". Keep it lowercase.
 KEYWORDS: dict[str, str] = {

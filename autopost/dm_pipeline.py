@@ -749,7 +749,8 @@ and the fields that template needs:
 - big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new story every day"}}
 
-DRAW icons (names only): ship, sail, anchor, port, coin, money, gem, jar, amphora,
+DRAW icons (names only, inhi me se chunna - naye auto icons bhi shamil hain): {draw_icons}
+Old list (reference): ship, sail, anchor, port, coin, money, gem, jar, amphora,
 temple, palace, crown, sword, flag, city, factory, train, loco, plane, phone, rocket,
 planet, star, sun, mountain, tree, leaf, wheat, elephant, camel, lamp, scroll, book,
 hourglass, compass, bridge, well, lighthouse, fire,
@@ -995,7 +996,7 @@ def _direct_visuals(script: dict, topic: str) -> dict:
         cur = (sc.get("show") or {}).get("t", "")
         lines.append(f"   current visual: {cur}")
     prompt = (_lesson_block() + _design_block() + _last_design_note()
-              + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines)))
+              + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines), draw_icons=", ".join(sorted(sketch.ICONS))))
     try:
         data = _dm_chat(prompt)
     except Exception as exc:  # noqa: BLE001

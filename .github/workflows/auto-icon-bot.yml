@@ -1,0 +1,120 @@
+name: Auto icon bot
+
+# Roz ek baar design queue check karta hai. Naya icon chahiye to AI se banwata hai,
+# test karta hai, aur pass ho to PR khol kar khud merge kar deta hai.
+# Koi naya kharcha nahi: wahi free LLM keys, wahi free Actions minutes.
+
+on:
+  schedule:
+    - cron: "37 2 * * *"   # 08:07 IST
+  workflow_dispatch:
+    inputs:
+      merge:
+        description: "PR kholne ke baad khud merge bhi karna hai?"
+        type: choice
+        options: ["true", "false"]
+        default: "true"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-icon-bot
+  cancel-in-progress: false
+
+jobs:
+  build-icon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.bot.outputs.changed }}
+      icons: ${{ steps.bot.outputs.icons }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: cloud/requirements-cloud.txt
+
+      - name: Install deps (sirf halke wale, bot ko bas Pillow + requests chahiye)
+        run: pip install pillow requests
+
+      - name: Write secrets (sirf runner par)
+        env:
+          ENV_FILE: ${{ secrets.FACELESS_ENV }}
+        run: |
+          printf '%s' "$ENV_FILE" > .env
+          chmod 600 .env
+          grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
+
+      - name: Run icon bot
+        id: bot
+        run: python -m autopost.icon_bot
+
+      - name: Test changed code
+        if: steps.bot.outputs.changed == 'true'
+        run: |
+          python -m py_compile autopost/sketch.py autopost/icon_bot.py autopost/dm_pipeline.py autopost/lessons.py
+          python - <<'PY'
+          from autopost import sketch
+          bot_icons = list(sketch.AUTO_ICONS.keys())
+          for name in bot_icons:
+              assert name in sketch.ICONS, f"{name} ICONS me nahi mila"
+              assert sketch.icons_for(name, [name]) == [name], f"{name} icons_for me nahi chalta"
+          print("icons ok:", bot_icons)
+          PY
+
+      - name: Upload changed files as artifact
+        if: steps.bot.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: auto-icon-change
+          path: |
+            autopost/sketch.py
+            channel_lessons.json
+          retention-days: 3
+
+  open-pr:
+    needs: build-icon
+    if: needs.build-icon.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download bot change
+        uses: actions/download-artifact@v4
+        with:
+          name: auto-icon-change
+          path: .
+
+      - name: Branch, commit, push, PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ICONS: ${{ needs.build-icon.outputs.icons }}
+          DO_MERGE: ${{ github.event.inputs.merge || 'true' }}
+        run: |
+          git config user.name "faceless-icon-bot"
+          git config user.email "faceless-bot@users.noreply.github.com"
+          BRANCH="bot/auto-icon-$(date -u +%Y%m%d%H%M)"
+          git switch -c "$BRANCH"
+          git add autopost/sketch.py channel_lessons.json
+          git commit -m "feat(bot): auto icon $ICONS"
+          git push -u origin "$BRANCH"
+          gh pr create --title "feat(bot): auto icon $ICONS" --body "Icon bot ne design queue se naya icon banaya aur test pass kiya: $ICONS. Test dobara chala kar merge hoga." --base main --head "$BRANCH"
+          if [ "$DO_MERGE" = "true" ]; then
+            sleep 5
+            PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number')
+            gh pr merge "$PR" --merge --delete-branch
+            echo "merged PR $PR"
+          fi
