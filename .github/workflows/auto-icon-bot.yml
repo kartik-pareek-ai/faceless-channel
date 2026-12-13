@@ -70,6 +70,13 @@ jobs:
               assert name in sketch.ICONS, f"{name} ICONS me nahi mila"
               assert sketch.icons_for(name, [name]) == [name], f"{name} icons_for me nahi chalta"
           print("icons ok:", bot_icons)
+          from autopost import motion_presets
+          for k in motion_presets.KINDS:
+              w0, _p = motion_presets.warp(k, 0.0)
+              w1, _p = motion_presets.warp(k, 1.0)
+              assert w0 == 0.0 and w1 == 1.0, k
+          assert set(motion_presets.AUTO_MOTION) <= set(motion_presets.KINDS)
+          print("motion ok")
           PY
 
       - name: Upload changed files as artifact

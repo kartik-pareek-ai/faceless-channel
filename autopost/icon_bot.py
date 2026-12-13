@@ -23,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import config, lessons as channel_lessons, llm, motion_presets, sketch
+from . import lessons as channel_lessons, llm, motion_presets, sketch
 
 ROOT = Path(__file__).resolve().parent.parent
 SKETCH_PATH = ROOT / "autopost" / "sketch.py"
@@ -179,19 +179,6 @@ def validate_preset(raw) -> dict | None:
             "delay": round(max(0.0, min(0.2, delay)), 2)}
 
 
-def _ask_animation(name: str, how: str) -> dict | None:
-    prompt = ANIM_PROMPT.format(name=name, how=how or name)
-    for attempt in range(2):
-        text = llm.chat_any(prompt)
-        data = llm._extract_json(text) or {}
-        preset = validate_preset(data)
-        if preset:
-            return preset
-        print(f"[icon_bot] animation {name}: galat preset aaya (try {attempt + 1}), dobara pooch raha hoon")
-        prompt = prompt + "\nPichla jawab galat tha. Sirf sahi JSON preset do."
-    return None
-
-
 def _ask_animation_full(name: str, how: str):
     """(kind, preset) do ya None. Kind validate karein."""
     prompt = ANIM_PROMPT.format(name=name, how=how or name)
@@ -219,6 +206,12 @@ def _motion_test(name: str, kind: str, preset: dict) -> bool:
                 "points": {"t": "points", "items": [{"text": "one"}, {"text": "two"}]},
                 "timeline": {"t": "timeline", "events": [{"when": "1853", "label": "a"}, {"when": "1854", "label": "b"}]},
                 "end": {"t": "end", "title": "Follow"},
+                "title": {"t": "title", "title": "Test", "places": [{"name": "Bombay"}, {"name": "Thane"}]},
+                "big": {"t": "big", "n": 1, "title": "Test"},
+                "quote": {"t": "quote", "text": "test line", "by": "tester"},
+                "draw": {"t": "draw", "icons": ["ship"]},
+                "map": {"t": "map", "places": [{"name": "Mumbai"}, {"name": "Delhi"}]},
+                "journey": {"t": "journey", "mode": "train", "places": [{"name": "Bombay"}, {"name": "Thane"}]},
             }
             sc = {"show": scenes.get(kind, {"t": "fact", "value": "34", "label": "test"})}
             for prog in (0.0, 0.3, 0.6, 1.0):
@@ -271,16 +264,19 @@ def run() -> dict:
         if _valid_name(name) and name not in sketch.ICONS and name not in built:
             todo.append((name, str(it.get("how") or "")))
     if not todo:
-        print("[icon_bot] queue khaali ya sab icon pehle se bane hue hain, kuch nahi karna")
-        return {"changed": False, "icons": []}
+        print("[icon_bot] icon queue khaali hai; animation queue check kar raha hoon")
     if not llm._providers():
         print("[icon_bot] koi LLM key nahi mili, skip")
-        return {"changed": False, "icons": []}
+        return {"changed": False, "icons": [], "animations": []}
 
     made: dict[str, list] = {}
     current_auto = dict(getattr(sketch, "AUTO_ICONS", {}) or {})
     for name, how in todo[:MAX_PER_RUN] if MAX_PER_RUN > 0 else todo:
-        strokes = _ask_icon(name, how)
+        try:
+            strokes = _ask_icon(name, how)
+        except Exception as exc:  # noqa: BLE001 - ek icon fail ho to baaki chalein
+            print(f"[icon_bot] {name}: LLM fail ({exc}), queue me rehne do")
+            continue
         if not strokes:
             print(f"[icon_bot] {name}: icon nahi bana, queue me rehne do")
             continue
@@ -315,7 +311,11 @@ def run() -> dict:
         anm = str(it.get("name") or "").strip().lower().replace(" ", "_")
         if not _valid_name(anm) or anm in built_anims:
             continue
-        pair = _ask_animation_full(anm, str(it.get("how") or ""))
+        try:
+            pair = _ask_animation_full(anm, str(it.get("how") or ""))
+        except Exception as exc:  # noqa: BLE001 - ek animation fail ho to baaki chalein
+            print(f"[icon_bot] animation {anm}: LLM fail ({exc}), queue me rehne do")
+            continue
         if not pair:
             print(f"[icon_bot] animation {anm}: preset nahi bana, queue me rehne do")
             continue
@@ -350,7 +350,8 @@ def run() -> dict:
 
 def main() -> int:
     result = run()
-    out = Path(__import__("os").environ.get("GITHUB_OUTPUT", "")) if __import__("os").environ.get("GITHUB_OUTPUT") else None
+    _gh_out = os.environ.get("GITHUB_OUTPUT", "")
+    out = Path(_gh_out) if _gh_out else None
     if out:
         with out.open("a", encoding="utf-8") as fh:
             fh.write(f"changed={'true' if result['changed'] else 'false'}\n")

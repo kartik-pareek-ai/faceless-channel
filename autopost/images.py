@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import re
 import time
-from urllib.parse import urlencode
 
 import requests
 

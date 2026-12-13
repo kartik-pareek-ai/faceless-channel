@@ -290,7 +290,6 @@ def top_up(target: int | None = None) -> int:
     while len(pending_videos()) + made < target and tries < target + 2:
         tries += 1
         print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
-        before = len(pending_videos())
         try:
             dm_pipeline.build()
             made += 1
