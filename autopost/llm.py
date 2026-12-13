@@ -10,13 +10,64 @@ from . import config
 
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 # Tried in order if the first one fails (NVIDIA retires models without notice).
 NVIDIA_MODELS = [
     "nvidia/nemotron-3-ultra-550b-a55b",
     "nvidia/nemotron-3.5-bolt-e4b",
+    "meta/llama-3.3-70b-instruct",
+    "meta/llama-3.1-8b-instruct",
 ]
 OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
+GROQ_MODEL = "llama-3.3-70b-versatile"
+GEMINI_MODEL = "gemini-2.0-flash"
+
+
+def _env_models(name: str, default: list[str]) -> list[str]:
+    raw = config.get(name)
+    if raw:
+        out = [m.strip() for m in raw.split(",") if m.strip()]
+        return out or default
+    return default
+
+
+def _providers() -> list[tuple[str, str, str, str, dict]]:
+    """(name, url, key, model, headers) - try in order. Key ho to hi list me."""
+    out = []
+    nk = config.get("NVIDIA_API_KEY")
+    if nk:
+        for m in _env_models("NVIDIA_MODEL_CHAIN", NVIDIA_MODELS):
+            out.append(("NVIDIA", NVIDIA_URL, nk, m, {}))
+    ok = config.get("OPENROUTER_API_KEY")
+    if ok:
+        out.append(("OpenRouter", OPENROUTER_URL, ok,
+                    config.get("OPENROUTER_MODEL", OPENROUTER_MODEL),
+                    {"HTTP-Referer": "https://localhost", "X-Title": "autopost"}))
+    gk = config.get("GROQ_API_KEY")
+    if gk:
+        out.append(("Groq", GROQ_URL, gk, config.get("GROQ_MODEL", GROQ_MODEL), {}))
+    gem = config.get("GEMINI_API_KEY")
+    if gem:
+        out.append(("Gemini", GEMINI_URL, gem, config.get("GEMINI_MODEL", GEMINI_MODEL), {}))
+    return out
+
+
+def chat_any(prompt: str) -> str:
+    """Sab providers try karo, pehla jo jawab de wahi lo. Sab fail ho to raise."""
+    last = None
+    for name, url, key, model, headers in _providers():
+        try:
+            text = _chat(url, key, model, prompt, headers)
+            if text and text.strip():
+                print(f"[llm] {name} ({model}) ne jawab diya")
+                return text
+            print(f"[llm] {name} ({model}) khaali jawab")
+        except Exception as exc:  # noqa: BLE001
+            last = exc
+            print(f"[llm] {name} ({model}) failed: {exc}")
+    raise RuntimeError(f"koi LLM provider kaam nahi kiya (last: {last})")
 
 SYSTEM = """You write scripts for faceless vertical short videos (YouTube Shorts and Instagram Reels).
 You always answer with one JSON object and nothing else. No markdown, no comments."""
@@ -146,34 +197,12 @@ def _fallback_script(topic: str) -> dict:
 
 def build_script(topic: str, seconds: int = 30) -> dict:
     prompt = PROMPT_TEMPLATE.format(topic=topic, language=config.language(), seconds=seconds)
-    nvidia_key = config.get("NVIDIA_API_KEY")
-    openrouter_key = config.get("OPENROUTER_API_KEY")
-
-    if nvidia_key:
-        chosen = config.get("NVIDIA_MODEL")
-        models = [chosen] if chosen else NVIDIA_MODELS
-        for model in models:
-            try:
-                text = _chat(NVIDIA_URL, nvidia_key, model, prompt)
-                return _normalise(_extract_json(text))
-            except Exception as exc:  # noqa: BLE001 - try the next model, then the next provider
-                print(f"[llm] NVIDIA {model} failed: {exc}")
-
-    if openrouter_key:
-        try:
-            text = _chat(
-                OPENROUTER_URL,
-                openrouter_key,
-                config.get("OPENROUTER_MODEL", OPENROUTER_MODEL),
-                prompt,
-                {"HTTP-Referer": "https://localhost", "X-Title": "autopost"},
-            )
-            return _normalise(_extract_json(text))
-        except Exception as exc:  # noqa: BLE001
-            print(f"[llm] OpenRouter failed: {exc}")
-
-    print("[llm] no usable API key, using the built-in template script")
-    return _fallback_script(topic)
+    try:
+        text = chat_any(prompt)
+        return _normalise(_extract_json(text))
+    except Exception as exc:  # noqa: BLE001
+        print(f"[llm] sab providers fail ({exc}); template script use hoga")
+        return _fallback_script(topic)
 
 
 def words(text: str) -> int:

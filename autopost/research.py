@@ -124,8 +124,6 @@ def _clean_topic(s: str) -> str:
 
 
 def _llm_pick(candidates: list[str], trends: list[str]) -> str:
-    nvidia_key = config.get("NVIDIA_API_KEY")
-    openrouter_key = config.get("OPENROUTER_API_KEY")
     prompt = (
         "You run a faceless YouTube Shorts + Instagram Reels channel for Indian viewers. "
         "Videos are made in an atlas map documentary style (maps, routes, pins, years). "
@@ -134,34 +132,21 @@ def _llm_pick(candidates: list[str], trends: list[str]) -> str:
         "politics explained simply (neutral, no anger, no party attack), sports stories, money stories, "
         "and tech ONLY if it has a map/place/time story. "
         "Prefer topics people search for right now; a surprising or useful angle wins. "
-        "Reply with ONLY the topic text, nothing else.\n\n"
-        f"Trending headlines:\n" + "\n".join(f"- {t}" for t in trends[:20]) +
-        "\n\nCandidate topics:\n" + "\n".join(f"- {t}" for t in candidates)
+        + "Reply with ONLY the topic text, nothing else." + chr(10) + chr(10)
+        + f"Trending headlines:" + chr(10) + chr(10).join(f"- {t}" for t in trends[:20]) + chr(10) + chr(10)
+        + "Candidate topics:" + chr(10) + chr(10).join(f"- {t}" for t in candidates)
     )
-    if nvidia_key:
-        for model in ([config.get("NVIDIA_MODEL")] if config.get("NVIDIA_MODEL") else llm.NVIDIA_MODELS):
-            try:
-                out = llm._chat(llm.NVIDIA_URL, nvidia_key, model, prompt).strip()
-                out = _clean_topic(out.splitlines()[0] if out else "")
-                if 3 <= len(out) <= 140 and "{" not in out and len(out.split()) <= 20:
-                    return out
-            except Exception as exc:  # noqa: BLE001
-                print(f"[research] LLM pick failed ({model}): {exc}")
-                break
-    if openrouter_key:
+    for name, url, key, model, headers in llm._providers():
         try:
-            out = llm._chat(
-                llm.OPENROUTER_URL, openrouter_key,
-                config.get("OPENROUTER_MODEL", llm.OPENROUTER_MODEL), prompt,
-                {"HTTP-Referer": "https://localhost", "X-Title": "autopost"},
-            ).strip()
+            out = llm._chat(url, key, model, prompt, headers).strip()
             out = _clean_topic(out.splitlines()[0] if out else "")
             if 3 <= len(out) <= 140 and "{" not in out and len(out.split()) <= 20:
+                print(f"[research] topic {name} ({model}) se mila")
                 return out
+            print(f"[research] {name} ({model}) ka jawab topic jaisa nahi: {out[:60]!r}")
         except Exception as exc:  # noqa: BLE001
-            print(f"[research] LLM pick failed: {exc}")
+            print(f"[research] LLM pick failed ({name} {model}): {exc}")
     return ""
-
 
 def pick_topic() -> str:
     """One unused topic: LLM choice from trends+queue, else queue, else evergreen."""
