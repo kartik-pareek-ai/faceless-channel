@@ -2,12 +2,18 @@ name: Daily video
 
 # FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes.
 # This workflow uses ~8 min/day (1 upload + 1 new buffer video). ~250 min/month.
-# Schedule runs in UTC. 01:30 UTC = 07:00 IST. Buffer is topped up so a late/dropped
+# Schedule runs in UTC. 01:23 UTC = 06:53 IST. Buffer is topped up so a late/dropped
 # run never means a missed upload day. Runs only from the default branch.
+# GitHub fires schedules in waves and can run them hours late or drop them, so there
+# are 4 slots a day. Extra runs are harmless: catchup uploads only when today is still
+# owed (state last_upload_day), otherwise it just tops up the buffer.
 
 on:
   schedule:
-    - cron: "30 1 * * *"
+    - cron: "23 1 * * *"   # 06:53 IST - main slot
+    - cron: "17 5 * * *"   # 10:47 IST - fallback
+    - cron: "41 9 * * *"   # 15:11 IST - fallback
+    - cron: "13 14 * * *"  # 19:43 IST - fallback
   workflow_dispatch:
     inputs:
       mode:

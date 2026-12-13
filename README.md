@@ -131,8 +131,8 @@ python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
 ## Cloud (roz wala asli system)
 
 - Repo: private GitHub repo, workflow `.github/workflows/daily-video.yml`.
-- Schedule: roz 01:30 UTC = 07:00 IST. Buffer target 3 videos.
-- Free plan: mahine me ~250 minutes lagte hain (limit ~2,000). Koi paisa nahi.
+- Schedule: 4 slots a day (06:53, 10:47, 15:11, 19:43 IST). GitHub scheduled runs late aate hain ya drop ho jate hain, isliye extra slots. Din me upload phir bhi ek hi (state check). Buffer target 3 videos.
+- Free plan: mahine me ~450 minutes lagte hain (limit ~2,000). Koi paisa nahi.
 - PC band ho tab bhi chalega. PC wala `FacelessCatchup` task iske saath band rakhna, warna duplicate upload ho sakta hai.
 - Poori details: `cloud/README.md`.
 
