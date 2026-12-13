@@ -54,7 +54,6 @@ jobs:
           path: |
             buffer_state.json
             ready
-            posted_log.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
@@ -126,7 +125,6 @@ jobs:
           path: |
             buffer_state.json
             ready
-            posted_log.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
 

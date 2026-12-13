@@ -37,6 +37,7 @@ from . import config, dm_pipeline, learn
 ROOT = config.ROOT
 READY = ROOT / "ready"
 STATE_FILE = ROOT / "buffer_state.json"
+POSTED_LOG = ROOT / "posted_log.json"
 
 
 def _load_state() -> dict:
@@ -74,6 +75,41 @@ def _post_error(meta: dict) -> str:
     return " ".join(str(posted.get(f"{p}_error") or "") for p in PLATFORMS).strip()
 
 
+def _posted_log() -> list[dict]:
+    # posted_log.json git me durable hai; har upload yahi record hota hai.
+    try:
+        return json.loads(POSTED_LOG.read_text(encoding="utf-8")) if POSTED_LOG.exists() else []
+    except Exception:
+        return []
+
+
+def _record_posted(meta: dict) -> None:
+    # Ek platform upload hote hi turant likho, taaki cache kho jaye
+    # to bhi agle run me duplicate upload na ho.
+    posted = dict(meta.get("posted") or {})
+    if not posted:
+        return
+    slug = meta.get("slug") or ""
+    log = _posted_log()
+    for entry in log:
+        if entry.get("slug") == slug:
+            entry["posted"] = posted
+            entry["gave_up"] = [p for p in PLATFORMS if posted.get(p + "_gave_up")]
+            break
+    else:
+        log.append({
+            "title": meta.get("title"),
+            "slug": slug,
+            "posted": posted,
+            "gave_up": [p for p in PLATFORMS if posted.get(p + "_gave_up")],
+            "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+    try:
+        POSTED_LOG.write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def _remove_posted_video(meta: dict) -> None:
     """Dono platform par upload ke baad hi video folder hatao (space saaf).
 
@@ -84,24 +120,7 @@ def _remove_posted_video(meta: dict) -> None:
     if not _all_done(meta):
         print("[cleanup] ek platform baaki hai, video rakhi gayi hai")
         return
-    posted = (meta.get("posted") or {})
-    # 1) Chhota history record save karo
-    log_file = ROOT / "posted_log.json"
-    try:
-        log = json.loads(log_file.read_text(encoding="utf-8")) if log_file.exists() else []
-    except Exception:
-        log = []
-    log.append({
-        "title": meta.get("title"),
-        "slug": meta.get("slug"),
-        "posted": posted,
-        "gave_up": [p for p in PLATFORMS if (posted.get(f"{p}_gave_up"))],
-        "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-    })
-    try:
-        log_file.write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+    _record_posted(meta)
     # 2) ready/ aur docmachine/videos/ dono copy hatao
     slug = meta.get("slug", "")
     for folder in [
@@ -141,6 +160,7 @@ def ready_videos() -> list[dict]:
     out = []
     if not READY.exists():
         return out
+    log_posted = {e.get("slug"): (e.get("posted") or {}) for e in _posted_log()}
     for d in sorted(READY.iterdir(), key=lambda p: p.stat().st_mtime):
         if not d.is_dir():
             continue
@@ -151,6 +171,11 @@ def ready_videos() -> list[dict]:
             meta = json.loads(meta_file.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             continue
+        saved = log_posted.get(meta.get("slug"))
+        if saved:
+            merged = dict(meta.get("posted") or {})
+            merged.update(saved)
+            meta["posted"] = merged
         video = Path(meta.get("video") or "")
         # ready/ copies keep the mp4; meta["video"] still points at docmachine/videos/<slug>
         if not video.exists():
@@ -322,6 +347,7 @@ def _upload_day(state: dict, today_key: str) -> int:
             print(f"[upload] {platform} crash: {exc}")
             continue
         if _platform_done(result, platform):
+            _record_posted(result)
             posted_any = True
             last_slug = meta.get("slug", last_slug)
             print(f"[upload] {platform} done: {meta.get('title')}")
