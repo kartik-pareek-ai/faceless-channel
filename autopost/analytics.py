@@ -20,7 +20,10 @@ from . import config, lessons as channel_lessons, llm
 
 ROOT = config.ROOT
 POSTED_LOG = ROOT / "posted_log.json"
-MIN_DAYS = int(config.get("ANALYZE_MIN_DAYS", "10") or 10)
+try:
+    MIN_DAYS = int(config.get("ANALYZE_MIN_DAYS", "10") or 10)
+except ValueError:
+    MIN_DAYS = 10
 
 
 def _parse_day(text: str):
@@ -154,7 +157,11 @@ def analyze(max_videos: int = 5) -> dict:
             "instagram_views": iv.get("views") or iv.get("reach"),
             "instagram_likes": iv.get("likes"), "total_views": total_views,
         })
-        if cand["key"] not in done:
+        # Sirf tab done mark karo jab kam se kam ek platform ka asal views
+        # number mila ho. API fail ({} khaali) par video agle baar phir try
+        # hogi - warna ek glitch se seekh hamesha ke liye kho jayegi.
+        if (yv.get("views") is not None or iv.get("views") is not None
+                or iv.get("reach") is not None) and cand["key"] not in done:
             done.append(cand["key"])
     if not findings:
         print("[analytics] koi 10+ din purani nayi video nahi mili, skip")
