@@ -290,8 +290,12 @@ def top_up(target: int | None = None) -> int:
     while len(pending_videos()) + made < target and tries < target + 2:
         tries += 1
         print(f"[buffer] building video {len(pending_videos()) + made + 1}/{target}...")
-        dm_pipeline.build()
-        made += 1
+        before = len(pending_videos())
+        try:
+            dm_pipeline.build()
+            made += 1
+        except Exception as exc:  # noqa: BLE001 - ek build fail ho to din ruke nahi
+            print(f"[buffer] build fail ({exc}); agla try...")
     print(f"[buffer] ready: {len(pending_videos())} unposted video(s) in buffer")
     return made
 
