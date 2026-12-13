@@ -17,13 +17,10 @@ NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 # Tried in order if the first one fails (NVIDIA retires models without notice).
 NVIDIA_MODELS = [
     "nvidia/nemotron-3-ultra-550b-a55b",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "meta/llama-3.3-70b-instruct",
-    "meta/llama-3.1-8b-instruct",
 ]
-OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free"
-GROQ_MODEL = "llama-3.3-70b-versatile"
-GEMINI_MODEL = "gemini-2.0-flash"
+OPENROUTER_MODEL = "nvidia/nemotron-3-ultra-550b-a55b:free"
+GROQ_MODEL = "openai/gpt-oss-120b"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 def _env_models(name: str, default: list[str]) -> list[str]:
@@ -115,7 +112,7 @@ def _chat(url: str, api_key: str, model: str, prompt: str, extra_headers: dict |
             {"role": "user", "content": prompt},
         ],
         "temperature": 0.7,
-        "max_tokens": 1600,
+        "max_tokens": 4000,
     }
     last_exc = None
     for attempt in range(3):
