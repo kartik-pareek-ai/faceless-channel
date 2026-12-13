@@ -1,7 +1,10 @@
 # Dhvani (main) + Kitten (backup) ke liye.
 # torch/torchaudio pehle CPU index se lagao:
 #   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+# torchcodec zaroori: torchaudio>=2.9 load/save isi se karta hai, bina iske
+# Dhvani har scene par "TorchCodec is required" se fail hota tha.
 kittenml>=0.9.9
+torchcodec
 numpy
 soundfile
 safetensors
