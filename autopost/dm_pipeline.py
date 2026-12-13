@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, images, learn, llm, research, sketch, tts
+from . import config, images, learn, lessons as channel_lessons, llm, research, sketch, tts
 
 ROOT = config.ROOT
 STUDIO = ROOT / "docmachine" / "studio"
@@ -105,7 +105,7 @@ Output EXACTLY this JSON shape:
   "hook": "one-sentence hook for the description",
   "tags": ["tag1", "tag2", "tag3", "tag4"],
   "scenes": [
-    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|draw|map|fact|quote|timeline|points|big|end", ...}}}}
+    {{"say": "one narration sentence, 8-16 words", "show": {{"t": "title|draw|map|journey|year|fact|quote|timeline|points|big|end", ...}}}}
   ]
 }}
 
@@ -113,6 +113,8 @@ Scene templates (use only these):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line"}}
 - draw:     {{"t":"draw","kicker":"THE PICTURE","title":"two to four words","icons":["ship","port"],"labels":["a port","cargo"],"caption":""}}
 - map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}},{{"name":"Place"}}],"highlight":["IND"],"caption":"Region"}}
+- journey:  {{"t":"journey","kicker":"THE JOURNEY","mode":"train","places":[{{"name":"Bombay"}},{{"name":"Thane"}}],"caption":"Bombay to Thane"}}
+- year:     {{"t":"year","kicker":"THE YEAR","year":1853,"label":"what happened (no digits in label)"}}
 - fact:     {{"t":"fact","kicker":"THE NUMBER","value":"2","suffix":" km","label":"what it means","note":"one short line"}}
 - quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
 - timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1970","label":"short label"}}]}}
@@ -132,7 +134,8 @@ Rules:
 - Use at least 2 draw scenes: the thing or the action the narrator names right then.
   The draw scene ki "say" me jo cheez/action hai, drawing me WAHI dikhni chahiye.
   Example: "ships left this port with cotton" -> {{"t":"draw","icons":["ship","port"]}}.
-- LIVING CREATURES: jab narration me insaan, jaanwar, pakshi, bheed ya koi action aaye
+- LIVING CREATURES: stick-figure logon ke chehre par aankhon ke dot aur smile bane hote hain (code khud lagata hai).
+  Jab narration me insaan, jaanwar, pakshi, bheed ya koi action aaye
   (dance, gaana, cheer, bheed), draw scene me stick-figure wala icon lagao:
   person, person_dance, person_wave, person_run, crowd, flock, bird, horse, lion,
   elephant, camel, fish, snake. Stick wala matlab: gol chehra, dandi badan, haath-paon.
@@ -141,6 +144,11 @@ Rules:
 - DAILY OBJECTS jab narration me aayein to unka bada proper diagram banao:
   bottle, bag, camera, radio, cycle, train, ship ke icons use karo.
 - Use at least 1 map, 1 fact and 1 quote OR timeline. Never two of the same kind in a row.
+- JOURNEY: jab cheez ek jagah se dusri jagah jati hai (train, ship, caravan), "journey" scene lagao.
+  Map zoom hota hai, Bombay se Thane tak track bichhta hai, train usi par chalti hai. "mode" train/ship/plane/caravan.
+- YEAR: jab narration me saal aaye (word me likho, jaise "eighteen fifty three"), screen par bada saal dikhao.
+  "year" field me asli digits do (1853), label me saal mat likho — sirf kaam likho ("line opened").
+- String/narrative: "say" me har year words me likho; digits sirf "year"/"value" field me.
 - On a map, "highlight" is the land that matters in that scene: one ISO3 code like "IND",
   or many when the border of that time was bigger, like ["IND","PAK","BGD","NPL","BTN","LKA"].
 - A map scene and a draw scene can share a place: the map shows where, the drawing shows what.
@@ -568,7 +576,7 @@ def attach_photos(script: dict, topic: str, vdir: Path) -> int:
     return made
 
 
-PAPER_TEMPLATES = ("title", "draw", "map", "fact", "quote", "timeline", "points", "big", "end")
+PAPER_TEMPLATES = ("title", "draw", "map", "journey", "year", "fact", "quote", "timeline", "points", "big", "end")
 
 
 def _short(text, limit: int) -> str:
@@ -595,6 +603,14 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
             clean["title"] = _short(show.get("title") or topic, 52)
             if show.get("sub"):
                 clean["sub"] = _short(show["sub"], 56)
+            places = []
+            for pl in (show.get("places") or [])[:2]:
+                if isinstance(pl, dict) and pl.get("name"):
+                    places.append({"name": _short(pl["name"], 20)})
+                elif isinstance(pl, str) and pl.strip():
+                    places.append({"name": _short(pl, 20)})
+            if places:
+                clean["places"] = places
         elif t == "draw":
             asked = show.get("icons") or []
             if isinstance(asked, str):
@@ -630,6 +646,23 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
                     clean["highlight"] = codes
             if show.get("caption"):
                 clean["caption"] = _short(show["caption"], 34)
+        elif t == "journey":
+            clean["mode"] = show.get("mode") if show.get("mode") in ("train", "ship", "plane", "caravan") else "train"
+            places = []
+            for pl in (show.get("places") or [])[:4]:
+                if isinstance(pl, dict) and pl.get("name"):
+                    places.append({"name": _short(pl["name"], 20)})
+                elif isinstance(pl, str) and pl.strip():
+                    places.append({"name": _short(pl, 20)})
+            clean["places"] = places or [{"name": "Bombay"}, {"name": "Thane"}]
+            if show.get("caption"):
+                clean["caption"] = _short(show["caption"], 34)
+        elif t == "year":
+            yr = show.get("year") or show.get("value")
+            clean["year"] = _short(yr or "", 12)
+            clean["label"] = _short(show.get("label") or topic, 46)
+            if show.get("note"):
+                clean["note"] = _short(show["note"], 90)
         elif t == "fact":
             clean["value"] = _short(show.get("value") or "", 10)
             if show.get("suffix"):
@@ -687,12 +720,202 @@ def _normalise_paper_scenes(raw: list, topic: str) -> list[dict]:
     return scenes
 
 
+
+# ---------------------------------------------------------------- AI VISUAL DIRECTOR
+VISUAL_PROMPT = """You are the VISUAL DIRECTOR of a faceless vertical short video channel (YouTube Shorts + Reels).
+The script is already written. For each scene, decide WHICH visual will engage the viewer most.
+You answer with ONE JSON object and nothing else.
+
+Topic: {topic}
+Style: paper9x16 - aged cream paper, torn cards, pencil drawings that draw themselves live,
+real maps drawn on paper, big numbers, one crimson accent. Calm and premium, not loud.
+
+Scenes (in order):
+{scenes_list}
+
+For every scene choose exactly one "t" from:
+title, draw, map, journey, year, fact, quote, timeline, points, big, end
+and the fields that template needs:
+- title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"3-5 WORDS","sub":"short line","places":[{{"name":"Bombay"}},{{"name":"Thane"}}]}}
+  (front page par hamesha NAMED map strip lagao: "places" me wo 2 jagah jinse baat shuru hoti hai)
+- draw:     {{"t":"draw","kicker":"THE PICTURE","title":"2-4 words","icons":["train"],"labels":["steam engine"]}}
+- map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}}],"highlight":["IND"],"caption":"Region"}}
+- journey:  {{"t":"journey","kicker":"THE JOURNEY","mode":"train|ship|plane|caravan","places":[{{"name":"Start"}},{{"name":"End"}}],"caption":"Start to End"}}
+- year:     {{"t":"year","kicker":"THE YEAR","year":1853,"label":"what happened, no digits"}}
+- fact:     {{"t":"fact","kicker":"THE NUMBER","value":"34","suffix":" km","label":"what it means","note":"short line"}}
+- quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
+- timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1853","label":"short label"}}]}}
+- points:   {{"t":"points","kicker":"WHY IT MATTERS","title":"short title","items":[{{"text":"short point"}}]}}
+- big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
+- end:      {{"t":"end","title":"Follow for more","sub":"one new story every day"}}
+
+DRAW icons (names only): ship, sail, anchor, port, coin, money, gem, jar, amphora,
+temple, palace, crown, sword, flag, city, factory, train, loco, plane, phone, rocket,
+planet, star, sun, mountain, tree, leaf, wheat, elephant, camel, lamp, scroll, book,
+hourglass, compass, bridge, well, lighthouse, fire,
+person, person_wave, person_run, person_dance, person_point, crowd, cheering, dancing,
+singing, flock, bird, horse, lion, snake, fish, bottle, bag, camera, radio, cycle.
+
+ENGAGEMENT RULES (yahi kaam hai tumhara):
+1. Har scene ka visual usi scene ki narration se match karna chahiye. Jo cheez boli ja rahi hai,
+   wahi dikhni chahiye. "steam engine arrived" -> draw train. "dancing crowd" -> draw dancing.
+   "Bombay to Thane" -> journey (map zoom + track + train chalkar jaana).
+2. Pehla scene TITLE hai. Uski "places" me wo do jagah do jinse kahani shuru hoti hai,
+   taaki front page par NAMED map aaye (sirf dot/pin nahi).
+3. Jab narration me SAAL bole to us scene ko "year" banao (digits screen par bade dikhe).
+   Jab cheez ek jagah se dusri jagah jaye to "journey" banao.
+   Jab insaan/bheed/jaanwar/action aaye to "draw" banao (stick-figure icons).
+   Jab roz ki cheez aaye (train, ship, bottle, bag, camera) to "draw" banao, bada diagram.
+4. Ek jaisa visual do baar peeche-peeche mat lagao. Kam se kam 1 map/journey, 2 draw,
+   1 fact, aur saal ho to 1 year lazimi. Har visual pichhle se alag feel hona chahiye.
+5. Har scene me MOTION hoga (renderer progress se animate karta hai), tumhe sirf sahi
+   visual chunna hai: fact me number 0 se count-up hoga, timeline ke events ek-ek karke
+   aayenge, points ke cards ek-ek karke slide honge, quote ki lines ek-ek karke aayengi,
+   big scene me number + title reveal hoga, end me circle banta hai, pin girta hai aur
+   FOLLOW stamp lagta hai. Isliye text hamesha chhota rakho: title 2-5 words,
+   label 2-4 words, note ek chhoti line. Bada saaf text hi motion me badiya lagta hai.
+6. Journey me "mode" sahi do: train ke liye train, jahaz ke liye ship, hawai jahaz ke liye
+   plane, oont/karwan ke liye caravan. Map me jab us samay ka border aaj se alag tha to
+   "highlight" me un deshon ke ISO3 codes do (jaise IND, PAK, GBR) taaki purana border dikhe.
+7. Draw me living chehre: jab log, bheed, cheering, dancing, gaana, daudna, haath hilana
+   bole to icons me person_wave, person_run, person_dance, person_point, crowd, cheering,
+   dancing, singing, flock, bird use karo (aankhon me dot, chehre par smiley - painting jaisa
+   feel). Roz ki cheez aaye (steam engine, ship, bottle, bag, camera) to use bada diagram banao:
+   icons me sirf wahi ek bada icon do, doosri chhoti cheez mat milaao.
+8. Saal wala scene fact se alag rakho: saal bole to "year" (bada saal + "line opened"),
+   ginti/size bole to "fact" (bada number count-up). Timeline tabhi jab 2 se zyada
+   events ek saath dikhane hon; points tabhi jab 2-4 zaroori baatein ek-ek karke dikhani hon.
+9. Aakhri scene END hai ("Follow for more"), usse pehle wala scene kabhi end jaisa mat banao.
+
+Output EXACTLY:
+{{"scenes":[{{"say":"...same sentence...","show":{{...}}}}]}}
+"say" har scene me EXACT wahi rakho jo neeche di gayi hai. Sirf "show" badlo.
+"""
+
+VISUAL_KEEP = ("title", "draw", "map", "journey", "year", "fact", "quote", "timeline", "points", "big", "end")
+
+
+# Owner ke past feedback se seekhi hui baatein (channel_lessons.json, git me).
+# Ye hardcoded seed hai: jo user ne pehle se bataya, wahi pehle se AI ko pata ho.
+_SEED_LESSONS = [
+    "Front page par sirf dot/pin nahi: proper NAMED map aana chahiye (Bombay-Thane jaisi 2 jagah, naam ke saath).",
+    "Safar ho to poora journey scene: map zoom, track bichhna, phir train track par chalti hui - audio ke saath sync.",
+    "Saal ka scene bada saal screen par (jaise 1853), label neeche, line-open jaisa alag animation.",
+    "Steam engine bada aur saaf diagram banao: lambi boiler, oonchi chimney, dhuwe ke gol, bade pahije, rod. Chhoti/car-jaisi train na ho.",
+    "Log/bheed wale draw me stick-figure painting style: aankhon me dot, chehre par smiley, haath ke poses (wave/cheer/dance) - ye jaan laata hai.",
+    "Animation smooth 30fps hona chahiye. Static card + sirf zoom cheap lagta hai.",
+    "Har scene ka visual narration se match kare. Jo bola ja raha hai, wahi dikhe (object ho to bada diagram).",
+    "Do same visual peeche-peeche na ho. Har scene pichhle se alag feel ho.",
+    "Text badiya aur chhota rakho: bada saal/number, 2-5 shabd ka title. Zyada text motion me ganda lagta hai.",
+    "Purane samay ke map me us samay ka border dikhao (highlight ISO3 codes se).",
+]
+
+
+def _lesson_block() -> str:
+    try:
+        items = channel_lessons.load_lessons()
+    except Exception:  # noqa: BLE001
+        items = []
+    seen, rows = set(), []
+    for it in items:
+        txt = str(it).strip()
+        if txt and txt.lower() not in seen:
+            seen.add(txt.lower())
+            rows.append(txt)
+    for txt in _SEED_LESSONS:
+        if txt.lower() not in seen:
+            rows.append(txt)
+    rows = rows[-40:]
+    if not rows:
+        return ""
+    body = "\n".join(f"- {r}" for r in rows)
+    return (
+        "OWNER KE PAST FEEDBACK SE SEEKHI HUI BAATEIN (har naye video me inka dhyan rakho):\n"
+        + body + "\n\n"
+    )
+
+
+def _record_day_lessons(script: dict, topic: str) -> None:
+    """Video banne ke BAAD ek chhota AI call: aaj ke video se 1-2 nayi seekh nikalo.
+
+    Fail ho to khamoshi se skip. Ye loop hai jo quality ko din-b-din behtar karta hai:
+    jo seekha, wo kal ke VISUAL_PROMPT + script prompt me jaayega.
+    """
+    try:
+        flat = _all_scenes(script)
+        plan = " | ".join(
+            f"{(sc.get('show') or {}).get('t', 'scene')}: {(sc.get('say') or '')[:90]}"
+            for sc in flat
+        ) or "(no scenes)"
+        prompt = (
+            "You are the QUALITY COACH of a faceless vertical short video channel.\n"
+            "You get ONE video that is about to be published. Read its plan and tell the team "
+            "ONE or TWO concrete improvements for the NEXT video, based on the lessons below.\n"
+            "Answer with ONE JSON object only, no markdown:\n"
+            '{"lessons": ["short concrete lesson", "at most 160 characters each"]}\n\n'
+            f"Topic: {topic}\nVideo plan:\n{plan}\n\nLessons so far:\n{_lesson_block() or '(none)'}\n"
+            "Rules: har lesson specific ho (kya badlo, kyun). Khali baat mat likho. "
+            "Purani lesson repeat mat karo. Zyada se zyada 2 lessons. "
+            "Sirf is video ke plan par asal sudhaar batao."
+        )
+        text = llm.chat_any(prompt)
+        data = llm._extract_json(text) or {}
+        new = [str(x).strip()[:220] for x in ((data.get("lessons") or [])[:2]) if str(x).strip()]
+        if new:
+            channel_lessons.append_lessons(new)
+            print(f"[lessons] aaj ki seekh jodi: {new}")
+    except Exception as exc:  # noqa: BLE001 - seekh na mile to video rukti nahi
+        print(f"[lessons] skip ({exc})")
+
+
+def _direct_visuals(script: dict, topic: str) -> dict:
+    """AI ko poora script do, har scene ka visual plan mangao (ek API call).
+
+    Script pehle se bana hua hai; director sirf har scene ka "show" decide
+    karta hai. Agar API fail ho, to purana script hi aage chalega - video
+    kabhi nahi rukegi.
+    """
+    scenes_flat = _all_scenes(script)
+    if not scenes_flat:
+        return script
+    lines = []
+    for i, sc in enumerate(scenes_flat, 1):
+        lines.append(f"{i}. say: {sc.get('say') or ''}")
+        cur = (sc.get("show") or {}).get("t", "")
+        lines.append(f"   current visual: {cur}")
+    prompt = _lesson_block() + VISUAL_PROMPT.format(topic=topic, scenes_list="\n".join(lines))
+    try:
+        data = _dm_chat(prompt)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[director] visual plan fail ({exc}); purana visual chalega")
+        return script
+    new_scenes = data.get("scenes") or []
+    if not isinstance(new_scenes, list) or len(new_scenes) != len(scenes_flat):
+        print(f"[director] plan ka size galat ({len(new_scenes)} vs {len(scenes_flat)}), purana chalega")
+        return script
+    cleaned = _normalise_paper_scenes(new_scenes, topic)
+    # director ke scenes ki "say" purani wali hi rakho (order/sentence safe)
+    for old, new in zip(scenes_flat, cleaned):
+        new["say"] = old.get("say") or new.get("say")
+    # chapters wali asal jagah me wapas daalo
+    flat_new = cleaned
+    # _all_scenes asal dicts deta hai; unhi ko update karo
+    for old, new in zip(scenes_flat, flat_new):
+        old["show"] = new.get("show") or {}
+    # title scene ki jagah (places) director deta hai - normalize me title
+    # places rakhta hai to theek, warna purani jagah ham script se hi bharte hain
+    print(f"[director] visual plan laga: {[ (s.get('show') or {}).get('t') for s in scenes_flat ]}")
+    return script
+
 def build_script(topic: str, style: str = "atlas9x16", notes: str = "") -> dict:
     """LLM scenes -> Documentary Machine script.json shape."""
     lessons = learn.lessons_for_prompt()
     all_notes = notes
     if lessons:
         all_notes = (all_notes + "\n" + lessons).strip() if all_notes else lessons
+    style_lessons = _lesson_block().strip()
+    if style_lessons:
+        all_notes = (all_notes + "\n" + style_lessons).strip() if all_notes else style_lessons
     if style == "paper9x16":
         prompt = PAPER_PROMPT.format(topic=topic, notes=all_notes or "(none)")
     elif style == "cartoon9x16":
@@ -935,6 +1158,13 @@ def build(topic: str | None = None, style: str = "") -> dict:
         print(f"[photo] skip ({exc})")
 
     if style == "paper9x16":
+        # AI VISUAL DIRECTOR: pehle script, phir har scene ka visual plan (1 API call)
+        try:
+            script = _direct_visuals(script, topic)
+            (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[director] skip ({exc})")
+    if style == "paper9x16":
         flat = _all_scenes(script)
         n_draw = sum(1 for sc in flat if (sc.get("show") or {}).get("t") == "draw")
         if n_draw < 2:
@@ -945,6 +1175,13 @@ def build(topic: str | None = None, style: str = "") -> dict:
             (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
         else:
             print(f"[dm] draw scenes: {n_draw}")
+    # Seekhne wala loop (paper9x16): video banne se pehle aaj ke plan se seekh nikalo.
+    # Fail-safe hai - exception aaye to bhi build aage badhegi.
+    if style == "paper9x16":
+        try:
+            _record_day_lessons(script, topic)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[lessons] skip ({exc})")
     voice_scenes(vdir)
     if style == "paper9x16":
         # Paper-collage renderer: Pillow + ffmpeg, no browser needed.

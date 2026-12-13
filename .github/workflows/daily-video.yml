@@ -134,7 +134,7 @@ jobs:
           date -u +"%Y-%m-%d %H:%M UTC" > .last-run.txt
           git config user.name "faceless-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
-          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt learnings.json style_trials.json; do
+          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt learnings.json style_trials.json channel_lessons.json; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then

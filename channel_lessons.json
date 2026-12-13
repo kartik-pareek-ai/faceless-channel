@@ -1,0 +1,14 @@
+{
+  "lessons": [
+    "Front page par sirf dot/pin nahi: proper NAMED map aana chahiye (Bombay-Thane jaisi 2 jagah, naam ke saath).",
+    "Safar ho to poora journey scene: map zoom, track bichhna, phir train track par chalti hui - audio ke saath sync.",
+    "Saal ka scene bada saal screen par (jaise 1853), label neeche, line-open jaisa alag animation.",
+    "Steam engine bada aur saaf diagram banao: lambi boiler, oonchi chimney, dhuwe ke gol, bade pahije, rod. Chhoti/car-jaisi train na ho.",
+    "Log/bheed wale draw me stick-figure painting style: aankhon me dot, chehre par smiley, haath ke poses (wave/cheer/dance) - ye jaan laata hai.",
+    "Animation smooth 30fps hona chahiye. Static card + sirf zoom cheap lagta hai.",
+    "Har scene ka visual narration se match kare. Jo bola ja raha hai, wahi dikhe (object ho to bada diagram).",
+    "Do same visual peeche-peeche na ho. Har scene pichhle se alag feel ho.",
+    "Text badiya aur chhota rakho: bada saal/number, 2-5 shabd ka title. Zyada text motion me ganda lagta hai.",
+    "Purane samay ke map me us samay ka border dikhao (highlight ISO3 codes se)."
+  ]
+}
