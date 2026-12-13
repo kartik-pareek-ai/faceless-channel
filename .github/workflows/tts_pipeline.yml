@@ -159,9 +159,6 @@ jobs:
           import json, pathlib
           lines = [l for l in pathlib.Path("script_all.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
           n = 4
-          parts = [[] for _ in range(n)]
-          for i, l in enumerate(lines):
-              parts[i % n].append(l) if False else None
           # sequential chunks (order sahi rahe isliye): pehle hisse, baad wala hisse
           per = (len(lines) + n - 1) // n
           parts = [lines[i*per:(i+1)*per] for i in range(n)]
@@ -186,7 +183,7 @@ jobs:
     timeout-minutes: 120
     strategy:
       matrix:
-        chunk: [0, 1, 2, 3]
+        chunk: ["00", "01", "02", "03"]
       fail-fast: false
     steps:
       - uses: actions/checkout@v4
