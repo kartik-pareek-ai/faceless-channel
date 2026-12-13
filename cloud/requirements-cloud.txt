@@ -3,9 +3,15 @@ edge-tts>=7.0
 pillow>=10.0
 google-api-python-client>=2.130
 google-auth-oauthlib>=1.2
-# Voice (docmachine studio/bin/voice.py) — Kokoro local + word timings
-kokoro-onnx
-faster-whisper
+# Voice tools
 soundfile
 numpy
 scipy
+kittenml>=0.9.9
+safetensors
+huggingface_hub
+vocos
+pydub
+einops
+tensorboard
+packaging

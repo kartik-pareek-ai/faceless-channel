@@ -14,3 +14,14 @@ docmachine/studio/models/*.onnx
 docmachine/studio/models/*.bin
 docmachine/studio/node_modules/
 *.log
+# dhvani local cache — model weights aur vocos cache repo me nahi jayenge
+dhvani/.cache/
+dhvani/__pycache__/
+cache/
+tts_input/
+tts_summary.json
+tts_parts/
+out/
+chunks/
+parts/
+final.wav

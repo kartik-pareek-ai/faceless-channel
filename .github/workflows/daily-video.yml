@@ -36,12 +36,13 @@ concurrency:
 jobs:
   video:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     env:
       PYTHONUTF8: "1"
       BUFFER_TARGET: "3"
       RENDER_WORKERS: "2"
       PYTHONPATH: ${{ github.workspace }}
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      DHVANI_MODEL_DIR: ${{ github.workspace }}/cache/dhvani_repo
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,6 +56,8 @@ jobs:
             ready
             .buffer_state.cache.json
             topics_used.txt
+            topics_used_long.txt
+            docmachine/videos
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
             faceless-buffer-
@@ -76,25 +79,26 @@ jobs:
           cache: npm
           cache-dependency-path: docmachine/studio/package-lock.json
 
-      - name: Cache voice model + Chromium (~400 MB, download time bachega)
+      - name: Dhvani + Kitten cache (model download time bachega)
         uses: actions/cache@v4
         with:
           path: |
-            docmachine/studio/models/kokoro-v1.0.onnx
-            docmachine/studio/models/voices-v1.0.bin
-            ~/.cache/ms-playwright
-          key: faceless-assets-v1
+            ${{ github.workspace }}/cache/dhvani_repo
+            ${{ github.workspace }}/.cache/huggingface
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('cloud/requirements-cloud.txt') }}
+          restore-keys: |
+            dhvani-gh-v1-${{ runner.os }}-
+
+      - name: CPU torch install (Dhvani / Kitten ke liye)
+        run: |
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r tts_engine/requirements.txt
 
       - name: Install ffmpeg + Chromium deps
         run: |
           sudo apt-get update -y
           sudo apt-get install -y ffmpeg
           cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
-
-      - name: Voice model (Kokoro ~350 MB, free download)
-        run: |
-          cd docmachine/studio
-          if [ ! -f models/kokoro-v1.0.onnx ]; then node bin/check.mjs --fetch; fi
 
       - name: Write secrets (sirf runner par, repo me kabhi nahi)
         env:
@@ -126,6 +130,7 @@ jobs:
             ready
             .buffer_state.cache.json
             topics_used.txt
+            topics_used_long.txt
           key: faceless-buffer-${{ github.run_id }}
 
       - name: Keep schedule alive (60-day rule — har run ek chhota commit karta hai)
@@ -134,7 +139,8 @@ jobs:
           date -u +"%Y-%m-%d %H:%M UTC" > .last-run.txt
           git config user.name "faceless-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
-          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt learnings.json style_trials.json channel_lessons.json long_state.json; do
+          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt
+            topics_used_long.txt learnings.json style_trials.json channel_lessons.json long_state.json; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then

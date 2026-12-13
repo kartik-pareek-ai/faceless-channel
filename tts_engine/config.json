@@ -1,0 +1,61 @@
+{
+  "primary_engine": "dhvani",
+  "backup_engine": "kitten",
+  "sample_rate": 24000,
+  "chunk_chars": 140,
+  "pause_ms": 200,
+  "dhvani": {
+    "steps": 5,
+    "ref_wav": "assets/bunty_ref.wav",
+    "ref_txt": "assets/bunty_ref.txt",
+    "note": "Dhvani 0.5 clone (main). Bunty ki awaaz assets/bunty_ref.wav (3.25s) se clone hoti hai. Model: cache/dhvani_repo ya DHVANI_MODEL_DIR env, varna HF mirror skandyruban/dhvaani-0.5 se download."
+  },
+  "kitten": {
+    "model": "KittenML/kitten-tts-2",
+    "voice": "Hindi",
+    "device": null,
+    "note": "Backup engine. Dhvani fail ho tabhi chalega."
+  },
+  "emotions": {
+    "normal": {
+      "tag": "[NORMAL]",
+      "note": "Calm, friendly storytelling"
+    },
+    "excited": {
+      "tag": "[EXCITED]",
+      "note": "High energy, happy"
+    },
+    "sad": {
+      "tag": "[SAD]",
+      "note": "Emotional, low pitch"
+    },
+    "angry": {
+      "tag": "[ANGRY]",
+      "note": "Intense, serious, suspense"
+    },
+    "surprise": {
+      "tag": "[SURPRISE]",
+      "note": "Surprise, shock, amazement"
+    },
+    "whisper": {
+      "tag": "[WHISPER]",
+      "note": "Secret/whisper"
+    },
+    "firm": {
+      "tag": "[FIRM]",
+      "note": "Serious/firm decision"
+    },
+    "warm": {
+      "tag": "[WARM]",
+      "note": "Warm/supportive/friendly"
+    },
+    "question": {
+      "tag": "[QUESTION]",
+      "note": "Hook question"
+    },
+    "shout": {
+      "tag": "[SHOUT]",
+      "note": "Loud warning"
+    }
+  }
+}

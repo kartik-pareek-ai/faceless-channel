@@ -45,7 +45,7 @@ BEST_PRACTICES = [
     "Posts every day at 7:00 IST; 1 per day max (no spam ban).",
     "Captions on (burnt-in SRT is fine) — many watch muted.",
     "Title under 60 chars, #Shorts at end. 3-5 hashtags max, no stuffed tags.",
-    "No copyrighted photos/music: Wikimedia/Openverse + own Kokoro voice = safe.",
+    "No copyrighted photos/music: Wikimedia/Openverse + own Dhvani voice = safe.",
     "Vary scene type every 1-2 scenes (pin -> route -> stat) to hold attention.",
     "Numbers spoken as words (nineteen ninety-five) so voice reads them right.",
 ]

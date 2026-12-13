@@ -1,0 +1,13 @@
+# Dhvani (main) + Kitten (backup) ke liye.
+# torch/torchaudio pehle CPU index se lagao:
+#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+kittenml>=0.9.9
+numpy
+soundfile
+safetensors
+huggingface_hub
+vocos
+pydub
+einops
+tensorboard
+packaging
