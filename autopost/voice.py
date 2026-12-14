@@ -1,0 +1,196 @@
+"""Voiceover for one scene list. Shared by Shorts and long videos.
+
+Edge TTS is the only active production engine. The Dhvani clone and the
+Kitten backup stay behind ``VOICE_ENGINE=dhvani`` plus ``CONTENT_LANGUAGE=hindi``
+and are untouched by this phase.
+
+Every scene becomes ``voice/<id>.wav`` plus a sidecar ``<id>.json`` with the
+real duration and word timings, because the renderer reads those.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from . import config
+from .scene_fields import all_scenes
+
+def synth_dhvani(text: str, out_wav: Path, speed: float | None = None) -> bool:
+    """Dhvani 0.5 clone (Bunty ref). Fail ho to False."""
+    try:
+        from tts_engine.tts_generator import synth_scene
+        return synth_scene(text, out_wav, engine="dhvani", speed=speed)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice] dhvani unavailable ({exc}), backup try hoga")
+        return False
+
+def synth_kitten(text: str, out_wav: Path) -> bool:
+    """Kitten TTS (backup). Fail ho to False."""
+    try:
+        from tts_engine.tts_generator import synth_scene
+        return synth_scene(text, out_wav, engine="kitten")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice] kitten unavailable ({exc})")
+        return False
+
+def emotion_and_text(say: str) -> tuple[str, str]:
+    """(emotion, clean text). Pehle tag se emotion, saare emotion tags text se hatao."""
+    tag_re = r"\[(NORMAL|EXCITED|SAD|ANGRY|SURPRISE|WHISPER|FIRM|WARM|QUESTION|SHOUT)\]"
+    m = re.search(tag_re, say or "")
+    emotion = m.group(1).lower() if m else "normal"
+    clean = re.sub(r"\s+", " ", re.sub(tag_re, "", say or "")).strip()
+    return emotion, clean
+
+def jobs_for_scenes(scenes: list[dict]) -> list[dict]:
+    jobs = []
+    for i, sc in enumerate(scenes, 1):
+        emotion, clean = emotion_and_text(sc.get("say") or "")
+        jobs.append({"id": f"{i:03d}", "emotion": emotion, "text": clean})
+    return jobs
+
+def make_sidecar(vout: Path, sid: str, say_clean: str, engine: str) -> bool:
+    """voice/<sid>.json + <sid>.txt banao. Renderer yahi padhta hai."""
+    wav = vout / f"{sid}.wav"
+    if not wav.exists():
+        return False
+    probe = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
+        capture_output=True, text=True)
+    try:
+        dur = float((probe.stdout or "").strip())
+    except (ValueError, AttributeError):
+        dur = max(1.0, len(say_clean.split()) / 2.2)
+    if not dur or dur <= 0:
+        dur = max(1.0, len(say_clean.split()) / 2.2)
+    try:
+        from .tts import _estimate_words
+        words = _estimate_words(say_clean, dur)
+    except Exception:
+        words = []
+    data = {"dur": round(dur, 3), "words": words}
+    (vout / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
+    (vout / f"{sid}.txt").write_text(f"{engine}|{say_clean}", encoding="utf-8")
+    return True
+
+def synth_edge(text: str, out_wav: Path, voice: str, rate: str = "+8%") -> list | None:
+    """edge-tts se scene banao: real WordBoundary timings ke saath wav.
+    Success par words list, fail par None. Dhvani se ~50x tez."""
+    import asyncio
+    import edge_tts
+    mp3 = out_wav.with_suffix(".mp3")
+
+    async def run():
+        comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+        words = []
+        with open(mp3, "wb") as fh:
+            async for chunk in comm.stream():
+                kind = chunk.get("type")
+                if kind == "audio":
+                    fh.write(chunk["data"])
+                elif kind == "WordBoundary":
+                    words.append({
+                        "w": chunk["text"],
+                        "s": round(chunk["offset"] / 10_000_000, 3),
+                        "e": round((chunk["offset"] + chunk["duration"]) / 10_000_000, 3),
+                    })
+        return words
+
+    try:
+        words = asyncio.run(run())
+        if not mp3.exists() or mp3.stat().st_size < 500 or not words:
+            return None
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
+                        "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
+                       check=True, capture_output=True)
+        mp3.unlink(missing_ok=True)
+        return words if out_wav.exists() and out_wav.stat().st_size > 1000 else None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[voice] edge-tts fail: {exc}")
+        return None
+
+def engine() -> str:
+    """Engine that ``speak_scenes()`` will really use: "edge" or "dhvani".
+
+    One source of truth, so script metadata cannot claim the other engine.
+    """
+    return "edge" if config.get("VOICE_ENGINE", "edge").lower() == "edge" else "dhvani"
+
+def speak_scenes(vdir: Path) -> None:
+    """Voice: default edge-tts (English, free, seconds me). VOICE_ENGINE=dhvani
+    + CONTENT_LANGUAGE=hindi ho tabhi Bunty clone (locked setup)."""
+    script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
+    scenes = all_scenes(script)
+    voice_speed = script.get("speed")
+    try:
+        voice_speed = float(voice_speed) if voice_speed else None
+    except (TypeError, ValueError):
+        voice_speed = None
+    vout = vdir / "voice"
+    vout.mkdir(parents=True, exist_ok=True)
+    from .tts import _estimate_words
+    def _sidecar(sid: str, say_clean: str, wav: Path, engine: str,
+                 words: list | None = None) -> bool:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
+            capture_output=True, text=True,
+        )
+        try:
+            dur = float(probe.stdout.strip())
+        except ValueError:
+            dur = max(1.0, len(say_clean.split()) / 2.2)
+        data = {"dur": round(dur, 3),
+                "words": words if words is not None else _estimate_words(say_clean, dur)}
+        (vout / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
+        (vout / f"{sid}.txt").write_text(f"{engine}|{say_clean}", encoding="utf-8")
+        return True
+    def _job_for(i: int, sc: dict) -> dict:
+        say = sc.get("say") or ""
+        m = re.search(r"\[(NORMAL|EXCITED|SAD|ANGRY|SURPRISE|WHISPER|FIRM|WARM|QUESTION|SHOUT)\]", say)
+        emotion = m.group(1).lower() if m else "normal"
+        clean = re.sub(r"\s+", " ", re.sub(r"\[(NORMAL|EXCITED|SAD|ANGRY|SURPRISE|WHISPER|FIRM|WARM|QUESTION|SHOUT)\]", "", say)).strip()
+        return {"id": f"{i:03d}", "emotion": emotion, "text": clean}
+    jobs = []
+    for i, sc in enumerate(scenes, 1):
+        sid = f"{i:03d}"
+        if not ((vout / f"{sid}.wav").exists() and (vout / f"{sid}.json").exists()):
+            jobs.append(_job_for(i, sc))
+    if not jobs:
+        print(f"[voice] sab scenes ready: {len(scenes)}")
+        return
+    if engine() == "edge":
+        ev = config.voice()
+        for job in jobs:
+            sid = job["id"]
+            out_wav = vout / f"{sid}.wav"
+            print(f"[voice] {sid} edge-tts ({ev}): {job['text'][:48]}...")
+            words = synth_edge(job["text"], out_wav, ev)
+            if words is not None:
+                _sidecar(sid, job["text"], out_wav, f"edge:{ev}", words=words)
+            else:
+                print(f"[voice] {sid} edge-tts fail")
+    else:
+        for job in jobs:
+            sid = job["id"]
+            tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
+            out_wav = vout / f"{sid}.wav"
+            # Owner feedback: emotion se speed badalne par voice me glitch/cut aata
+            # tha. Ab har scene normal Bunty pace par - sirf script.speed.
+            print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
+            if synth_dhvani(tagged, out_wav, speed=voice_speed):
+                _sidecar(sid, job["text"], out_wav, "dhvani-clone")
+            elif synth_kitten(tagged, out_wav):
+                print(f"[voice] {sid} Kitten backup chal gaya")
+                _sidecar(sid, job["text"], out_wav, "kitten-backup")
+            else:
+                print(f"[voice] {sid} Dhvani aur Kitten dono fail")
+    still = [j["id"] for j in jobs if not (vout / f"{j['id']}.wav").exists()]
+    if still:
+        raise RuntimeError(
+            f"Voice nahi bani scenes {still}: "
+            f"engine={config.get('VOICE_ENGINE', 'edge')}. Network/TTS check karo."
+        )
+    print(f"[voice] scenes ready: {len(scenes)}")

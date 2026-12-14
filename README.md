@@ -19,11 +19,16 @@ Sab kuch free chalta hai: koi paid server nahi, koi paid API nahi.
 
 ```
 topic (research / topics.txt)
-  -> script (free LLM, 7-9 scenes + on-screen text + drawing keywords)
-  -> voice (Kokoro local, free)      -> voice/NNN.wav + word timings
+  -> autopost/shorts/director.py (script 6-9 scenes + visual plan)
+  -> autopost/voice.py (edge-tts)     -> voice/NNN.wav + word timings
   -> autopost/paper.py (Pillow frames + ffmpeg) -> MP4 1080x1920
   -> YouTube Shorts upload -> Instagram Reel upload
 ```
+
+The long video is a second, separate line: `autopost/longform/` makes a
+1920x1080 five-chapter video (6-9 minutes) with its own script, visual plan,
+pacing and render check. It never reuses the Short director. Module map and
+ownership: `docs/ARCHITECTURE.md`.
 
 ## What a video looks like
 
