@@ -727,15 +727,15 @@ def main(argv=None) -> int:
         return 0
     print(f"unknown command: {cmd}")
     return 2
-if __name__ == "__main__":
-    raise SystemExit(main())
-
 _ensure_long_draw_scenes = long_director.ensure_draw_scenes
 _voice_meta = long_director.voice_meta
 _long_days = long_director.long_days
 _slug = long_director.slug
 _hindi_mode = config.hindi_mode
 DEMO_SCRIPT = long_director.DEMO_SCRIPT
+
+if __name__ == "__main__":
+    raise SystemExit(main())
 
 
 def voice_long(vdir: Path) -> None:
