@@ -699,6 +699,13 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
         return None
     return _upload_long_meta(meta, state_file, state=state)
 
+
+# ------------------------------------------------------------------ wrappers
+# Kept as module names: the scheduler, older scripts and the tests call them.
+build_long_script = long_director.build_script
+_direct_long_visuals = long_director.direct_visuals
+
+
 def main(argv=None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
     if not argv or argv[0] in ("-h", "--help"):
@@ -723,11 +730,6 @@ def main(argv=None) -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 
-
-# ------------------------------------------------------------------ wrappers
-# Kept as module names: the scheduler, older scripts and the tests call them.
-build_long_script = long_director.build_script
-_direct_long_visuals = long_director.direct_visuals
 _ensure_long_draw_scenes = long_director.ensure_draw_scenes
 _voice_meta = long_director.voice_meta
 _long_days = long_director.long_days
