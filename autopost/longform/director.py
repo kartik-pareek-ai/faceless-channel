@@ -10,6 +10,7 @@ import re
 
 from .. import config, llm, motion_presets, scene_schema, sketch, voice
 from ..director_notes import design_block, last_design_note, lesson_block
+from ..scene_schema import LONG_TEMPLATES
 from .pacing import LONG_PACING, MAX_SCENES_PER_CHAPTER, MIN_SCENES_PER_CHAPTER
 
 LONG_PROMPT = """Topic: {topic}
@@ -78,6 +79,10 @@ Scene templates (sirf yehi t, har scene me ek):
 - quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
 - timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1947","label":"short label"}}]}}
 - points:   {{"t":"points","kicker":"WHY IT HAPPENED","title":"short title","items":[{{"text":"short point"}}]}}
+- compare:  {{"t":"compare","kicker":"SIDE BY SIDE","title":"short title","left":{{"title":"Before","items":[{{"text":"short point"}}]}},"right":{{"title":"After","items":[{{"text":"short point"}}]}}}}
+  (only when the narration really contrasts two things: then, now; cost, gain)
+- chart:    {{"t":"chart","kicker":"BY THE NUMBERS","title":"short title","unit":"%","bars":[{{"label":"short","value":64}},{{"label":"short","value":41}}]}}
+  (only when the narration gives two or more numbers that share a unit; max 5 bars)
 - big:      {{"t":"big","n":{num},"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new long story every week"}}
 Rules:
@@ -85,6 +90,8 @@ Rules:
   shuruaat big scene se karo (naya PART).
 - Har chapter me kam se kam 4 draw scenes (jo cheez narration me aaye, usi ki drawing),
   1 map/journey, 1 fact/quote/timeline. Drawing pehle rakho.
+- compare aur chart sirf tab jab narration me sach me tulna (do cheezein) ya do se zyada
+  aankde hon. Warna wahi purane templates rakho. Har chapter me compare/chart zaroori nahi.
 - Ek hi type peeche-peeche mat rakho.
 - DRAW icons inhi me se: {draw_icons}
 - Jab logon/bheed/jaanwar/action aaye to draw me person_wave, crowd, flock, bird,
@@ -517,7 +524,8 @@ def normalise_scenes(raw: list, topic: str) -> list[dict]:
     A long chapter has 12-16 scenes and starts with its own part card, so the
     title card is not forced here.
     """
-    return scene_schema.normalise_scenes(raw, topic, limit=None, force_first_title=False)
+    return scene_schema.normalise_scenes(raw, topic, limit=None, force_first_title=False,
+                                         extra_templates=LONG_TEMPLATES)
 
 
 def ensure_draw_scenes(script: dict, topic: str) -> dict:
@@ -643,8 +651,20 @@ and only the fields that template needs:
 - quote:    {{"t":"quote","kicker":"THE ARGUMENT","text":"one short sentence","by":"who said it"}}
 - timeline: {{"t":"timeline","kicker":"THE TIMELINE","title":"short title","events":[{{"when":"1947","label":"short label"}}]}}
 - points:   {{"t":"points","kicker":"WHY IT MATTERS","title":"short title","items":[{{"text":"short point"}}]}}
+- compare:  {{"t":"compare","kicker":"SIDE BY SIDE","title":"short title","left":{{"title":"Before","items":[{{"text":"short point"}}]}},"right":{{"title":"After","items":[{{"text":"short point"}}]}}}}
+- chart:    {{"t":"chart","kicker":"BY THE NUMBERS","title":"short title","unit":"%","bars":[{{"label":"short","value":64}},{{"label":"short","value":41}}]}}
 - big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new long story every week"}}
+
+Use compare only when the narration really sets two things against each other. Use chart only
+when the narration gives two or more numbers with the same unit, at most five bars.
+
+OPTIONAL VISUAL INTENT (add it only when it genuinely helps, never required):
+- "layout": title, part, cards, timeline, stat, quote, map, journey, draw, year, compare, bars, end
+- "focus": [x, y] from 0 to 1, where the viewer's eye should land in the frame
+- "motion": "pan", "zoom" or "still"
+- "transition": {{"name": "fade|dissolve|wipeleft|wiperight|slideleft|circleopen", "seconds": 0.42}}
+Put these keys inside "show", next to "t". Never change "say".
 
 DRAW icons (pick from these names only): {draw_icons}
 BOT ANIMATION PRESETS (the renderer warps progress with these feels): {motion_presets}

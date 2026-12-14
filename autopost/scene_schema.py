@@ -13,24 +13,52 @@ import re
 
 from . import config, sketch
 from .scene_fields import clean_say, short_text
+from .visual import composition
 
 TEMPLATES = ("title", "draw", "map", "journey", "year", "fact", "quote", "timeline", "points", "big", "end")
+# Landscape-only templates. A Short never asks for these; the long director does.
+LONG_TEMPLATES = TEMPLATES + ("compare", "chart")
+
+
+def _num(value) -> float | None:
+    """A finite number from a value that may carry commas or a unit."""
+    out = composition._finite(str(value or "").replace(",", "").replace("%", "").strip())
+    return out if out is not None and out >= 0 else None
+
+
+def _side(raw, fallback_title: str) -> dict:
+    """One side of a comparison: a short title and up to four items."""
+    side = raw if isinstance(raw, dict) else {}
+    items = []
+    for item in side.get("items") or []:
+        text = item.get("text") if isinstance(item, dict) else item
+        if str(text or "").strip():
+            items.append({"text": short_text(text, 64)})
+        if len(items) >= composition.MAX_COMPARE_ITEMS:
+            break
+    return {"title": short_text(side.get("title") or fallback_title, 30),
+            "items": items}
+
 
 def normalise_scenes(raw: list, topic: str, limit: int | None = 9,
-                    force_first_title: bool = True) -> list[dict]:
+                    force_first_title: bool = True,
+                    extra_templates: tuple = ()) -> list[dict]:
     """Keep only the paper templates and the fields they need, so a frame never breaks.
 
     ``limit`` caps how many scenes come back (Shorts use 9). ``None`` keeps
     every scene, for chapters. ``force_first_title`` makes scene 0 the title
     card; a long chapter starts with its own template instead.
+    ``extra_templates`` lets a format add its own templates (the long video
+    adds ``compare`` and ``chart``). Visual metadata is validated here too.
     """
+    allowed = TEMPLATES + tuple(extra_templates)
     scenes: list[dict] = []
     for i, sc in enumerate(raw[:limit] if limit else raw):
         if not isinstance(sc, dict):
             continue
         say = clean_say(str(sc.get("say") or ""))
         show = sc.get("show") if isinstance(sc.get("show"), dict) else {}
-        t = show.get("t") if show.get("t") in TEMPLATES else "big"
+        t = show.get("t") if show.get("t") in allowed else "big"
         if i == 0 and force_first_title:
             t = "title"
         if not say:
@@ -147,6 +175,39 @@ def normalise_scenes(raw: list, topic: str, limit: int | None = 9,
             clean["title"] = short_text(show.get("title") or "Follow for more", 30)
             if show.get("sub"):
                 clean["sub"] = short_text(show["sub"], 70)
+        elif t == "compare":
+            clean["left"] = _side(show.get("left"), "Before")
+            clean["right"] = _side(show.get("right"), "After")
+            if show.get("title"):
+                clean["title"] = short_text(show["title"], 44)
+            if not clean["left"]["items"] and not clean["right"]["items"]:
+                clean = {"t": "big", "kicker": clean.get("kicker", "PART"),
+                         "title": short_text(topic, 44)}
+        elif t == "chart":
+            bars = []
+            for bar in (show.get("bars") or []):
+                if not isinstance(bar, dict):
+                    continue
+                value = _num(bar.get("value"))
+                if value is None:
+                    continue
+                bars.append({"label": short_text(bar.get("label") or "", 26),
+                             "value": round(value, 3)})
+                if len(bars) >= composition.MAX_BARS:
+                    break
+            if show.get("title"):
+                clean["title"] = short_text(show["title"], 44)
+            if show.get("unit"):
+                clean["unit"] = short_text(show["unit"], 8)
+            if bars:
+                clean["bars"] = bars
+            else:
+                # No usable numbers: a chart would draw an empty frame.
+                clean = {"t": "big", "kicker": clean.get("kicker", "PART"),
+                         "title": short_text(show.get("title") or topic, 44)}
+        # Optional visual intent is kept only when it is valid. A bad hint is
+        # dropped here, not at draw time.
+        clean.update(composition.clean_visual(show))
         scenes.append({"say": say, "show": clean})
     if not any(sc["show"].get("t") == "draw" for sc in scenes):
         # no drawing asked for: turn the scene with the most drawable words into one
