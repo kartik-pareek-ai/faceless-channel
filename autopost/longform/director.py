@@ -1,11 +1,15 @@
-"""Direction of a long video: five chapters, 6-9 minutes, landscape.
+"""Direction of a long video: five chapters, 2-5 minutes, landscape.
 
 A long video is not a stretched Short. It has its own chapter plan, its
 own scene counts and pacing, its own visual prompt, and its own render
-spec. It shares only low-level helpers with the Shorts system.
+spec. It shares only low-level helpers with the Shorts system. Runtime
+is strict: 120-300 seconds final encoded duration, target 3-4 minutes,
+4-5 scenes per chapter (20-25 total), each scene one concise
+1-2 sentence narration line sized to that runtime.
 """
 from __future__ import annotations
 
+import json
 import re
 
 from .. import config, llm, motion_presets, scene_schema, sketch, voice
@@ -16,13 +20,13 @@ from .pacing import LONG_PACING, MAX_SCENES_PER_CHAPTER, MIN_SCENES_PER_CHAPTER
 LONG_PROMPT = """Topic: {topic}
 Research notes: {notes}
 Research rules: use facts only from the research brief in the notes above. Do not invent unsupported dates, numbers, names, places or quotes. Keep disputed facts disputed or leave them out.
-Write a 6 to 9 minute LONG DOCUMENTARY in PAPER COLLAGE style (aged cream paper,
+Write a 2 to 5 minute LONG DOCUMENTARY in PAPER COLLAGE style (aged cream paper,
 torn cards, tape, halftone dots, ink wash, one crimson accent, big condensed type).
 Calm and premium, not loud. Landscape YouTube video.
 Narration: Hindi (Devanagari script) natural narrator style. Simple words. One idea per scene.
 Tell a full story with turns, not a list of facts.
 Structure:
-- 5 chapters. Har chapter 12-16 scenes. Total 60-80 scenes.
+- 5 chapters. Har chapter 4-5 scenes. Total 20-25 scenes.
 - Pehla scene: title (hook). Aakhri scene: end (Follow for more).
 - Har chapter ke beech me ek "big" scene (PART 2 / naya turn) lagao.
 EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hindi me):
@@ -32,7 +36,7 @@ EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hin
 - [ANGRY] = gussa, faisla, tension/suspense wali line.
 - Tag ke baad asli Hindi line likho. Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, [FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, [SHOUT]=chetaavni. Example: "[EXCITED] वाह! कमाल हो गया!"
 - Poora "say" shuddh Hindi (Devanagari) me likho. English words kam se kam rakho.
-Har scene ka "say": 1-2 sentences, 25-40 words. Poori script 1100-1500 words (6-9 min).
+Har scene ka "say": 1-2 sentences, 25-40 words. Poori script 500-750 words (2-5 min).
 Numbers words me likho ("eighteen fifty three"), digits sirf value/year fields me.
 Scene templates (sirf yehi t use karo, har scene me ek):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
@@ -47,7 +51,7 @@ Scene templates (sirf yehi t use karo, har scene me ek):
 - big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new long story every week"}}
 Rules (Shorts wale hi rules, bas lambe video ke liye):
-- Har chapter me kam se kam 4 draw scenes, 1 map ya journey, 1 fact/quote/timeline.
+- Har chapter me kam se kam 2 draw scenes, 1 map ya journey, 1 fact/quote/timeline.
 - Ek hi type ke 2 scenes peeche-peeche mat rakho.
 - DRAW icons: {draw_icons}
 - LIVING CREATURES: jab narration me logon/bheed/jaanwar/action aaye, draw me
@@ -69,7 +73,7 @@ Chapter {num} of {total}: "{chapter_title}"
 Previous chapters (do NOT repeat): {prev_titles}
 Story so far (last lines): {story_so_far}
 Write ONLY this chapter: {min_scenes} to {max_scenes} scenes (never fewer than {min_scenes},
-never more than {max_scenes}), each 1-2 sentences (22-32 words) IN HINDI (Devanagari script),
+never more than {max_scenes}), each 1-2 sentences (25-40 words) IN HINDI (Devanagari script),
 narrator style. Numbers words me likho ("अठारह सौ तिरपन"), digits sirf value/year fields me.
 Scene templates (sirf yehi t, har scene me ek):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
@@ -90,7 +94,7 @@ Scene templates (sirf yehi t, har scene me ek):
 Rules:
 - Pehla scene: chapter 1 me title, sirf aakhri chapter me end. Beech me har chapter ki
   shuruaat big scene se karo (naya PART).
-- Har chapter me kam se kam 4 draw scenes (jo cheez narration me aaye, usi ki drawing),
+- Har chapter me kam se kam 2 draw scenes (jo cheez narration me aaye, usi ki drawing),
   1 map/journey, 1 fact/quote/timeline. Drawing pehle rakho.
 - compare aur chart sirf tab jab narration me sach me tulna (do cheezein) ya do se zyada
   aankde hon. Warna wahi purane templates rakho. Har chapter me compare/chart zaroori nahi.
@@ -130,14 +134,20 @@ DEMO_SCRIPT = {
              "show": {"t": "draw", "kicker": "THE MOMENT", "title": "LANDING",
                       "icons": ["rocket", "moon"], "labels": ["the lander", "the moon"]}},
             {"say": "Follow for another long story every week, made on paper.",
-             "show": {"t": "end", "title": "Follow for more", "sub": "One long story, twice a week"}},
+             "show": {"t": "end", "title": "Follow for more", "sub": "One long story every week"}},
         ]},
     ],
 }
 
 def long_days() -> set[int]:
-    """Hafta ke 2 din (default Wed=2, Sun=6 Python weekday). Env LONG_DAYS=2,6"""
-    raw = (config.get("LONG_DAYS", "2,6") or "2,6").strip()
+    """Exactly one day per week: Wednesday (Python weekday 2).
+
+    Env LONG_DAYS can still narrow the set, but Sunday (6) is never
+    added by default and a configured set is clamped to Wednesday only,
+    so a stale ``LONG_DAYS=2,6`` in secrets cannot resurrect the old
+    twice-a-week schedule.
+    """
+    raw = (config.get("LONG_DAYS", "2") or "2").strip()
     days = set()
     for part in raw.split(","):
         part = part.strip()
@@ -145,7 +155,8 @@ def long_days() -> set[int]:
             d = int(part)
             if 0 <= d <= 6:
                 days.add(d)
-    return days or {2, 6}
+    days.discard(6)  # Sunday schedule removed completely
+    return days or {2}
 
 def slug(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:52]
@@ -239,8 +250,7 @@ def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]
         f"The story of {topic} is not finished yet, but its lessons are already clear.",
         f"Follow for one long story every week, drawn on paper.",
     ]
-    kinds = ["title", "map", "draw", "fact", "journey", "draw", "year",
-             "quote", "timeline", "draw", "points", "end"]
+    kinds = ["title", "map", "draw", "fact", "end"]
     shows = {
         "title": {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic),
                   "sub": "a true story", "places": []},
@@ -264,7 +274,7 @@ def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]
                 "sub": "One long story every week"},
     }
     out = [{"say": says[k % len(says)], "show": dict(shows[kinds[k % len(kinds)]])}
-           for k in range(12)]
+           for k in range(MIN_SCENES_PER_CHAPTER)]
     return apply_chapter_boundaries([{"title": f"part {ci + 1}", "scenes": out}],
                                     topic, start=ci, total=total_ch)[0]["scenes"]
 
@@ -295,11 +305,64 @@ def bound_chapter(scenes: list[dict], max_scenes: int = MAX_SCENES_PER_CHAPTER) 
     return scenes[:max_scenes - 1] + [scenes[-1]]
 
 
-def build_script(topic: str, notes: str = "") -> dict:
-    """Chapter-wise LLM calls: har chapter ek call, 12-16 scenes each.
+def _chapter_checkpoint_key(topic: str, notes: str) -> str:
+    import hashlib
+    return hashlib.sha256(f"{topic}\n{notes or ''}".encode("utf-8", "replace")).hexdigest()
+
+
+def _save_chapter_checkpoint(path, topic: str, notes: str, chapters_scenes: list) -> None:
+    """Atomically save completed chapters so a rerun resumes, not restarts."""
+    from pathlib import Path as _P
+    p = _P(path)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(f".{p.name}.tmp")
+        data = {"topic": topic, "key": _chapter_checkpoint_key(topic, notes),
+                "chapters": chapters_scenes}
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    except OSError as exc:  # noqa: BLE001 - checkpoint loss must not fail a build
+        print(f"[long] checkpoint save failed ({exc})")
+
+
+def _load_chapter_checkpoint(path, topic: str, notes: str) -> list:
+    """Completed chapter scene-lists from a checkpoint for THIS topic+notes,
+    else []. Corrupt, stale or wrong-topic checkpoints are ignored."""
+    from pathlib import Path as _P
+    p = _P(path)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("key") != _chapter_checkpoint_key(topic, notes):
+        return []
+    chapters = data.get("chapters")
+    if not isinstance(chapters, list):
+        return []
+    out = []
+    for scenes in chapters:
+        if not isinstance(scenes, list) or not (MIN_SCENES_PER_CHAPTER <= len(scenes) <= MAX_SCENES_PER_CHAPTER):
+            return []
+        if not all(isinstance(sc, dict) and str(sc.get("say") or "").strip() for sc in scenes):
+            return []
+        out.append(scenes)
+    return out[:5]
+
+
+def build_script(topic: str, notes: str = "", checkpoint_path=None) -> dict:
+    """Chapter-wise LLM calls: har chapter ek call, 4-5 scenes each.
     Ek call me 60 scenes unreliable tha (max_tokens 4000 se cut).
     A chapter with fewer than MIN_SCENES_PER_CHAPTER scenes is retried, and a
-    chapter with more than MAX_SCENES_PER_CHAPTER scenes is bounded."""
+    chapter with more than MAX_SCENES_PER_CHAPTER scenes is bounded.
+
+    ``checkpoint_path`` (optional Path): after every chapter the partial
+    script {topic, notes, chapters_done} is written atomically, so an
+    interrupted run can resume the remaining chapters instead of
+    regenerating finished ones. A valid checkpoint for the same
+    topic+notes is reused (see _load_chapter_checkpoint).
+    """
+    import time as _time
+    _t0 = _time.perf_counter()
     from .. import lessons as channel_lessons
     try:
         lessons = "\n".join(str(x) for x in (channel_lessons.load_state().get("lessons") or [])[-12:])
@@ -321,7 +384,22 @@ def build_script(topic: str, notes: str = "") -> dict:
     title_out = topic
     hook_out = topic
     tags_out = ["india", "history", "documentary", "story"]
+    # Resume: completed chapters from a checkpoint of the SAME topic+notes
+    # are kept. Anything else starts fresh; a stale checkpoint never wins.
+    resumed = _load_chapter_checkpoint(checkpoint_path, topic, notes) if checkpoint_path else []
+    if resumed:
+        print(f"[long] RESUME: {len(resumed)} completed chapters reused from checkpoint")
     for ci, ch_title in enumerate(CHAPTER_PLAN_LOCAL):
+        _ch_t0 = _time.perf_counter()
+        if ci < len(resumed):
+            scenes = resumed[ci]
+            chapters.append({"title": ch_title, "scenes": scenes})
+            prev_titles.append(ch_title)
+            for sc in scenes[-2:]:
+                story_lines.append(str(sc.get("say") or "")[:160])
+            print(f"[long][stage=script_generation chapter={ci + 1}/{total_ch}] "
+                  f"resumed: {len(scenes)} scenes (elapsed {_time.perf_counter() - _t0:.1f}s)", flush=True)
+            continue
         prompt = en_prompt(CHAPTER_PROMPT.format(
             topic=topic, notes=notes or "(none)",
             num=ci + 1, total=total_ch, chapter_title=ch_title,
@@ -335,6 +413,8 @@ def build_script(topic: str, notes: str = "") -> dict:
         scenes = []
         for attempt in range(3):
             try:
+                print(f"[long][stage=script_generation chapter={ci + 1}/{total_ch} "
+                      f"scene=attempt-{attempt + 1}] generating (elapsed {_time.perf_counter() - _t0:.1f}s)", flush=True)
                 text = llm.chat_any(prompt)
                 data = llm._extract_json(text) or {}
                 raw = data.get("scenes") or []
@@ -349,6 +429,8 @@ def build_script(topic: str, notes: str = "") -> dict:
             except Exception as exc:  # noqa: BLE001
                 print(f"[long] chapter {ci+1} fail ({exc}), retry...")
                 scenes = []
+            if attempt < 2:
+                _time.sleep(2 * (attempt + 1))  # bounded backoff for Groq 429 / transient errors
         if not scenes:
             # LLM 3 attempts fail. Abhi ke liye chapter-wise fallback (har chapter alag).
             # NOTE: fallback har chapter me alag lines deta hai, repeat nahi hoga.
@@ -358,6 +440,12 @@ def build_script(topic: str, notes: str = "") -> dict:
         for sc in scenes[-2:]:
             story_lines.append(str(sc.get("say") or "")[:160])
         print(f"[long] chapter {ci+1} ready: {len(scenes)} scenes")
+        print(f"[long][stage=script_generation chapter={ci + 1}/{total_ch}] "
+              f"done scenes={len(scenes)} chapter_elapsed={_time.perf_counter() - _ch_t0:.1f}s "
+              f"total_elapsed={_time.perf_counter() - _t0:.1f}s", flush=True)
+        if checkpoint_path:
+            _save_chapter_checkpoint(checkpoint_path, topic, notes,
+                                     [ch["scenes"] for ch in chapters])
         if ci == 0:
             try:
                 ask = ("Reply with ONE JSON only, no markdown: "
@@ -383,7 +471,7 @@ def build_script(topic: str, notes: str = "") -> dict:
     if dups:
         print(f"[long] WARN: {dups} duplicate say lines script me hain!")
     total_words = sum(len(str(sc.get("say") or "").split()) for ch in chapters for sc in ch["scenes"])
-    print(f"[long] script words: {total_words} (target 1050-1400 ~ 5-10 min Hindi narration)")
+    print(f"[long] script words: {total_words} (target 500-750 for strict 2-5 min)")
     flat = [sc for ch in chapters for sc in ch["scenes"]]
     if not any(sc["show"].get("t") == "end" for sc in flat):
         chapters[-1]["scenes"][-1]["show"] = {"t": "end", "title": "Follow for more",
@@ -408,7 +496,7 @@ def build_script(topic: str, notes: str = "") -> dict:
 def normalise_scenes(raw: list, topic: str) -> list[dict]:
     """Clean chapter scenes with the shared schema, with no 9-scene cap.
 
-    A long chapter has 12-16 scenes and starts with its own part card, so the
+    A long chapter has 4-5 scenes and starts with its own part card, so the
     title card is not forced here.
     """
     return scene_schema.normalise_scenes(raw, topic, limit=None, force_first_title=False,
@@ -416,7 +504,7 @@ def normalise_scenes(raw: list, topic: str) -> list[dict]:
 
 
 def ensure_draw_scenes(script: dict, topic: str) -> dict:
-    """Every long chapter needs at least 4 draw scenes (owner rule).
+    """Every long chapter needs at least 2 draw scenes (owner rule).
 
     When a chapter is short on drawings, the most drawable narration lines
     become draw scenes. Nothing else in the chapter changes.
@@ -424,7 +512,7 @@ def ensure_draw_scenes(script: dict, topic: str) -> dict:
     for ch in script.get("chapters") or []:
         scenes = ch.get("scenes") or []
         n_draw = sum(1 for sc in scenes if (sc.get("show") or {}).get("t") == "draw")
-        need = max(0, 4 - n_draw)
+        need = max(0, 2 - n_draw)
         guard = 0
         while need > 0 and guard < 10:
             guard += 1
@@ -515,9 +603,9 @@ def voice_meta() -> dict:
 
 
 VISUAL_PROMPT = """You are the VISUAL DIRECTOR of a faceless LANDSCAPE documentary channel.
-These are YouTube long videos: 1920x1080, 6-9 minutes, five chapters of a true story.
+These are YouTube long videos: 1920x1080, 2-5 minutes, five chapters of a true story.
 The narration is already written for this chapter. For every scene decide WHICH visual
-holds a viewer for 25-40 seconds of calm documentary, and answer with ONE JSON object only.
+holds a viewer for about 10-17 seconds of calm documentary, and answer with ONE JSON object only.
 
 Topic: {topic}
 Chapter: {chapter}
@@ -559,7 +647,7 @@ BOT ANIMATION PRESETS (the renderer warps progress with these feels): {motion_pr
 
 LONG-FORM RULES (different from a short):
 1. A long video is watched over minutes, so variety beats speed. Never repeat the same
-   template twice in a row. Each chapter needs at least 4 draw scenes, 1 map or journey,
+   template twice in a row. Each chapter needs at least 2 draw scenes, 1 map or journey,
    and 1 fact, quote or timeline.
 2. Match the narration. The thing being spoken about is the thing on screen. People,
    crowds, animals and actions become stick-figure draw scenes; objects become one big

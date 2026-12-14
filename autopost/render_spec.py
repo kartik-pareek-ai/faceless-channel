@@ -29,7 +29,7 @@ class RenderSpec:
 
 
 SHORTS = RenderSpec("shorts", 1080, 1920, 30, True, 20.0, 75.0, "vertical")
-LONG_FORM = RenderSpec("longform", 1920, 1080, 30, False, 300.0, 660.0, "landscape")
+LONG_FORM = RenderSpec("longform", 1920, 1080, 30, False, 120.0, 300.0, "landscape")
 
 
 def probe(path) -> tuple[int, int, float]:
@@ -54,8 +54,9 @@ def validate_output(path, spec: RenderSpec, probe_video: bool = True) -> Path:
     """Check one finished render against ``spec`` and return its path.
 
     A missing or empty file, or the wrong frame size, is a real error. A
-    length miss and an unreadable probe are printed only: a finished video is
-    never thrown away because a check could not run.
+    length miss and an unreadable probe are printed only for Shorts. For
+    Long-form a length miss (outside 120-300s) raises OutputError: those
+    videos must fail quality validation and must not be published.
     """
     video = Path(path)
     if not video.is_file():
@@ -73,6 +74,9 @@ def validate_output(path, spec: RenderSpec, probe_video: bool = True) -> Path:
         raise OutputError(
             f"{spec.name} render is {width}x{height}, spec says {spec.width}x{spec.height}")
     if not spec.min_seconds <= seconds <= spec.max_seconds:
-        print(f"[render] {spec.name}: {seconds:.0f}s is outside "
-              f"{spec.min_seconds:.0f}-{spec.max_seconds:.0f}s")
+        msg = (f"{spec.name} render {seconds:.1f}s is outside "
+               f"{spec.min_seconds:.0f}-{spec.max_seconds:.0f}s")
+        if spec.name == "longform":
+            raise OutputError(msg + " (strict 2-5 minute rule)")
+        print(f"[render] {msg}")
     return video

@@ -591,7 +591,7 @@ def _weekly_analytics() -> None:
 
 
 def _maybe_weekly_long() -> bool:
-    """Hafta me 2 baar long video (Wed + Sun IST default, LONG_DAYS env).
+    """Once a week long video (Wednesday IST, LONG_DAYS env clamped).
 
     Shorts/upload flow se alag hai: iska fail hona Shorts ko nahi rokta, lekin
     chupaya bhi nahi jaata. False return par catchup run ko fail dikhata hai,

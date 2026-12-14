@@ -1637,9 +1637,19 @@ def _build_inner(vdir: Path, tl: dict, *, music, preview, out_name, captions_on,
     # 1+2. picture: a still with slow motion, except maps, which are drawn by hand
     try:
         for i, sc in enumerate(tl["scenes"]):
+            _sc_t0 = time.perf_counter()
             frames = max(int(round(sc["dur"] * FPS)), 2)
             kind = (sc["show"] or {}).get("t")
             clip = clips / f"{sc['id']}.mp4"
+            # Resume first: a validated cached clip (or one already in the
+            # clips folder from an interrupted run) is reused BEFORE any
+            # frame rendering, so a restart never re-renders finished
+            # scenes. cache_get validates size and probe, not just presence.
+            if _clip_cached(sc, i, total, profile, cache_dir, clip):
+                tele["cache_hits"] += 1
+                print(f"paper: [stage=render scene={sc['id']} chapter={sc.get('chapter','')}] "
+                      f"resumed from clip cache (elapsed {time.perf_counter() - _sc_t0:.1f}s)", flush=True)
+                continue
             if kind in ("map", "pin", "draw", "journey", "route", "year", "title",
                         "big", "chapter", "fact", "stat", "timeline", "points", "quote",
                         "end", "compare", "chart"):
@@ -1670,7 +1680,8 @@ def _build_inner(vdir: Path, tl: dict, *, music, preview, out_name, captions_on,
                     tele["cache_hits"] += 1
                 # hazaron JPG frames cache me na jamein - clip ban gayi to kaat do
                 shutil.rmtree(fdir, ignore_errors=True)
-                print(f"paper: {kind} {sc['id']} drawn in {count} frames")
+                print(f"paper: {kind} {sc['id']} drawn in {count} frames "
+                      f"(elapsed {time.perf_counter() - _sc_t0:.1f}s)", flush=True)
                 continue
             still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
             zin = i % 2 == 0
@@ -1688,6 +1699,9 @@ def _build_inner(vdir: Path, tl: dict, *, music, preview, out_name, captions_on,
             fx, fy = composition.focus_of(sc.get("show") or {})
             ax = int((fx - 0.5) * W * 0.10)
             ay = int((fy - 0.5) * H * 0.10)
+            print(f"paper: [stage=render scene={sc['id']} chapter={sc.get('chapter','')}] "
+                  f"{'resumed/static' if _clip_cached(sc, i, total, profile, cache_dir, clip) else 'rendering'} "
+                  f"(elapsed {time.perf_counter() - _sc_t0:.1f}s)", flush=True)
             if not _clip_cached(sc, i, total, profile, cache_dir, clip):
                 tele["cache_misses"] += 1
                 sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),

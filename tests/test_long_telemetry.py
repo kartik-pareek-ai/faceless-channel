@@ -36,7 +36,7 @@ def fake_build_deps(monkeypatch, fail=None, tmp=None):
         return re_models.ResearchBrief(topic=topic, fmt=fmt or "long", status="ok")
     monkeypatch.setattr("autopost.research_engine.gather_research", _brief)
     monkeypatch.setattr(long_video, "build_long_script",
-                        lambda topic, notes="": dict(SCRIPT))
+                        lambda topic, notes="", **kw: dict(SCRIPT))
     monkeypatch.setattr(long_video, "_direct_long_visuals", lambda s, t: s)
     monkeypatch.setattr(long_video, "_ensure_long_draw_scenes", lambda s, t: s)
 
