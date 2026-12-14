@@ -14,11 +14,11 @@ name: Daily video
 # GitHub ka cron kabhi register nahi hua (naye private repo ki jani-mai problem).
 # Fix: workflow file me change push karo, isse GitHub schedule dobara register karta hai.
 # Backup raasta: repository_dispatch se bahar se bhi trigger ho sakta hai.
+# 14 Dec 2026: 14:47 IST wala teesra slot hata diya (owner ki maang) - ab sirf 2 slot.
 on:
   schedule:
     - cron: "23 1 * * *"   # 06:53 IST - main slot (subah)
     - cron: "43 12 * * *"  # 18:13 IST - fallback (shaam; subah drop ho to ye upload karega)
-    - cron: "17 9 * * *"   # 14:47 IST - teesra safety slot (cron drop ho jaye to bhi din na jaye)
   repository_dispatch:
     types: [daily]
   workflow_dispatch:
