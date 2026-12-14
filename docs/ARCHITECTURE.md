@@ -236,3 +236,45 @@ production configuration; the Dhvani path in `voice.py` is unchanged.
 Resource use is bounded: one sequential Edge TTS call at a time, capped
 segment/text sizes, temp files under the scene folder removed on success or
 failure. No heavyweight model and no GPU dependency were added.
+
+## Rendering engine (Phase 6)
+
+`autopost/render_engine.py` owns the parts both formats share; `paper.py`
+still draws every scene (Phase 3 look unchanged) and calls the engine for
+timing, ffmpeg, validation and saving. Shorts (1080x1920, vertical) and
+long-form (1920x1080, landscape) stay logically separate: a spec/canvas
+mismatch is rejected before anything renders, and each format has one
+default profile (Shorts medium/crf19, long-form veryfast/crf18, H.264,
+MP4, yuv420p, AAC 48 kHz 192k, faststart; `RENDER_PRESET`/`RENDER_CRF`
+override the final encode only).
+
+Stages, in order: validate spec and canvas; build the timeline from
+measured Phase 5 audio (sidecar duration first, then the real wav, then
+a word-rate estimate only when no audio exists; visual-only scenes use
+the pacing minimum); render/reuse scene clips; plan transitions; join;
+build the narration track from display spans; mix audio (ducked optional
+music bed at `MUSIC_VOLUME`, never required; loudnorm TP=-1.5/LRA=11
+unchanged); encode to a temp file; probe the real output (size,
+dimensions, fps, duration, audio stream) and reject anything invalid;
+replace the final file atomically. The work folder is cleaned on success
+and on failure, and every failure writes `render_telemetry.json` with a
+reason (`invalid_spec`, `invalid_timing`, `missing_asset`,
+`ffmpeg_unavailable`, `ffmpeg_timeout`, `encoding_failed`,
+`output_validation_failed`, `disk_error`) next to the success counts
+(scene/transition counts, cache hits/misses, step seconds, total seconds,
+output bytes). A failed render is never recorded as a success.
+
+Transitions: the composition layer's fade/dissolve/etc. are bounded to
+half of either neighbour, the first scene has none, offsets account for
+every overlap, and the last scene keeps its full length, so the final
+narration is never cut and picture, captions and audio share one clock.
+
+Cache: rendered scene clips are reused from `<video>/.render-cache/`
+only when the key (scene data, canvas, duration, position, clip encode
+settings) still matches and ffprobe agrees on the size; writes are
+atomic and corrupt entries are dropped. Final outputs are never cached.
+
+Resources: frame workers and ffmpeg threads are bounded (hard cap 4,
+default 2 on the 2 vCPU / 8 GB runner), every ffmpeg call carries a
+timeout, commands are argument lists (never shell strings), and no full
+video is loaded into memory. No benchmark has been run yet.

@@ -36,7 +36,7 @@ def render_long(vdir: Path, out_name: str | None = None,
     paper.set_canvas(LW, LH)
     try:
         out = paper.build(vdir, out_name=out_name or f"{vdir.name}.mp4",
-                          captions_on=False)
+                          captions_on=False, spec=LONG_FORM)
     finally:
         paper.set_canvas(1080, 1920)
     print(f"[long] built landscape {out}")
