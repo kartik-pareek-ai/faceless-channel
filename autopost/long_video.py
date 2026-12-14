@@ -270,6 +270,11 @@ def build_weekly_long() -> dict | None:
             voice_long(vdir)
         with timings.stage("long_render"):
             out = build_mp4(vdir, out_name=f"{slug}.mp4")
+        with timings.stage("long_packaging"):
+            from .language_policy import violations_in as _lp_violations
+            _lp_bad = _lp_violations(script)
+            if _lp_bad:
+                raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
         # Quality report (Phase 7): read-only; failure never fails the build.
         try:
             from .quality_engine import evaluate_video as _q_eval

@@ -210,10 +210,11 @@ class TestVisualStagesKeepTheBoundaries:
 
 
 @pytest.mark.parametrize("ci", range(5))
-def test_both_fallbacks_fill_a_chapter(ci):
-    hindi = long_director.fallback_chapter_scenes("A test topic", ci, 5)
-    english = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
-    for chapter in (hindi, english):
+def test_english_fallback_fills_a_chapter(ci):
+    # English-only policy: the Hindi fallback was removed; only the
+    # English chapter fallback remains.
+    chapter = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
+    for chapter in (chapter,):
         assert 12 <= len(chapter) <= 16
         # Chapter 1 opens on the title card, chapters 2-5 on a PART card.
         assert chapter[0]["show"]["t"] == ("title" if ci == 0 else "big")
@@ -231,7 +232,7 @@ def test_both_fallbacks_fill_a_chapter(ci):
 def test_fallback_knows_its_place_in_a_shorter_plan():
     last = long_director.fallback_chapter_scenes_en("A test topic", 2, 3)
     assert last[-1]["show"]["t"] == "end"
-    middle = long_director.fallback_chapter_scenes("A test topic", 1, 3)
+    middle = long_director.fallback_chapter_scenes_en("A test topic", 1, 3)
     assert middle[0]["show"]["t"] == "big"
     assert middle[0]["show"]["n"] == 2
     assert middle[-1]["show"]["n"] == 3

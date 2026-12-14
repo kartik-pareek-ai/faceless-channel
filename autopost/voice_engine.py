@@ -86,9 +86,11 @@ class VoiceSettings:
 
 
 def load_settings() -> VoiceSettings:
-    voice = (config.get("TTS_VOICE") or "").strip()
-    if not voice:
-        voice = "hi-IN-MadhurNeural" if config.language() == "hindi" else "en-IN-PrabhatNeural"
+    # English-only policy: the voice is fixed. TTS_VOICE in .env can no
+    # longer select a Hindi (or any other) voice.
+    from . import language_policy
+
+    voice = language_policy.voice()
     cache_dir = (config.get("VOICE_CACHE_DIR") or "").strip()
     return VoiceSettings(
         voice=voice,

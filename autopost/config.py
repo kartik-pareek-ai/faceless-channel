@@ -59,22 +59,29 @@ def yt_privacy(default: str = "private") -> str:
 
 
 def language() -> str:
-    return get("CONTENT_LANGUAGE", "english").lower()
+    """English-only: the content language can never be switched away.
+
+    The policy lives in autopost.language_policy; this stays as the
+    compatibility shim for existing callers.
+    """
+    return "english"
 
 
 def hindi_mode() -> bool:
-    """Hindi script plus the Dhvani clone only when both settings match.
-
-    Default stays English script with edge-tts voice: faster and free.
-    """
-    return language() == "hindi" and get("VOICE_ENGINE", "edge").lower() == "dhvani"
+    """Always False. Retained so older imports keep working; no Hindi
+    or Hinglish generation path can activate any more."""
+    return False
 
 
 def voice() -> str:
-    configured = get("TTS_VOICE")
-    if configured:
-        return configured
-    return "hi-IN-MadhurNeural" if language() == "hindi" else "en-IN-PrabhatNeural"
+    """The single production voice: English Edge TTS.
+
+    A TTS_VOICE setting may only tune rate/pitch/volume elsewhere; it
+    can never select another language or voice.
+    """
+    from . import language_policy
+
+    return language_policy.voice()
 
 
 def workdir_for(slug: str) -> Path:

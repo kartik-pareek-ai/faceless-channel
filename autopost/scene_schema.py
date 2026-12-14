@@ -65,8 +65,7 @@ def normalise_scenes(raw: list, topic: str, limit: int | None = 9,
             if i == 0:
                 say = topic
             else:
-                say = ("यही वो बात है जो ज़्यादातर लोग चूक जाते हैं।" if config.hindi_mode()
-                       else "And that is the part most people miss.")
+                say = "And that is the part most people miss."
         clean: dict = {"t": t}
         if show.get("kicker"):
             clean["kicker"] = short_text(show["kicker"], 32).upper()

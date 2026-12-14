@@ -26,25 +26,22 @@ def test_edge_config_metadata_matches_engine(monkeypatch, offline_llm):
     assert script["voice"] == "en-IN-PrabhatNeural"
 
 
-def test_dhvani_config_metadata_matches_engine(monkeypatch, offline_llm):
+def test_dhvani_settings_still_produce_english_edge(monkeypatch, offline_llm):
+    # English-only policy (language_policy): even with the old Dhvani/
+    # Hindi settings present, production voice stays Edge English.
     monkeypatch.setenv("VOICE_ENGINE", "dhvani")
     monkeypatch.setenv("CONTENT_LANGUAGE", "hindi")
     script = long_video.build_long_script("A test topic")
-    assert dm_pipeline.voice_engine() == "dhvani"
-    assert script["voice_engine"] == "dhvani"
-    assert script["voice"] == "dhvani"
+    assert dm_pipeline.voice_engine() == "edge"
+    assert script["voice_engine"] == "edge"
+    assert script["voice"] == "en-IN-PrabhatNeural"
 
 
-@pytest.mark.parametrize("raw,engine", [
-    ("edge", "edge"),
-    ("EDGE", "edge"),
-    ("dhvani", "dhvani"),
-    ("", "edge"),      # unset/blank falls back to edge
-    ("bunty", "dhvani"),  # any non-edge value takes the Dhvani path
-])
-def test_voice_engine_helper_matches_the_voice_branch(monkeypatch, raw, engine):
+@pytest.mark.parametrize("raw", ["edge", "EDGE", "dhvani", "", "bunty"])
+def test_voice_engine_helper_is_always_edge(monkeypatch, raw):
+    # Any VOICE_ENGINE value is ignored; Edge English is the only engine.
     monkeypatch.setenv("VOICE_ENGINE", raw)
-    assert dm_pipeline.voice_engine() == engine
+    assert dm_pipeline.voice_engine() == "edge"
 
 
 def test_demo_script_metadata_uses_the_real_engine(monkeypatch, tmp_path):

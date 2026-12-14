@@ -109,32 +109,27 @@ EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor):
 Lessons: {lessons}"""
 
 CHAPTER_PLAN = [
-    "Shuruaat: pehle kya tha, aur ye kahani kyun shuru hui",
-    "Beech ka sangharsh: mushkilein, paisa, log, rukawat",
-    "Woh din: sabse bada pal, jab sab badal gaya",
-    "Asar: iske baad kya-kya badla, kis-kis ki zindagi",
-    "Aaj: woh cheez aaj kahan khadi hai, aur aage kya",
 ]
 
 DEMO_SCRIPT = {
-    "title": "Chandrayaan: Bharat Ka Chaand Tak Safar",
-    "hook": "23 August 2023 ko Bharat ka Chandrayaan-3 chaand ke dakshini hisse par utra.",
+    "title": "Chandrayaan-3: India's Journey to the Moon",
+    "hook": "On 23 August 2023, India's Chandrayaan-3 landed near the Moon's south pole.",
     "tags": ["india", "space", "chandrayaan", "isro", "moon"],
-    "voice_engine": "dhvani",
-    "voice": "dhvani",
+    "voice_engine": "edge",
+    "voice": "en-IN-PrabhatNeural",
     "speed": 0.98,
     "music": "auto",
     "chapters": [
         {"title": "Demo", "scenes": [
-            {"say": "[EXCITED] बाइस तेईस अगस्त दो हज़ार तेईस को भारत का चंद्रयान तीन चाँद के दक्षिणी हिस्से पर उतरा।",
-             "show": {"t": "title", "kicker": "CHANDRAYAAN-3", "title": "Chaand Par Bharat", "sub": "23 August 2023"}},
-            {"say": "[NORMAL] ये सफ़र आसान नहीं था। चाँद की सतह पर उतरना दुनिया के सबसे मुश्किल कामों में से एक माना जाता है।",
+            {"say": "On twenty-three August twenty twenty-three, India's Chandrayaan-3 landed near the southern part of the Moon.",
+             "show": {"t": "title", "kicker": "CHANDRAYAAN-3", "title": "India on the Moon", "sub": "23 August 2023"}},
+            {"say": "The journey was not easy. Landing on the Moon is considered one of the hardest tasks in the world.",
              "show": {"t": "journey", "kicker": "THE JOURNEY", "mode": "train",
                       "places": [{"name": "Sriharikota"}, {"name": "Moon"}], "caption": "Earth to Moon"}},
-            {"say": "[EXCITED] जैसे ही लैंडर छुआ, पूरे देश में खुशी की लहर दौड़ गई। हर घर में तालियाँ बजने लगीं।",
+            {"say": "As soon as the lander touched down, a wave of joy swept across the country. Applause rang in every home.",
              "show": {"t": "draw", "kicker": "THE MOMENT", "title": "LANDING",
                       "icons": ["rocket", "moon"], "labels": ["the lander", "the moon"]}},
-            {"say": "[NORMAL] फ़ॉलो करो, हर हफ़्ते एक और लंबी कहानी, काग़ज़ पर बनी हुई।",
+            {"say": "Follow for another long story every week, made on paper.",
              "show": {"t": "end", "title": "Follow for more", "sub": "One long story, twice a week"}},
         ]},
     ],
@@ -162,7 +157,7 @@ def short_title(topic: str) -> str:
 
 def _title_card(topic: str) -> dict:
     return {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic),
-            "sub": ("ek sacchi kahani" if config.hindi_mode() else "a true story"),
+            "sub": "a true story",
             "places": []}
 
 
@@ -227,107 +222,6 @@ def apply_chapter_boundaries(chapters: list[dict], topic: str = "",
     return chapters
 
 
-def fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
-    """LLM bilkul fail ho to bhi 12 scenes. HAR chapter ke liye ALAG lines.
-    Pehle ek hi 12 beats har chapter me repeat hoti thi (2.5 min wahi
-    baat baar-baar). Ab har chapter apni kahani bolta hai."""
-    intro_lines = [
-        f"[NORMAL] चलिए शुरू करते हैं। {topic} की कहानी में बहुत कुछ छिपा है।",
-        f"[NORMAL] अब कहानी आगे बढ़ती है। {topic} के इस हिस्से में सबसे बड़ी चुनौती सामने आई।",
-        f"[NORMAL] दिल थाम कर बैठिए। {topic} का ये मोड़ सबसे भावुक है, सुनकर आप हिल जायेंगे।",
-        f"[EXCITED] और अब सबसे रोमांचक हिस्सा! {topic} में वो पल आया जिसका सबको इंतज़ार था।",
-        f"[NORMAL] कहानी अपने अंतिम चरण में है। {topic} से जो सीख मिली, वो हमेशा काम आएगी।",
-    ]
-    title_beat = ("draw", intro_lines[ci % 5], {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic), "sub": "ek sacchi kahani", "places": []})
-    places = {
-        0: [("shuruaat", "[NORMAL] उस समय की दुनिया आज से बिल्कुल अलग थी। हालात मुश्किल थे, साधन कम थे, और आगे बढ़ना एक बड़ी चुनौती माना जाता था।",
-             {"t": "map", "kicker": "ON THE MAP", "places": [{"name": "Delhi"}, {"name": "Jaipur"}], "highlight": ["IND"], "caption": "North India"}),
-            ("draw", "[NORMAL] एक सवाल सबके मन में था। क्या ये सच में हो पाएगा? किसी को भरोसा नहीं था, और हर कोई जवाब का इंतज़ार कर रहा था।",
-             {"t": "draw", "kicker": "THE PICTURE", "title": "lohe ka ghoda?", "icons": ["ship", "port"], "labels": ["the port", "cargo"]})],
-        1: [("draw", "[NORMAL] सपने से सच तक का रास्ता आसान नहीं था। पैसा जुगाड़ना पड़ा, रास्ता नापना पड़ा, और हज़ारों मज़दूरों को एक काम पर लगाना पड़ा।",
-             {"t": "draw", "kicker": "BUILDING", "title": "kaam shuru", "icons": ["horse", "anchor"], "labels": ["workers", "the site"]}),
-            ("fact", "[NORMAL] इसके पीछे बहुत सारा पैसा और पसीना लगा। लेकिन सब जानते थे कि अगर ये रास्ता बन गया तो देश की तस्वीर बदल जाएगी।",
-             {"t": "fact", "kicker": "THE NUMBER", "value": "5", "suffix": " saal", "label": "mehnat ka waqt"})],
-        2: [("year", "[EXCITED] और फिर वो दिन आया, जिसका सबको लंबे समय से इंतज़ार था। सुबह से ही भीड़ जुटने लगी थी, सबकी आँखें एक ही दिशा में टिकी हुई थीं।",
-             {"t": "year", "kicker": "THE YEAR", "year": 2023, "label": "wo khaas din"}),
-            ("draw", "[EXCITED] कहीं तालियों की आवाज़ थी, कहीं बच्चों की चीखें। लोग हाथ हिला रहे थे, जैसे कोई अपना ही घर से विदा हो रहा हो।",
-             {"t": "draw", "kicker": "THE CROWD", "title": "bheed", "icons": ["crowd", "person_wave"], "labels": ["the crowd", "waving"]})],
-        3: [("journey", "[EXCITED] फिर वो पल आया, और सबकी सांसें थम गईं। चारों तरफ से तालियों और जयकारों की आवाज़ आने लगी।",
-             {"t": "journey", "kicker": "THE JOURNEY", "mode": "train", "places": [{"name": "Delhi"}, {"name": "Jaipur"}], "caption": "Delhi to Jaipur"}),
-            ("quote", "[SAD] कुछ लोग डर भी रहे थे। उन्हें लगा था कि ये भारी लोहे की गाड़ी ज़मीन पर पलट जाएगी, और सफ़र अधूरा रह जायेगा।",
-             {"t": "quote", "kicker": "VOICES", "text": "That day, distance itself began to shrink.", "by": "people of India"})],
-        4: [("points", "[NORMAL] उस एक छोटे सफ़र ने तीन बड़ी चीज़ें बदल दीं। सफ़र तेज़ हो गया, व्यापार बढ़ा, और दूर बैठे शहर एक-दूसरे के पास आ गये।",
-             {"t": "points", "kicker": "WHY IT MATTERS", "title": "three changes", "items": [{"text": "travel became faster"}, {"text": "trade grew"}, {"text": "towns joined cities"}]}),
-            ("timeline", "[NORMAL] आज वही छोटी सी लाइन पूरे देश में फैल चुकी है। करोड़ों लोग हर दिन उसी सपने पर सफ़र करते हैं।",
-             {"t": "timeline", "kicker": "THE TIMELINE", "title": "how it grew", "events": [{"when": "shuruaat", "label": "pehla kadam"}, {"when": "aaj", "label": "badi kamyabi"}]})],
-    }
-    beats = [title_beat]
-    seen = []
-    for _k, say, show in places.get(ci, []):
-        beats.append((_k, say, dict(show)))
-    # A fallback chapter must still reach 12-16 scenes. These six beats rotate
-    # with the chapter, so two chapters do not tell the same lines in order.
-    extra_lines = [
-        f"[NORMAL] {topic} की इस कहानी में एक और परत है, जिसे अक्सर लोग नहीं देखते।",
-        "[NORMAL] उस ज़माने में हर फ़ैसला एक बड़ी कीमत माँगता था, और हर कदम सोच समझ कर लिया जाता था।",
-        "[SURPRISE] और तभी कुछ ऐसा हुआ जो किसी ने सोचा भी नहीं था।",
-        "[WHISPER] पर्दे के पीछे बहुत सारी बातें चल रही थीं, जिनका ज़िक्र कहीं नहीं था।",
-        "[EXCITED] जो लोग साथ खड़े रहे, उन्होंने इतिहास खुद लिख डाला।",
-        "[NORMAL] समय बीतता गया, और तस्वीर धीरे-धीरे बदलती गई।",
-        "[FIRM] ये कहानी इस बात का सबूत है कि हौसला हारने से कुछ नहीं मिलता।",
-        "[WARM] उस दिन के बाद लोगों के दिलों में एक उम्मीद बन गई।",
-    ]
-    extra_shows = [
-        {"t": "journey", "kicker": "THE JOURNEY", "mode": "train",
-         "places": [{"name": "Delhi"}, {"name": "Jaipur"}], "caption": "the long road"},
-        {"t": "draw", "kicker": "THE PICTURE", "title": "the wait",
-         "icons": ["hourglass", "book"], "labels": ["the wait", "the story"]},
-        {"t": "year", "kicker": "THE YEAR", "year": 2024, "label": "the turning point"},
-        {"t": "points", "kicker": "WHY IT MATTERS", "title": "what changed",
-         "items": [{"text": "the risk"}, {"text": "the reward"}]},
-        {"t": "quote", "kicker": "THE ARGUMENT", "text": "History is made by those who stay.",
-         "by": "the story so far"},
-        {"t": "fact", "kicker": "THE NUMBER", "value": "5", "suffix": " saal",
-         "label": "the years it took"},
-    ]
-    _start = ci % len(extra_lines)
-    for _k, _show in enumerate(extra_shows):
-        beats.append((_show["t"].lower(), extra_lines[(_start + _k) % len(extra_lines)],
-                      dict(_show)))
-    tail_draw = [
-        "[NORMAL] उस दौर में दूरियां बहुत बड़ी थीं। एक संदेश भेजने में हफ्ते लग जाते थे, और लोग अपनों से बरसों दूर रह जाते थे।",
-        "[NORMAL] काम करने वालों के हाथों में छाले पड़े थे। धरती का सीना चीर कर रास्ता बनाना आसान नहीं था, हर कदम पर मेहनत लगी।",
-        "[NORMAL] वहाँ खड़े लोगों की आंखें नम थीं। कोई खुशी से रो रहा था, कोई हैरानी से देख रहा था, सबके चेहरे पर एक ही भाव था।",
-        "[NORMAL] वहाँ खड़े लोग हाथ हिलाते रह गये। पल आंखों से ओझल हो गया, लेकिन दिलों में उसकी गूंज बनी रही।",
-        "[NORMAL] आज जब हम उसी रास्ते पर चलते हैं, तो लगता है जैसे इतिहास हमारे सामने खड़ा हो। वही जमीन, वही आसमान, बस समय बदल गया है।",
-    ]
-    tail_big = [
-        "[ANGRY] लेकिन असली कहानी तो इसके बाद शुरू होती है। सोचिए, एक छोटी सी लाइन ने पूरे देश को कैसे बदल डाला।",
-        "[ANGRY] और फिर वो हुआ, जिसकी किसी को उम्मीद नहीं थी। रुकिए, कहानी का सबसे बड़ा मोड़ अभी बाकी है।",
-        "[ANGRY] बस, अब पलटकर मत देखना। जो हुआ, वो इतिहास बन गया, और उसका असर आज तक दिखता है।",
-        "[EXCITED] और यहीं से कहानी एक नया मोड़ लेती है। अगला हिस्सा सुनकर आप हैरान रह जायेंगे।",
-        "[NORMAL] कहानी अपने आखिरी पड़ाव पर है, लेकिन इसका सबक हमेशा याद रहेगा। छोटी शुरुआत, बड़ा बदलाव।",
-    ]
-    tail_end = [
-        "[NORMAL] फ़ॉलो करो, हर हफ़्ते एक और लंबी कहानी, काग़ज़ पर बनी हुई।",
-        "[NORMAL] कहानी यहीं खत्म नहीं होती। फ़ॉलो करो, अगली कहानी और भी बड़ी है।",
-        "[SAD] इस कहानी का अंत यहीं है, लेकिन यादें हमेशा रहेंगी। फ़ॉलो करो, ऐसी ही और कहानियां आएंगी।",
-        "[EXCITED] वाह! ये थी वो कहानी। फ़ॉलो करो, अगली कहानी इससे भी ज्यादा रोमांचक है!",
-        "[NORMAL] इतनी सी कहानी, इतना बड़ा सबक। फ़ॉलो करो, हर हफ़्ते एक नई लंबी कहानी।",
-    ]
-    _i = ci % 5
-    beats.append(("draw", tail_draw[_i],
-                  {"t": "draw", "kicker": "THE PICTURE", "title": "still rolling", "icons": ["train", "city"], "labels": ["the train", "the city"]}))
-    beats.append(("big", tail_big[_i],
-                  {"t": "big", "n": ci + 1, "kicker": "PART", "title": "the story continues", "sub": "next turn"}))
-    beats.append(("end", tail_end[_i],
-                  {"t": "end", "title": "Follow for more", "sub": "One long story every week"}))
-    out = [{"say": say, "show": dict(show)} for _k, say, show in beats]
-    for sc in out:
-        seen.append(sc["say"][:60])
-    return apply_chapter_boundaries([{"title": f"part {ci + 1}", "scenes": out}],
-                                    topic, start=ci, total=total_ch)[0]["scenes"]
-
 def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]:
     """English mode fallback: LLM fail ho to bhi har chapter alag lines."""
     part = f"part {ci + 1} of {total_ch}"
@@ -375,9 +269,7 @@ def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]
                                     topic, start=ci, total=total_ch)[0]["scenes"]
 
 def en_prompt(text: str) -> str:
-    """English mode me prompt ke Hindi narration/emotion paragraphs swap karo."""
-    if config.hindi_mode():
-        return text
+    """Swap Hindi narration paragraphs in prompts to English (always on)."""
     return (text
         .replace("IN HINDI (Devanagari script),",
                  "IN ENGLISH,")
@@ -418,16 +310,11 @@ def build_script(topic: str, notes: str = "") -> dict:
     story_lines: list[str] = []
     # Chapter plan topic se derive karo: fixed train-plan har topic par repeat nahi.
     plan_templates = [
-        ("The beginning: what came before, and why this story started" if not config.hindi_mode() else
-         "Shuruaat: pehle kya tha, aur ye kahani kyun shuru hui"),
-        ("The middle struggle: problems, money, people, obstacles" if not config.hindi_mode() else
-         "Beech ka sangharsh: mushkilein, paisa, log, rukawat"),
-        ("The big day: the moment everything changed" if not config.hindi_mode() else
-         "Woh din: sabse bada pal, jab sab badal gaya"),
-        ("The aftermath: what changed after, whose lives" if not config.hindi_mode() else
-         "Asar: iske baad kya-kya badla, kis-kis ki zindagi"),
-        ("Today: where it stands now, and what comes next" if not config.hindi_mode() else
-         "Aaj: woh cheez aaj kahan khadi hai, aur aage kya"),
+        "The beginning: what came before, and why this story started",
+        "The middle struggle: problems, money, people, obstacles",
+        "The big day: the moment everything changed",
+        "The aftermath: what changed after, whose lives",
+        "Today: where it stands now, and what comes next",
     ]
     total_ch = len(plan_templates)
     CHAPTER_PLAN_LOCAL = plan_templates
@@ -465,9 +352,7 @@ def build_script(topic: str, notes: str = "") -> dict:
         if not scenes:
             # LLM 3 attempts fail. Abhi ke liye chapter-wise fallback (har chapter alag).
             # NOTE: fallback har chapter me alag lines deta hai, repeat nahi hoga.
-            scenes = (fallback_chapter_scenes_en(topic, ci, total_ch)
-                      if not config.hindi_mode() else
-                      fallback_chapter_scenes(topic, ci, total_ch))
+            scenes = fallback_chapter_scenes_en(topic, ci, total_ch)
         chapters.append({"title": ch_title, "scenes": scenes})
         prev_titles.append(ch_title)
         for sc in scenes[-2:]:
@@ -623,9 +508,10 @@ def direct_visuals(script: dict, topic: str) -> dict:
 
 def voice_meta() -> dict:
     """Engine and voice that the shared voice module will really use."""
-    engine = voice.engine()
-    return {"voice_engine": engine,
-            "voice": "dhvani" if engine == "dhvani" else config.voice()}
+    from .. import language_policy
+
+    engine = language_policy.engine()
+    return {"voice_engine": engine, "voice": language_policy.voice()}
 
 
 VISUAL_PROMPT = """You are the VISUAL DIRECTOR of a faceless LANDSCAPE documentary channel.

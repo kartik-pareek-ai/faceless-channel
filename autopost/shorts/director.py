@@ -244,8 +244,7 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
         if extra:
             all_notes = (all_notes + "\n" + extra).strip() if all_notes else extra
     prompt = PAPER_PROMPT.format(topic=topic, notes=all_notes or "(none)")
-    if not config.hindi_mode():
-        prompt = english_script_prompt(prompt)
+    prompt = english_script_prompt(prompt)
     try:
         data = llm.chat_json(prompt)
     except Exception as exc:  # noqa: BLE001 - a fallback keeps the channel alive
@@ -270,32 +269,10 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
             ],
         }
     scenes = normalise_scenes(data.get("scenes") or [], topic, limit=SCENE_LIMIT)
-    # Hindi mode: a Latin word makes the clone voice glitch. One strict retry.
-    bad = [sc for sc in scenes if re.search(r"[A-Za-z]{3,}", sc.get("say") or "")] \
-        if config.hindi_mode() else []
-    if bad:
-        print(f"[shorts] {len(bad)} narration lines have Latin words; retrying in Hindi")
-        retry_notes = ((all_notes + "\n") if all_notes else "") + (
-            "zaroori: pichli baar 'say' me English/roman shabd aa gaye the. "
-            "Is baar har 'say' 100% Devanagari Hindi me - ek bhi Latin letter nahi, "
-            "angrezi shabd bhi nahi (voice clone unhe tod deta hai).")
-        try:
-            data2 = llm.chat_json(PAPER_PROMPT.format(topic=topic, notes=retry_notes))
-            scenes2 = normalise_scenes(data2.get("scenes") or [], topic, limit=SCENE_LIMIT)
-            if scenes2 and len([s for s in scenes2
-                                if re.search(r"[A-Za-z]{3,}", s.get("say") or "")]) < len(bad):
-                scenes, data = scenes2, data2
-        except Exception as exc:  # noqa: BLE001
-            print(f"[shorts] Hindi retry failed ({exc}); keeping the first script")
     if not any(sc["show"].get("t") == "end" for sc in scenes):
-        if config.hindi_mode():
-            scenes.append({"say": "\u0939\u0930 \u0926\u093f\u0928 \u090f\u0915 \u0928\u0908 \u0915\u0939\u093e\u0928\u0940 \u0915\u0947 \u0932\u093f\u090f \u092b\u093c\u0949\u0932\u094b \u0915\u0930\u0947\u0902\u0964",
-                           "show": {"t": "end", "title": "Follow for more",
-                                    "sub": "One new story every day"}})
-        else:
-            scenes.append({"say": "Follow for one new story every day.",
-                           "show": {"t": "end", "title": "Follow for more",
-                                    "sub": "One new story every day."}})
+        scenes.append({"say": "Follow for one new story every day.",
+                       "show": {"t": "end", "title": "Follow for more",
+                                "sub": "One new story every day."}})
     title = re.sub(r"\s+", " ", str(data.get("title") or topic)).strip()[:60] or topic
     tags = [str(t).strip().lstrip("#") for t in (data.get("tags") or []) if str(t).strip()][:8]
     if not tags:
@@ -303,7 +280,7 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     return {
         "title": title,
         "style": "paper9x16",
-        "voice": "dhvani",
+        "voice": "en-IN-PrabhatNeural",
         "speed": 0.98,
         "music": "auto",
         "musicVolume": 0.17,

@@ -1,8 +1,8 @@
 """Voiceover for one scene list. Shared by Shorts and long videos.
 
-Edge TTS is the only active production engine. The Dhvani clone and the
-Kitten backup stay behind ``VOICE_ENGINE=dhvani`` plus ``CONTENT_LANGUAGE=hindi``
-and are untouched by this phase.
+Edge TTS (English, en-IN-PrabhatNeural) is the only production engine.
+The legacy clone helpers below are kept for import compatibility only;
+they are never called by the production path (see language_policy).
 
 Every scene becomes ``voice/<id>.wav`` plus a sidecar ``<id>.json`` with the
 real duration and word timings, because the renderer reads those.
@@ -108,15 +108,14 @@ def synth_edge(text: str, out_wav: Path, voice: str, rate: str = "+8%",
     return result.words
 
 def engine() -> str:
-    """Engine that ``speak_scenes()`` will really use: "edge" or "dhvani".
+    """Always "edge" (English Edge TTS). The old Dhvani/Hindi switch is
+    removed by the English-only policy; see autopost.language_policy."""
+    from . import language_policy
 
-    One source of truth, so script metadata cannot claim the other engine.
-    """
-    return "edge" if config.get("VOICE_ENGINE", "edge").lower() == "edge" else "dhvani"
+    return language_policy.engine()
 
 def speak_scenes(vdir: Path) -> None:
-    """Voice: default edge-tts (English, free, seconds me). VOICE_ENGINE=dhvani
-    + CONTENT_LANGUAGE=hindi ho tabhi Bunty clone (locked setup)."""
+    """Voice: Edge TTS English only (en-IN-PrabhatNeural)."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     scenes = all_scenes(script)
     voice_speed = script.get("speed")
@@ -191,25 +190,9 @@ def speak_scenes(vdir: Path) -> None:
                 print(f"[voice] {sid} edge-tts fail")
         print(f"[voice] telemetry: {telemetry}")
         script["voice_telemetry"] = telemetry
-    else:
-        for job in jobs:
-            sid = job["id"]
-            tagged = f"[{job.get('emotion', 'normal').upper()}] " + job["text"]
-            out_wav = vout / f"{sid}.wav"
-            # Owner feedback: emotion se speed badalne par voice me glitch/cut aata
-            # tha. Ab har scene normal Bunty pace par - sirf script.speed.
-            print(f"[voice] {sid} Dhvani clone (main): {job['text'][:48]}...")
-            if synth_dhvani(tagged, out_wav, speed=voice_speed):
-                _sidecar(sid, job["text"], out_wav, "dhvani-clone")
-            elif synth_kitten(tagged, out_wav):
-                print(f"[voice] {sid} Kitten backup chal gaya")
-                _sidecar(sid, job["text"], out_wav, "kitten-backup")
-            else:
-                print(f"[voice] {sid} Dhvani aur Kitten dono fail")
     still = [j["id"] for j in jobs if not (vout / f"{j['id']}.wav").exists()]
     if still:
         raise RuntimeError(
-            f"Voice nahi bani scenes {still}: "
-            f"engine={config.get('VOICE_ENGINE', 'edge')}. Network/TTS check karo."
+            f"Voice failed for scenes {still}: engine=edge. Network/TTS check karo."
         )
     print(f"[voice] scenes ready: {len(scenes)}")
