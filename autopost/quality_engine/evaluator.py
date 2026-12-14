@@ -35,6 +35,47 @@ def _canvas_of(profile) -> tuple[int, int]:
     return (profile.spec.width, profile.spec.height)
 
 
+
+def artifact_fingerprint(video) -> str:
+    """Deterministic fingerprint of the rendered file.
+
+    Streams the file in 64 KiB chunks (never loads it whole) and hashes
+    the bytes with ``size``. A rebuilt or replaced file
+    gets a different fingerprint, so an old report cannot authorize it.
+    """
+    import hashlib
+
+    path = Path(video)
+    st = path.stat()
+    h = hashlib.sha256()
+    h.update(str(st.st_size).encode())
+    h.update(b"|")
+    h.update(b"content-only")
+    h.update(b"|")
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(65536)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()[:32]
+
+
+def invalidate_old_report(vdir, report_name: str = "quality_report.json") -> Path | None:
+    """Remove any previous report in ``vdir`` before a new evaluation.
+
+    A stale report must never authorize a rebuilt artifact. Only the one
+    report file for this folder is touched. Returns the removed path.
+    """
+    target = Path(vdir) / report_name
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return target if not target.exists() else None
+
+
+
 def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=None,
                    probe_fn=None, strict=None, write=True, report_name="quality_report.json",
                    timeline_fn=None):
@@ -78,6 +119,7 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
             "profile": profile.timing(),
             "video": str(video) if video else None,
             "canvas_checked": list(canvas) if canvas else None,
+            "artifact_fingerprint": artifact_fingerprint(video) if video and Path(video).is_file() else None,
             "script_error": script_error or None,
             "phases": {},
         },

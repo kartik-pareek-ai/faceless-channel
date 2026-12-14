@@ -273,6 +273,8 @@ def build_weekly_long() -> dict | None:
         # Quality report (Phase 7): read-only; failure never fails the build.
         try:
             from .quality_engine import evaluate_video as _q_eval
+            from .quality_engine.evaluator import invalidate_old_report as _q_inval
+            _q_inval(vdir)  # a stale report must never authorize this rebuild
             _q_eval(vdir, fmt="longform", video=out)
         except Exception as _qexc:  # noqa: BLE001
             print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -462,26 +464,34 @@ def _assert_quality_gate(base, slug) -> None:
     """Run the Phase 7 publishing gate against the ready folder.
 
     The gate is off by default, so this is a no-op in normal runs. When
-    QUALITY_GATE is on, a FAIL report (or a missing report) blocks the
-    upload before any intent is written. Existing report files in the
-    ready folder are read as-is; nothing is rewritten.
+    QUALITY_GATE is on, the ready-folder report must be structurally
+    valid and bound to this profile, slug and exact file fingerprint;
+    anything else blocks before any intent is written. Report files are
+    read as-is; nothing is rewritten.
     """
-    from .quality_engine import assert_publishable
-    from .quality_engine.gate import QualityGateError
-    from .quality_engine.profiles import gate_enabled as _gate_on
+    from .quality_engine.evaluator import artifact_fingerprint
+    from .quality_engine.gate import check_report_file
 
-    qpath = Path(base) / "quality_report.json"
-    if qpath.is_file():
-        try:
-            data = json.loads(qpath.read_text(encoding="utf-8"))
-        except Exception as exc:  # noqa: BLE001 - broken report cannot pass an on gate
-            if _gate_on():
-                raise QualityGateError(
-                    f"quality report for {slug} is unreadable: {exc}") from exc
-            return
-        assert_publishable(data)
-    else:
-        assert_publishable(None)
+    video = _ready_video_or_none(base, slug)
+    try:
+        fp = artifact_fingerprint(video) if video is not None else None
+    except OSError:
+        fp = None
+    check_report_file(Path(base) / "quality_report.json",
+                      expected_profile="longform",
+                      expected_video_id=str(slug),
+                      expected_fingerprint=fp)
+
+
+def _ready_video_or_none(base, slug):
+    """The ready mp4 for ``slug`` if it exists, else None (gate identity)."""
+    base = Path(base)
+    cand = base / f"{slug}.mp4"
+    if cand.is_file():
+        return cand
+    found = sorted(base.glob("*.mp4")) if base.exists() else []
+    return found[0] if len(found) == 1 else None
+
 
 def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None,
                       state: dict | None = None, timings=None) -> dict:

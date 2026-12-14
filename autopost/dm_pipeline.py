@@ -479,6 +479,8 @@ def resume_build(vdir) -> dict:
     # Quality report (Phase 7): read-only; failure never fails the build.
     try:
         from .quality_engine import evaluate_video as _q_eval
+        from .quality_engine.evaluator import invalidate_old_report as _q_inval
+        _q_inval(vdir)  # a stale report must never authorize this rebuild
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -700,6 +702,8 @@ def build(topic: str | None = None, style: str = "") -> dict:
     # still blocks at publish time from this file.
     try:
         from .quality_engine import evaluate_video as _q_eval
+        from .quality_engine.evaluator import invalidate_old_report as _q_inval
+        _q_inval(vdir)  # a stale report must never authorize this rebuild
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -770,29 +774,21 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
     if to_youtube or to_instagram:
-        # Quality gate (Phase 7): reads the evaluated folder, rewrites
-        # nothing. Off by default; when on, a FAIL or missing report blocks
-        # here, before any platform call. The ready folder is kept.
-        from .quality_engine import assert_publishable as _assert_q
-        from .quality_engine.gate import QualityGateError as _QGE
-        from .quality_engine.profiles import gate_enabled as _gate_on
+        # Quality gate (Phase 7): off by default. When on, the ready-folder
+        # report must be structurally valid, for this profile, this slug
+        # and this exact file (fingerprint). Anything else blocks here,
+        # before any platform call; the ready folder is kept.
+        from .quality_engine.gate import check_report_file as _q_check
+        from .quality_engine.evaluator import artifact_fingerprint as _q_fp
         _qdir = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
-        _qreport = _qdir / "quality_report.json"
-        if _qreport.is_file():
-            try:
-                _qdata = json.loads(_qreport.read_text(encoding="utf-8"))
-            except Exception as exc:  # noqa: BLE001 - broken report: only an on gate blocks
-                if _gate_on():
-                    raise _QGE(f"quality report is unreadable: {exc}") from exc
-            else:
-                try:
-                    _assert_q(_qdata)
-                except _QGE:
-                    print(f"[dm][quality] gate blocked publish for {meta.get('slug')}: "
-                          f"{_qdata.get('overall_status') if isinstance(_qdata, dict) else 'FAIL'}")
-                    raise
-        else:
-            _assert_q(None)  # raises only when the gate is enabled
+        try:
+            _qfp = _q_fp(video)
+        except OSError:
+            _qfp = None
+        _q_check(_qdir / "quality_report.json",
+                 expected_profile="shorts",
+                 expected_video_id=str(meta.get("slug") or video.stem),
+                 expected_fingerprint=_qfp)
 
     title = meta["title"]
     if "#shorts" not in title.lower():

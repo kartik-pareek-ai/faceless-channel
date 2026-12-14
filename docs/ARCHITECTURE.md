@@ -325,6 +325,17 @@ any platform call; when the gate is on, a FAIL, missing, or unreadable
 report blocks the upload and keeps the files. A report failure during
 build never fails a good render.
 
+Gate safety (PR #50 review): with `QUALITY_GATE=1` the report is
+validated before it can allow anything. Required fields (`video_id`,
+`profile`, `evaluated_at`, `evaluator_version`, `overall_status`,
+`checks`, `critical_failures`) must exist and be well-formed; status
+must be PASS, PASS_WITH_WARNINGS or FAIL; profile, slug and an
+artifact fingerprint must match the file being published. PASS with a
+non-pass check, or any critical failure under a non-FAIL status, blocks.
+Each build removes the previous report before evaluating, so a failed
+evaluation leaves no stale PASS behind. The fingerprint streams the
+file in 64 KiB chunks (content hash plus size), never loading it whole.
+
 Limitations: no frame sampling, so visual QA is metadata-only; loudness
 is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene
 measurement; ffprobe-less runs skip post-render measurements instead

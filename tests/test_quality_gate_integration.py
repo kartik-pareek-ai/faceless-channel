@@ -43,6 +43,25 @@ def _write_report(folder, data):
     (folder / "quality_report.json").write_text(json.dumps(data), encoding="utf-8")
 
 
+
+def _full(profile, slug, overall, fingerprint):
+    crit = {"check_id": "script.title", "category": "script", "status": "fail",
+            "severity": "critical", "message": "m"}
+    ok = {"check_id": "script.title", "category": "script", "status": "pass",
+          "severity": "informational", "message": "m"}
+    return {
+        "evaluator_version": "1.0.0", "video_id": slug, "profile": profile,
+        "evaluated_at": "2026-12-14T00:00:00+00:00", "overall_status": overall,
+        "checks": [crit] if overall == "FAIL" else [ok],
+        "critical_failures": [crit] if overall == "FAIL" else [],
+        "metadata": {"artifact_fingerprint": fingerprint},
+    }
+
+
+def _fp(folder, slug):
+    from autopost.quality_engine.evaluator import artifact_fingerprint
+    return artifact_fingerprint(folder / f"{slug}.mp4")
+
 # ------------------------------------------------------------------ shorts
 def test_shorts_post_gate_off_ignores_fail_report(post_env, monkeypatch):
     meta = make_ready_video(post_env, "vid")
@@ -87,7 +106,7 @@ def test_shorts_post_gate_on_allows_pass_report(post_env, monkeypatch):
     meta = make_ready_video(post_env, "vid")
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
-    _write_report(post_env / "ready" / "vid", PASS_REPORT)
+    _write_report(post_env / "ready" / "vid", _full("shorts", "vid", "PASS", _fp(post_env / "ready" / "vid", "vid")))
     monkeypatch.setenv("QUALITY_GATE", "1")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
@@ -152,7 +171,7 @@ def test_long_gate_off_uploads_despite_fail_report(long_env, monkeypatch):
 
 def test_long_gate_on_allows_pass_report(long_env, monkeypatch):
     meta = make_ready_long(long_env, "long-q3")
-    _write_report(long_env / "ready" / "long" / "long-q3", PASS_REPORT)
+    _write_report(long_env / "ready" / "long" / "long-q3", _full("longform", "long-q3", "PASS", _fp(long_env / "ready" / "long" / "long-q3", "long-q3")))
     monkeypatch.setenv("QUALITY_GATE", "1")
     calls = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "VIDP")
