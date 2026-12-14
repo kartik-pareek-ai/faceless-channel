@@ -1,0 +1,96 @@
+"""Every long chapter holds 12-16 scenes, from the LLM or from the fallback."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from autopost.longform import director as long_director
+from autopost.longform import pacing as long_pacing
+
+
+def make_scenes(count: int) -> list[dict]:
+    return [{"say": f"[NORMAL] Story line number {i} for this chapter.",
+             "show": {"t": "draw", "icons": ["book"]}} for i in range(count)]
+
+
+def fake_llm(monkeypatch, scene_count: int) -> list[str]:
+    """Every provider call answers with ``scene_count`` valid scenes."""
+    calls: list[str] = []
+
+    def chat(prompt: str) -> str:
+        calls.append(prompt)
+        return json.dumps({"scenes": make_scenes(scene_count)})
+
+    monkeypatch.setattr(long_director.llm, "chat_any", chat)
+    return calls
+
+
+def test_constants_match_the_long_form_requirement():
+    assert long_director.MIN_SCENES_PER_CHAPTER == 12
+    assert long_director.MAX_SCENES_PER_CHAPTER == 16
+    assert long_pacing.MIN_SCENES_PER_CHAPTER == 12
+    assert long_pacing.MAX_SCENES_PER_CHAPTER == 16
+
+
+def test_chapter_prompt_asks_for_the_real_range():
+    assert "{min_scenes}" in long_director.CHAPTER_PROMPT
+    assert "{max_scenes}" in long_director.CHAPTER_PROMPT
+    prompt = long_director.CHAPTER_PROMPT.format(
+        topic="t", notes="n", num=1, total=5, chapter_title="c",
+        prev_titles="none", story_so_far="none", draw_icons="book",
+        lessons="none", min_scenes=12, max_scenes=16)
+    assert "12 to 16 scenes" in prompt
+
+
+def test_twelve_scenes_are_all_kept(monkeypatch):
+    fake_llm(monkeypatch, 12)
+    script = long_director.build_script("A test topic")
+    chapter = script["chapters"][0]
+    assert len(chapter["scenes"]) == 12
+    # The narration is kept exactly as the LLM wrote it.
+    assert chapter["scenes"][0]["say"] == "[NORMAL] Story line number 0 for this chapter."
+    assert all(sc["say"].startswith("[NORMAL] Story line") for sc in chapter["scenes"])
+
+
+def test_a_short_chapter_is_retried(monkeypatch):
+    calls = fake_llm(monkeypatch, 9)
+    script = long_director.build_script("A test topic")
+    # 3 attempts per chapter, plus one title call after chapter 1.
+    assert len(calls) == 3 * long_pacing.CHAPTERS + 1
+    for chapter in script["chapters"]:
+        assert len(chapter["scenes"]) == 12       # the fallback chapter
+
+
+def test_a_long_chapter_is_bounded(monkeypatch):
+    fake_llm(monkeypatch, 20)
+    script = long_director.build_script("A test topic")
+    for chapter in script["chapters"]:
+        assert len(chapter["scenes"]) == long_pacing.MAX_SCENES_PER_CHAPTER
+    assert script["chapters"][0]["scenes"][0]["show"]["t"] == "title"
+    assert script["chapters"][-1]["scenes"][-1]["show"]["t"] == "end"
+
+
+def test_every_chapter_stays_inside_the_range(monkeypatch):
+    fake_llm(monkeypatch, 14)
+    script = long_director.build_script("A test topic")
+    assert len(script["chapters"]) == long_pacing.CHAPTERS
+    for chapter in script["chapters"]:
+        assert 12 <= len(chapter["scenes"]) <= 16
+    assert script["chapters"][-1]["scenes"][-1]["show"]["t"] == "end"
+
+
+@pytest.mark.parametrize("ci", range(5))
+def test_both_fallbacks_fill_a_chapter(ci):
+    hindi = long_director.fallback_chapter_scenes("A test topic", ci, 5)
+    english = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
+    for chapter in (hindi, english):
+        assert 12 <= len(chapter) <= 16
+        assert chapter[0]["show"]["t"] == "title"
+    # Only the last chapter ends the video; the others hand over to the next part.
+    if ci == 4:
+        assert hindi[-1]["show"]["t"] == "end"
+        assert english[-1]["show"]["t"] == "end"
+    else:
+        assert hindi[-1]["show"]["t"] == "big"
+        assert english[-1]["show"]["t"] == "big"

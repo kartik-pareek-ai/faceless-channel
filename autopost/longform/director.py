@@ -10,7 +10,7 @@ import re
 
 from .. import config, llm, motion_presets, scene_schema, sketch, voice
 from ..director_notes import design_block, last_design_note, lesson_block
-from .pacing import LONG_PACING
+from .pacing import LONG_PACING, MAX_SCENES_PER_CHAPTER, MIN_SCENES_PER_CHAPTER
 
 LONG_PROMPT = """Topic: {topic}
 Research notes (trending headlines, may be empty): {notes}
@@ -20,7 +20,7 @@ Calm and premium, not loud. Landscape YouTube video.
 Narration: Hindi (Devanagari script) natural narrator style. Simple words. One idea per scene.
 Tell a full story with turns, not a list of facts.
 Structure:
-- 5 chapters. Har chapter 12-16 scenes. Total 60-75 scenes.
+- 5 chapters. Har chapter 12-16 scenes. Total 60-80 scenes.
 - Pehla scene: title (hook). Aakhri scene: end (Follow for more).
 - Har chapter ke beech me ek "big" scene (PART 2 / naya turn) lagao.
 EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hindi me):
@@ -65,7 +65,8 @@ Research notes: {notes}
 Chapter {num} of {total}: "{chapter_title}"
 Previous chapters (do NOT repeat): {prev_titles}
 Story so far (last lines): {story_so_far}
-Write ONLY this chapter: 12 scenes, each 1-2 sentences (22-32 words) IN HINDI (Devanagari script),
+Write ONLY this chapter: {min_scenes} to {max_scenes} scenes (never fewer than {min_scenes},
+never more than {max_scenes}), each 1-2 sentences (22-32 words) IN HINDI (Devanagari script),
 narrator style. Numbers words me likho ("अठारह सौ तिरपन"), digits sirf value/year fields me.
 Scene templates (sirf yehi t, har scene me ek):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
@@ -188,6 +189,35 @@ def fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
     seen = []
     for _k, say, show in places.get(ci, []):
         beats.append((_k, say, dict(show)))
+    # A fallback chapter must still reach 12-16 scenes. These six beats rotate
+    # with the chapter, so two chapters do not tell the same lines in order.
+    extra_lines = [
+        f"[NORMAL] {topic} की इस कहानी में एक और परत है, जिसे अक्सर लोग नहीं देखते।",
+        "[NORMAL] उस ज़माने में हर फ़ैसला एक बड़ी कीमत माँगता था, और हर कदम सोच समझ कर लिया जाता था।",
+        "[SURPRISE] और तभी कुछ ऐसा हुआ जो किसी ने सोचा भी नहीं था।",
+        "[WHISPER] पर्दे के पीछे बहुत सारी बातें चल रही थीं, जिनका ज़िक्र कहीं नहीं था।",
+        "[EXCITED] जो लोग साथ खड़े रहे, उन्होंने इतिहास खुद लिख डाला।",
+        "[NORMAL] समय बीतता गया, और तस्वीर धीरे-धीरे बदलती गई।",
+        "[FIRM] ये कहानी इस बात का सबूत है कि हौसला हारने से कुछ नहीं मिलता।",
+        "[WARM] उस दिन के बाद लोगों के दिलों में एक उम्मीद बन गई।",
+    ]
+    extra_shows = [
+        {"t": "journey", "kicker": "THE JOURNEY", "mode": "train",
+         "places": [{"name": "Delhi"}, {"name": "Jaipur"}], "caption": "the long road"},
+        {"t": "draw", "kicker": "THE PICTURE", "title": "the wait",
+         "icons": ["hourglass", "book"], "labels": ["the wait", "the story"]},
+        {"t": "year", "kicker": "THE YEAR", "year": 2024, "label": "the turning point"},
+        {"t": "points", "kicker": "WHY IT MATTERS", "title": "what changed",
+         "items": [{"text": "the risk"}, {"text": "the reward"}]},
+        {"t": "quote", "kicker": "THE ARGUMENT", "text": "History is made by those who stay.",
+         "by": "the story so far"},
+        {"t": "fact", "kicker": "THE NUMBER", "value": "5", "suffix": " saal",
+         "label": "the years it took"},
+    ]
+    _start = ci % len(extra_lines)
+    for _k, _show in enumerate(extra_shows):
+        beats.append((_show["t"].lower(), extra_lines[(_start + _k) % len(extra_lines)],
+                      dict(_show)))
     tail_draw = [
         "[NORMAL] उस दौर में दूरियां बहुत बड़ी थीं। एक संदेश भेजने में हफ्ते लग जाते थे, और लोग अपनों से बरसों दूर रह जाते थे।",
         "[NORMAL] काम करने वालों के हाथों में छाले पड़े थे। धरती का सीना चीर कर रास्ता बनाना आसान नहीं था, हर कदम पर मेहनत लगी।",
@@ -221,7 +251,9 @@ def fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
         seen.append(sc["say"][:60])
     if ci == 0:
         out[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic), "sub": "ek sacchi kahani", "places": []}
-    elif out[-1]["show"]["t"] == "end" and ci < total_ch - 1:
+    # Only the last chapter ends the video. Every other chapter hands over to
+    # the next part, so a follow card never appears in the middle of the story.
+    if out[-1]["show"]["t"] == "end" and ci < total_ch - 1:
         out[-1]["show"] = {"t": "big", "n": ci + 1, "kicker": "PART", "title": "the story continues", "sub": "next turn"}
     return out
 
@@ -293,9 +325,22 @@ def en_prompt(text: str) -> str:
             "[SHOUT]=chetaavni. Example: \"[EXCITED] वाह! कमाल हो गया!\"",
             "EMOTION TAGS: none — English voice, no tags. Har \"say\" seedha English line."))
 
+def bound_chapter(scenes: list[dict], max_scenes: int = MAX_SCENES_PER_CHAPTER) -> list[dict]:
+    """Cut a long chapter to the cap, but always keep its closing scene.
+
+    The closing scene carries the next-part card, or the end card in the last
+    chapter, so it must never be cut away.
+    """
+    if len(scenes) <= max_scenes:
+        return scenes
+    return scenes[:max_scenes - 1] + [scenes[-1]]
+
+
 def build_script(topic: str, notes: str = "") -> dict:
-    """Chapter-wise LLM calls: har chapter ek call (14 scenes), total 65+ scenes.
-    Ek call me 60 scenes unreliable tha (max_tokens 4000 se cut)."""
+    """Chapter-wise LLM calls: har chapter ek call, 12-16 scenes each.
+    Ek call me 60 scenes unreliable tha (max_tokens 4000 se cut).
+    A chapter with fewer than MIN_SCENES_PER_CHAPTER scenes is retried, and a
+    chapter with more than MAX_SCENES_PER_CHAPTER scenes is bounded."""
     from .. import lessons as channel_lessons
     try:
         lessons = "\n".join(str(x) for x in (channel_lessons.load_state().get("lessons") or [])[-12:])
@@ -330,6 +375,8 @@ def build_script(topic: str, notes: str = "") -> dict:
             story_so_far=" ".join(story_lines[-2:]) or "(start of story)",
             draw_icons=", ".join(sorted(sketch.ICONS)),
             lessons=lessons or "(none)",
+            min_scenes=MIN_SCENES_PER_CHAPTER,
+            max_scenes=MAX_SCENES_PER_CHAPTER,
         ))
         scenes = []
         for attempt in range(3):
@@ -339,19 +386,12 @@ def build_script(topic: str, notes: str = "") -> dict:
                 raw = data.get("scenes") or []
                 scenes = normalise_scenes(
                     [sc for sc in raw if isinstance(sc, dict)], topic)
-                # pehle chapter me title pakka, aakhri me end pakka
-                if ci == 0 and scenes and scenes[0]["show"].get("t") != "title":
-                    scenes[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER",
-                                          "title": short_title(topic),
-                                          "sub": ("ek sacchi kahani" if config.hindi_mode()
-                                                  else "a true story"),
-                                          "places": []}
-                if ci == total_ch - 1 and scenes and scenes[-1]["show"].get("t") != "end":
-                    scenes[-1]["show"] = {"t": "end", "title": "Follow for more",
-                                           "sub": "One long story every week"}
-                if len(scenes) >= 9:
+                scenes = bound_chapter(scenes)
+                if len(scenes) >= MIN_SCENES_PER_CHAPTER:
                     break
-                print(f"[long] chapter {ci+1} chhota aya ({len(scenes)}), retry...")
+                print(f"[long] chapter {ci+1} short ({len(scenes)} < "
+                      f"{MIN_SCENES_PER_CHAPTER}), retry...")
+                scenes = []
             except Exception as exc:  # noqa: BLE001
                 print(f"[long] chapter {ci+1} fail ({exc}), retry...")
                 scenes = []
@@ -361,6 +401,16 @@ def build_script(topic: str, notes: str = "") -> dict:
             scenes = (fallback_chapter_scenes_en(topic, ci, total_ch)
                       if not config.hindi_mode() else
                       fallback_chapter_scenes(topic, ci, total_ch))
+        # pehle chapter me title pakka, aakhri me end pakka (fallback par bhi)
+        if ci == 0 and scenes and scenes[0]["show"].get("t") != "title":
+            scenes[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER",
+                                  "title": short_title(topic),
+                                  "sub": ("ek sacchi kahani" if config.hindi_mode()
+                                          else "a true story"),
+                                  "places": []}
+        if ci == total_ch - 1 and scenes and scenes[-1]["show"].get("t") != "end":
+            scenes[-1]["show"] = {"t": "end", "title": "Follow for more",
+                                   "sub": "One long story every week"}
         chapters.append({"title": ch_title, "scenes": scenes})
         prev_titles.append(ch_title)
         for sc in scenes[-2:]:
