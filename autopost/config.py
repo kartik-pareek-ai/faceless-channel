@@ -39,6 +39,25 @@ def flag(name: str, default: bool = False) -> bool:
     return raw.lower() in {"1", "true", "yes", "on"}
 
 
+# Values the YouTube Data API accepts for status.privacyStatus.
+YT_PRIVACY_VALUES = ("private", "unlisted", "public")
+
+
+def yt_privacy(default: str = "private") -> str:
+    """Upload privacy from YT_PRIVACY.
+
+    Default is private on purpose: a test or preview run must never publish by
+    accident. Production stays public only when .env or the workflow sets
+    YT_PRIVACY=public.
+    """
+    raw = (get("YT_PRIVACY") or default).strip().lower() or default
+    if raw not in YT_PRIVACY_VALUES:
+        raise ValueError(
+            f"YT_PRIVACY={raw!r} is invalid. Use one of: {', '.join(YT_PRIVACY_VALUES)}."
+        )
+    return raw
+
+
 def language() -> str:
     return get("CONTENT_LANGUAGE", "english").lower()
 

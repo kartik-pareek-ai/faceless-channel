@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 from google.auth.transport.requests import Request
@@ -83,7 +84,80 @@ def get_service(interactive: bool = True):
     return build("youtube", "v3", credentials=creds)
 
 
-def upload(video: Path, title: str, description: str, tags: list[str], privacy: str = "public") -> str:
+def recent_uploads(limit: int = 25) -> list[dict]:
+    """Read-only list of our own last ``limit`` uploads.
+
+    Uses the channel's own uploads playlist (1 quota unit, no search call).
+    Each item has ``title``, ``video_id`` and ``published`` (YYYY-MM-DD, UTC).
+    This only reads: it never uploads, edits or deletes anything.
+    """
+    if limit <= 0:
+        return []
+    limit = min(int(limit), 50)
+    service = get_service(interactive=False)
+    channels = service.channels().list(part="contentDetails", mine=True).execute()
+    items = channels.get("items") or []
+    if not items:
+        raise YouTubeError("channel lookup returned no channel")
+    playlists = (items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}
+    uploads = playlists.get("uploads")
+    if not uploads:
+        raise YouTubeError("channel has no uploads playlist")
+    resp = service.playlistItems().list(
+        playlistId=uploads, part="snippet", maxResults=limit).execute()
+    out: list[dict] = []
+    for item in resp.get("items") or []:
+        snip = item.get("snippet") or {}
+        title = str(snip.get("title") or "")
+        vid = str((snip.get("resourceId") or {}).get("videoId") or "")
+        if title and vid:
+            out.append({"title": title, "video_id": vid,
+                        "published": str(snip.get("publishedAt") or "")[:10]})
+    return out
+
+
+def recent_upload_ids(limit: int = 25) -> dict[str, str]:
+    """Read-only map of title -> video id for our own last ``limit`` uploads."""
+    out: dict[str, str] = {}
+    for item in recent_uploads(limit):
+        out.setdefault(item["title"], item["video_id"])
+    return out
+
+
+def find_recent_upload(title: str, limit: int = 25, day: str = "") -> str | None:
+    """Read-only: same title AND about the same upload day. Never uploads.
+
+    A title alone is not proof: the same title can exist from an older run.
+    So a match needs the intent day too (one day of slack for UTC vs IST).
+    """
+    title = (title or "").strip()
+    day = (day or "").strip()[:10]
+    if not title or not day:
+        return None
+    try:
+        wanted = date.fromisoformat(day)
+    except ValueError:
+        return None
+    for item in recent_uploads(limit):
+        if item["title"].strip() != title:
+            continue
+        try:
+            published = date.fromisoformat(item["published"])
+        except ValueError:
+            continue
+        if abs((published - wanted).days) <= 1:
+            return item["video_id"]
+    return None
+
+
+def upload(video: Path, title: str, description: str, tags: list[str],
+           privacy: str | None = None) -> str:
+    """Upload one video. ``privacy=None`` means "use YT_PRIVACY" (default private)."""
+    privacy = privacy or config.yt_privacy()
+    if privacy not in config.YT_PRIVACY_VALUES:
+        raise ValueError(
+            f"privacy={privacy!r} is invalid. Use one of: {', '.join(config.YT_PRIVACY_VALUES)}."
+        )
     service = get_service()
     body = {
         "snippet": {

@@ -1,0 +1,2 @@
+# Test dependencies for local runs and for the GitHub Actions "Tests" workflow.
+pytest>=8.0

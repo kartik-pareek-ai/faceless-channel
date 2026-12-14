@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, images, learn, lessons as channel_lessons, llm, motion_presets, research, sketch
+from . import config, images, learn, lessons as channel_lessons, llm, motion_presets, research, sketch, telemetry
 
 ROOT = config.ROOT
 STUDIO = ROOT / "docmachine" / "studio"
@@ -1275,8 +1275,8 @@ def resume_build(vdir) -> dict:
     meta["ready_dir"] = str(dest)
     try:
         (dest / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+    except OSError as exc:
+        print(f"[dm] ready meta save failed (stage=resume_build slug={slug}): {exc}")
     return meta
 
 
@@ -1324,6 +1324,14 @@ def _edge_scene(text: str, out_wav: Path, voice: str, rate: str = "+8%") -> list
         return None
 
 
+def voice_engine() -> str:
+    """Engine that ``voice_scenes()`` will really use: "edge" or "dhvani".
+
+    One source of truth, so script metadata cannot claim the other engine.
+    """
+    return "edge" if config.get("VOICE_ENGINE", "edge").lower() == "edge" else "dhvani"
+
+
 def voice_scenes(vdir: Path) -> None:
     """Voice: default edge-tts (English, free, seconds me). VOICE_ENGINE=dhvani
     + CONTENT_LANGUAGE=hindi ho tabhi Bunty clone (locked setup)."""
@@ -1367,7 +1375,7 @@ def voice_scenes(vdir: Path) -> None:
     if not jobs:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return
-    if config.get("VOICE_ENGINE", "edge").lower() == "edge":
+    if voice_engine() == "edge":
         ev = config.voice()
         for job in jobs:
             sid = job["id"]
@@ -1494,12 +1502,17 @@ def _ensure_draw_scenes(script: dict, topic: str) -> dict:
     return script
 def build(topic: str | None = None, style: str = "") -> dict:
     style = style or config.get("VIDEO_STYLE", "paper9x16")
-    if not topic:
-        topic = research.pick_topic()
+    # Stage timings: ek hi jagah collect hote hain, meta.json me jaate hain.
+    timings = telemetry.PipelineTimings()
+    with timings.stage("topic_selection"):
+        if not topic:
+            topic = research.pick_topic()
     print(f"[dm] topic: {topic}")
-    trends = research.fetch_trends(limit=8)
+    with timings.stage("research"):
+        trends = research.fetch_trends(limit=8)
     notes = "; ".join(trends[:5])
-    script = build_script(topic, style=style, notes=notes)
+    with timings.stage("script_generation"):
+        script = build_script(topic, style=style, notes=notes)
     slug = _slug(script["title"])
     vdir = VIDEOS / slug
     vdir.mkdir(parents=True, exist_ok=True)
@@ -1515,11 +1528,13 @@ def build(topic: str | None = None, style: str = "") -> dict:
 
     if style == "paper9x16":
         # AI VISUAL DIRECTOR: pehle script, phir har scene ka visual plan (1 API call)
-        try:
-            script = _direct_visuals(script, topic)
-            (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
-        except Exception as exc:  # noqa: BLE001
-            print(f"[director] skip ({exc})")
+        # Fallback jaan-boojh kar hai: plan na mile to purana script chalta hai.
+        with timings.stage("visual_planning"):
+            try:
+                script = _direct_visuals(script, topic)
+                (vdir / "script.json").write_text(json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
+            except Exception as exc:  # noqa: BLE001
+                print(f"[director] skip ({exc})")
     if style == "paper9x16":
         flat = _all_scenes(script)
         n_draw = sum(1 for sc in flat if (sc.get("show") or {}).get("t") == "draw")
@@ -1544,21 +1559,24 @@ def build(topic: str | None = None, style: str = "") -> dict:
             print(f"[design] skip ({exc})")
 
     try:
-        voice_scenes(vdir)
-    except Exception:
+        with timings.stage("voice_generation"):
+            voice_scenes(vdir)
+    except Exception as exc:  # noqa: BLE001 - voice fail par video pending rehti hai
+        print(f"[voice] failed (slug={slug}): {type(exc).__name__}: {exc}")
+        return {"pending": True, "slug": slug, "vdir": str(vdir),
+                "title": script.get("title", slug), "timings": timings.as_dict()}
 
-        return {"pending": True, "slug": slug, "vdir": str(vdir), "title": script.get("title", slug)}
+    with timings.stage("video_render"):
+        if style == "paper9x16":
+            # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
+            from . import paper
 
-    if style == "paper9x16":
-        # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
-        from . import paper
-
-        paper.build(vdir)
-    else:
-        _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
-        workers = os.environ.get("RENDER_WORKERS", "4")
-        _run(["node", str(STUDIO / "bin" / "render.mjs"), str(vdir), "--size", "1080x1920", "--workers", workers])
-        _run(["node", str(STUDIO / "bin" / "assemble.mjs"), str(vdir)])
+            paper.build(vdir)
+        else:
+            _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
+            workers = os.environ.get("RENDER_WORKERS", "4")
+            _run(["node", str(STUDIO / "bin" / "render.mjs"), str(vdir), "--size", "1080x1920", "--workers", workers])
+            _run(["node", str(STUDIO / "bin" / "assemble.mjs"), str(vdir)])
 
     video = vdir / f"{slug}.mp4"
     if not video.exists():
@@ -1582,9 +1600,11 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "style": style,
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "posted": {},
+        "timings": timings.as_dict(),
     }
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
+    _pack_started = time.perf_counter()
     READY.mkdir(parents=True, exist_ok=True)
     dest = READY / slug
     if dest.exists():
@@ -1592,10 +1612,37 @@ def build(topic: str | None = None, style: str = "") -> dict:
     shutil.copytree(vdir, dest, ignore=shutil.ignore_patterns("renders", "renders-preview", ".assemble", "stills", "voice", "cache"))
     print(f"[dm] ready -> {dest}")
     meta["ready_dir"] = str(dest)
+    timings.record("packaging", "ok", time.perf_counter() - _pack_started)
+    meta["timings"] = timings.as_dict()
+    (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     return meta
 
 
-def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instagram: bool = True) -> dict:
+def _persist_meta(meta: dict, video: Path) -> None:
+    """meta.json ko ready/ aur source folder dono me turant likho.
+
+    Ek platform ka upload hote hi ye chalta hai. Beech me crash ho jaye to bhi
+    agla run meta.json dekh kar usi platform ko dobara upload nahi karega.
+    """
+    slug = meta.get("slug") or ""
+    dirs = [Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)]
+    if slug:
+        dirs.append(VIDEOS / slug)
+    seen: set[str] = set()
+    for folder in dirs:
+        key = str(folder)
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "meta.json").write_text(
+                json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        except OSError as exc:
+            print(f"[dm] meta save failed (stage=post slug={slug}): {exc}")
+
+
+def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_instagram: bool = True) -> dict:
     """Upload a built video. Reuses autopost.youtube / autopost.instagram.
 
     Har platform ka apna status rakha jaata hai:
@@ -1609,6 +1656,8 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
     """
     from . import instagram, youtube
 
+    timings = telemetry.PipelineTimings()
+    _prep_started = time.perf_counter()
     video = Path(meta["video"])
     # ready/ wali copy hi upload karo (nayi rebuild wahi hoti hai).
     # meta["video"] docmachine source ko dikhata hai; agar dono me farak ho
@@ -1628,25 +1677,46 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
         title = f"{title} #Shorts"
     description = f"{meta.get('hook', '')}\n\nMade with free tools."
     caption = meta.get("caption") or f"{meta.get('hook', '')}\n\n{' '.join(meta.get('hashtags', []))}"
+    timings.record("upload_preparation", "ok", time.perf_counter() - _prep_started)
+    # privacy None = YT_PRIVACY (default private). Galat value API call se pehle pakdo.
+    privacy = privacy or config.yt_privacy()
+    if to_youtube and privacy not in config.YT_PRIVACY_VALUES:
+        raise ValueError(
+            f"privacy={privacy!r} is invalid. Use one of: {', '.join(config.YT_PRIVACY_VALUES)}."
+        )
     posted = dict(meta.get("posted") or {})
     if to_youtube and not posted.get("youtube"):
+        _yt_started = time.perf_counter()
         try:
             posted["youtube"] = youtube.upload(video, title, description, meta.get("tags", []), privacy)
             posted.pop("youtube_error", None)
+            timings.record("upload_youtube", "ok", time.perf_counter() - _yt_started,
+                           retries=int(posted.get("youtube_fails", 0)))
         except Exception as exc:  # noqa: BLE001
-            print(f"[dm][youtube] failed: {exc}")
+            print(f"[dm][youtube] failed (slug={meta.get('slug')}): {type(exc).__name__}: {exc}")
             posted["youtube_error"] = str(exc)
             fails = int(posted.get("youtube_fails", 0)) + 1
             posted["youtube_fails"] = fails
+            timings.record("upload_youtube", "failed", time.perf_counter() - _yt_started,
+                           retries=fails, error=exc)
             if fails >= MAX_PLATFORM_ATTEMPTS:
                 posted["youtube_gave_up"] = True
                 print(f"[dm][youtube] {fails} baar fail — is video ke liye YouTube band")
+        finally:
+            # YouTube ka id turant disk par, taaki crash ho to duplicate na ho.
+            meta["posted"] = posted
+            _persist_meta(meta, video)
     if to_instagram and not posted.get("instagram"):
+        _ig_started = time.perf_counter()
         try:
             posted["instagram"] = instagram.publish_reel(video, caption)
             posted.pop("instagram_error", None)
+            timings.record("upload_instagram", "ok", time.perf_counter() - _ig_started,
+                           retries=int(posted.get("instagram_fails", 0)))
         except Exception as exc:  # noqa: BLE001
-            print(f"[dm][instagram] failed: {exc}")
+            print(f"[dm][instagram] failed (slug={meta.get('slug')}): {type(exc).__name__}: {exc}")
+            timings.record("upload_instagram", "failed", time.perf_counter() - _ig_started,
+                           retries=int(posted.get("instagram_fails", 0)) + 1, error=exc)
             posted["instagram_error"] = str(exc)
             # code 1 (Meta temporary/internal error) par video band mat karo:
             # ye token dead nahi hai, Meta side thodi der baad theek hota hai.
@@ -1659,13 +1729,15 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
                     print(f"[dm][instagram] {fails} baar fail — is video ke liye Instagram band")
             else:
                 print("[dm][instagram] transient error, video band nahi hogi — agle run me retry")
+        finally:
+            # Instagram ka media id turant disk par, taaki crash ho to duplicate na ho.
+            meta["posted"] = posted
+            _persist_meta(meta, video)
     meta["posted"] = posted
-    ready_dir = Path(meta.get("ready_dir") or video.parent)
-    try:
-        meta_file = ready_dir / "meta.json"
-        meta_file.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:  # noqa: BLE001
-        pass
+    merged_timings = dict(meta.get("timings") or {})
+    merged_timings.update(timings.as_dict())
+    meta["timings"] = merged_timings
+    _persist_meta(meta, video)
     # Auto-cleanup safety: agar dono platform par upload fail hua to file rakho.
     # Success par scheduler purani video folder hata dega (space saaf rahega).
     return meta

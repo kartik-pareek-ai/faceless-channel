@@ -395,6 +395,23 @@ def _header(d, kicker: str) -> None:
     d.line([86, 182, 86 + 92, 182], fill=RED, width=6)
 
 
+def frame_workers() -> int:
+    """Frame worker count for this machine.
+
+    PAPER_WORKERS is the real setting. RENDER_WORKERS is the older name the
+    workflow still sets for the studio renderer, so accept it as a fallback
+    instead of silently ignoring it. 0 means "pick from CPU count".
+    """
+    for key in ("PAPER_WORKERS", "RENDER_WORKERS"):
+        try:
+            workers = int(os.environ.get(key) or 0)
+        except ValueError:
+            workers = 0
+        if workers > 0:
+            return workers
+    return 0
+
+
 def _panel(scale_w: float = 1.0):
     """(x0,y0,x1,y1) panel jo canvas ke hisaab se banta hai.
     Portrait me bilkul purana panel. Landscape me poori chaudaai me."""
@@ -1481,7 +1498,7 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     # Frames CPU-bound hain (har frame ek full Pillow render). Scenes ke
     # andar ke frames ko worker processes me baanto - long video ke hazaron
     # frames isi se bane the, iske bina render ghanton leta tha.
-    workers = int(os.environ.get("PAPER_WORKERS", "0") or 0)
+    workers = frame_workers()
     if workers <= 0:
         workers = max(1, min(4, os.cpu_count() or 2))
     pool = None

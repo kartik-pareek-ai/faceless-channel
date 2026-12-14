@@ -36,6 +36,10 @@ ROOT = config.ROOT
 LEARNINGS_FILE = ROOT / "learnings.json"
 TRIALS_FILE = ROOT / "style_trials.json"
 
+
+class LearnError(RuntimeError):
+    """A trial run produced nothing usable, so nothing may be written."""
+
 # --- Research: jaane-pehchane Shorts/Reels rules (ChatGPT knowledge se) ---
 BEST_PRACTICES = [
     "Hook in first 2 seconds: big title on screen + spoken question or surprise.",
@@ -96,6 +100,13 @@ def run_trial_once(topic: str = "How the internet reached India: the full story"
             results[style] = {"score": 0, "error": str(exc)}
             print(f"[learn] {style} trial failed: {exc}")
 
+    failed = [style for style, res in results.items() if res.get("error")]
+    if len(failed) == len(results):
+        # Dono style fail: winner "0/100" likhna jhoot hai. Caller (scheduler)
+        # ise failure samjhe aur last_learn_day aage na badhaye.
+        detail = "; ".join(f"{s}: {results[s]['error']}" for s in failed)
+        raise LearnError(f"all style trials failed: {detail}")
+
     winner = max(results, key=lambda s: results[s].get("score", 0))
     lessons = {
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -109,7 +120,10 @@ def run_trial_once(topic: str = "How the internet reached India: the full story"
             "Numbers bolne me words me (nineteen ninety five), screen par digits.",
         ],
     }
-    LEARNINGS_FILE.write_text(json.dumps(lessons, indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        LEARNINGS_FILE.write_text(json.dumps(lessons, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError as exc:
+        raise LearnError(f"learnings.json write failed: {exc}") from exc
     # Trial history bhi rakho (chhoti file, har trial par ek line)
     hist = []
     if TRIALS_FILE.exists():
@@ -119,7 +133,10 @@ def run_trial_once(topic: str = "How the internet reached India: the full story"
             hist = []
     hist.append({"at": lessons["updated_at"], "topic": topic, "winner": winner,
                  "scores": {k: v.get("score", 0) for k, v in results.items()}})
-    TRIALS_FILE.write_text(json.dumps(hist[-30:], indent=2, ensure_ascii=False), encoding="utf-8")
+    try:
+        TRIALS_FILE.write_text(json.dumps(hist[-30:], indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError as exc:
+        raise LearnError(f"style_trials.json write failed: {exc}") from exc
     print(f"[learn] winner={winner} -> learnings.json updated")
     return lessons
 

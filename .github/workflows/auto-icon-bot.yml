@@ -1,23 +1,21 @@
 name: Auto icon bot
 
 # Roz ek baar queues check karta hai. Naya icon chahiye to AI se banwata hai; naya animation
-# chahiye to motion preset banwata hai. Dono test karke PR khol kar khud merge kar deta hai.
+# chahiye to motion preset banwata hai. Dono ko test karta hai, render smoke test chalata hai,
+# aur ek PR kholta hai.
+#
+# SAFETY (14 Dec 2026): bot ab KHUD MERGE NAHI KARTA. Pehle `gh pr merge` chalta tha, isliye
+# LLM ka likha code bina kisi insaan ke renderer me ja sakta tha. Ab PR khulta hai aur owner
+# ka review + approve ka intezaar karta hai. Bot ki functionality wahi hai, bas merge insaan karega.
 # Koi naya kharcha nahi: wahi free LLM keys, wahi free Actions minutes.
 
 on:
   schedule:
     - cron: "37 2 * * *"   # 08:07 IST
   workflow_dispatch:
-    inputs:
-      merge:
-        description: "PR kholne ke baad khud merge bhi karna hai?"
-        type: choice
-        options: ["true", "false"]
-        default: "true"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: auto-icon-bot
@@ -27,6 +25,8 @@ jobs:
   build-icon:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     outputs:
       changed: ${{ steps.bot.outputs.changed }}
       icons: ${{ steps.bot.outputs.icons }}
@@ -45,7 +45,7 @@ jobs:
           cache-dependency-path: cloud/requirements-cloud.txt
 
       - name: Install deps (sirf halke wale, bot ko bas Pillow + requests chahiye)
-        run: pip install pillow requests
+        run: pip install pillow requests numpy
 
       - name: Write secrets (sirf runner par)
         env:
@@ -79,6 +79,37 @@ jobs:
           print("motion ok")
           PY
 
+      - name: Render smoke test (generated code must draw a real frame)
+        if: steps.bot.outputs.changed == 'true'
+        run: |
+          python - <<'PY'
+          from autopost import motion_presets, paper, sketch
+          names = list(sketch.AUTO_ICONS.keys())
+          assert names, "koi AUTO_ICON nahi mila"
+          for name in names:
+              sc = {"show": {"t": "draw", "icons": [name], "labels": [name]}}
+              img = paper.still(sc, 0, 1, 11, 0.6)
+              assert img.size == (1080, 1920), f"{name}: {img.size}"
+          print("draw smoke ok:", names)
+          scenes = {
+              "fact": {"t": "fact", "value": "34", "suffix": " km", "label": "test"},
+              "year": {"t": "year", "year": 1853, "label": "test"},
+              "points": {"t": "points", "items": [{"text": "one"}, {"text": "two"}]},
+              "timeline": {"t": "timeline", "events": [{"when": "1853", "label": "a"}, {"when": "1854", "label": "b"}]},
+              "end": {"t": "end", "title": "Follow"},
+              "title": {"t": "title", "title": "Test", "places": [{"name": "Bombay"}, {"name": "Thane"}]},
+              "draw": {"t": "draw", "icons": ["ship"]},
+              "map": {"t": "map", "places": [{"name": "Mumbai"}, {"name": "Delhi"}]},
+              "journey": {"t": "journey", "mode": "train", "places": [{"name": "Bombay"}, {"name": "Thane"}]},
+          }
+          for kind in sorted(motion_presets.AUTO_MOTION):
+              sc = {"show": scenes.get(kind, scenes["fact"])}
+              for prog in (0.0, 0.5, 1.0):
+                  img = paper.still(sc, 0, 1, 11, prog)
+                  assert img.size == (1080, 1920), f"{kind}: {img.size}"
+          print("render smoke ok")
+          PY
+
       - name: Upload changed files as artifact
         if: steps.bot.outputs.changed == 'true'
         uses: actions/upload-artifact@v4
@@ -95,6 +126,9 @@ jobs:
     if: needs.build-icon.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -107,12 +141,11 @@ jobs:
           name: auto-icon-change
           path: .
 
-      - name: Branch, commit, push, PR
+      - name: Branch, commit and open PR (no auto-merge)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ICONS: ${{ needs.build-icon.outputs.icons }}
           ANIMATIONS: ${{ needs.build-icon.outputs.animations }}
-          DO_MERGE: ${{ github.event.inputs.merge || 'true' }}
         run: |
           git config user.name "faceless-icon-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
@@ -121,10 +154,18 @@ jobs:
           git add autopost/sketch.py autopost/motion_presets.py channel_lessons.json
           git commit -m "feat(bot): auto icon $ICONS animation $ANIMATIONS"
           git push -u origin "$BRANCH"
-          gh pr create --title "feat(bot): auto icon $ICONS" --body "Icon bot ne design queue se naya icon banaya aur animation_queue se motion preset banaya. Icons: $ICONS. Animations: $ANIMATIONS. Test dobara chala kar merge hoga." --base main --head "$BRANCH"
-          if [ "$DO_MERGE" = "true" ]; then
-            sleep 5
-            PR=$(gh pr list --head "$BRANCH" --json number --jq '.[0].number')
-            gh pr merge "$PR" --merge --delete-branch
-            echo "merged PR $PR"
-          fi
+          cat > /tmp/pr-body.md <<EOF
+          Icon bot ne design queue se naya icon banaya aur animation_queue se motion preset banaya.
+
+          Icons: $ICONS
+          Animations: $ANIMATIONS
+
+          Bot ne compile check, icon/motion asserts aur render smoke test pass kiye hain.
+          **Ye PR insaan ke review ke bina merge nahi hota.** Merge se pehle:
+          - [ ] ek sample video `python -m autopost.paper docmachine/videos/<slug> --preview` se banake dekha
+          - [ ] naya icon/motion video me theek lagta hai
+          - [ ] koi doosra file change nahi hui
+          EOF
+          gh pr create --title "feat(bot): auto icon $ICONS" --body-file /tmp/pr-body.md \
+            --base main --head "$BRANCH"
+          echo "PR ready for human review (koi auto-merge nahi)"

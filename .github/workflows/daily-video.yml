@@ -43,10 +43,17 @@ concurrency:
 jobs:
   video:
     runs-on: ubuntu-latest
+    # Ek run normally ~6 min leta hai. 45 min ka hard stop stuck render/upload
+    # ko band karta hai, taaki runner pool aur free minutes na jayein.
+    timeout-minutes: 45
     env:
       PYTHONUTF8: "1"
       BUFFER_TARGET: "3"
       RENDER_WORKERS: "2"
+      PAPER_WORKERS: "2"
+      # Upload privacy. Repo variable YT_PRIVACY set hona chahiye (public/unlisted/private).
+      # Variable na ho to private: galti se public upload na ho.
+      YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
       PYTHONPATH: ${{ github.workspace }}
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       DHVANI_MODEL_DIR: ${{ github.workspace }}/cache/dhvani_repo
@@ -56,12 +63,24 @@ jobs:
         with:
           fetch-depth: 1
 
+      # The cache holds the previous long-video state. Keep the committed copy
+      # first, so a stale cache cannot hide a newer upload record.
+      - name: Remember the committed long state
+        shell: bash
+        run: |
+          if [ -f long_state.json ]; then
+            cp long_state.json .long_state.checkout.json
+          else
+            rm -f .long_state.checkout.json
+          fi
+
       - name: Restore buffer state (uploaded videos aur state agle din ke liye)
         id: buffer-cache
         uses: actions/cache/restore@v4
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
@@ -79,6 +98,7 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
@@ -92,11 +112,21 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
             faceless-buffer-
+
+      # Merge the committed copy with the restored cache copy: an uploaded
+      # record always wins over pending/unknown, and days are never lost.
+      - name: Keep the newest long state
+        shell: bash
+        run: |
+          if [ -f .long_state.checkout.json ] || [ -f long_state.json ]; then
+            python -m autopost.long_state_guard .long_state.checkout.json long_state.json
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -180,6 +210,7 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
