@@ -533,8 +533,10 @@ def _derive_failed_today(state: dict, today_key: str) -> None:
     sirf ek platform par hai to doosra platform retry list me daal do.
     Entry kal ki ho tab bhi retry karo — warna partial video hamesha atki rahegi.
     """
-    if state.get("fail_day") == today_key:
-        return
+    if state.get("fail_day") and state.get("fail_day") != today_key:
+        # Kal ki fail_day: aaj retry hoga (retry_day aaj par set hoga).
+        # Yahan rukna nahi hai — warna partial upload hamesha atak jayega.
+        pass
     log = _posted_log()
     for entry in reversed(log):
         posted = entry.get("posted") or {}
@@ -552,14 +554,18 @@ def _retry_failed_today(state: dict, today_key: str) -> None:
     """Aaj ek platform fail hua to agle run me SIRF wahi platform dobara try karo.
 
     YouTube par dobara upload nahi hoga, sirf fail wala platform jayega.
-    Har run me ek retry hota hai (andar 5 tries). Din baad bhi retry hota hai,
-    taaki ek baar fail hua platform hamesha atka na rahe.
+    Har din ek retry hota hai (andar 5 tries). Agle din, kal ki fail_day
+    ke saath, retry_day aage badhta hai taaki partial upload hamesha
+    atka na rahe. Aaj already retry ho chuka ho to agle din tak ruko.
     """
     _derive_failed_today(state, today_key)
-    if state.get("fail_day") != today_key:
+    if not state.get("fail_day"):
         return
     platforms = tuple(p for p in (state.get("fail_platforms") or []) if p in PLATFORMS)
     if not platforms:
+        return
+    if state.get("retry_day") == today_key:
+        print(f"[catchup] aaj ka retry ho chuka hai, kal dobara")
         return
     print(f"[catchup] retry: {', '.join(platforms)}")
     state["retry_day"] = today_key

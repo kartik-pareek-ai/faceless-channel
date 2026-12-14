@@ -53,21 +53,76 @@ def _is_unknown(error: object) -> bool:
     return "unknown error" in text
 
 
+def _safe_error_detail(error: object, status_code: object = None) -> str:
+    """Short, secret-safe Meta error summary (message/code/subcode/trace).
+
+    The token is never part of the Graph error body, so these fields are
+    safe to log. Anything unexpected falls back to a short repr.
+    """
+    if isinstance(error, dict):
+        parts = []
+        for key in ("message", "type"):
+            value = error.get(key)
+            if isinstance(value, str) and value.strip():
+                parts.append(value.strip()[:160])
+        for key in ("code", "error_subcode"):
+            value = error.get(key)
+            if value is not None and str(value).strip():
+                parts.append(f"{key}={value}")
+        trace = error.get("fbtrace_id")
+        if isinstance(trace, str) and trace.strip():
+            parts.append(f"fbtrace_id={trace.strip()[:80]}")
+        detail = "; ".join(parts)
+        if status_code is not None:
+            detail = f"http={status_code}; {detail}" if detail else f"http={status_code}"
+        return detail or repr(error)[:200]
+    text = str(error).strip()
+    return (f"http={status_code}; {text[:160]}" if status_code is not None else text[:200])
+
+
+def _error_kind(error: object) -> str:
+    """Classify a Meta error dict: blocked / transient / permanent."""
+    if _is_block(error):
+        return "blocked"
+    if isinstance(error, dict):
+        code = error.get("code")
+        if code == 1 or (isinstance(code, str) and code.strip() == "1"):
+            return "transient"
+        if code in (2, 4, 17, 32, 613):
+            return "transient"
+    if _is_unknown(error):
+        return "transient"
+    return "permanent"
+
+
+def _is_transient_error(error: object) -> bool:
+    return _error_kind(error) == "transient"
+
+
 def _check(resp: requests.Response, what: str) -> dict:
     try:
         data = resp.json()
     except ValueError:
-        raise InstagramError(f"{what}: unexpected reply ({resp.status_code})") from None
+        raise InstagramError(f"{what}: unexpected reply (http={resp.status_code})") from None
     if resp.status_code >= 400 or "error" in data:
         error = data.get("error", data)
+        detail = _safe_error_detail(error, resp.status_code)
         if _is_block(error):
-            raise InstagramError(f"{what}: API access blocked -> {BLOCK_HINT}")
-        raise InstagramError(f"{what}: {error}")
+            raise InstagramError(f"{what}: API access blocked ({detail}) -> {BLOCK_HINT}")
+        kind = _error_kind(error)
+        if kind == "transient":
+            raise InstagramError(f"{what}: transient Meta error ({detail})")
+        raise InstagramError(f"{what}: permanent Meta error ({detail})")
     return data
 
 
 def _with_retry(step, what: str, tries: int = 5, delay: float = 20.0):
-    """Block aur code 1 (Meta temporary error) par thoda ruk kar phir try karo."""
+    """Transient Meta errors par thoda ruk kar phir try karo.
+
+    Permanent errors turant fail hote hain (5 retries waste nahi hote).
+    Blocked access bhi retry nahi hota: wo Meta account verification ke
+    bina theek nahi hota.
+    """
     for attempt in range(1, tries + 1):
         try:
             return step()
@@ -76,12 +131,10 @@ def _with_retry(step, what: str, tries: int = 5, delay: float = 20.0):
             if attempt == tries:
                 raise
             if "API access blocked" in text:
-                reason = "blocked"
-            elif "unknown error" in text:
-                reason = "unknown error (Meta side, code 1)"
-            else:
                 raise
-            print(f"[instagram] {what} {reason} (try {attempt}/{tries}), {int(delay)}s baad phir...")
+            if "transient Meta error" not in text:
+                raise
+            print(f"[instagram] {what} transient error (try {attempt}/{tries}): {text}, {int(delay)}s baad phir...")
             time.sleep(delay)
             delay = min(delay * 2, 120.0)
     raise InstagramError(f"{what}: unknown failure")

@@ -843,9 +843,11 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
             timings.record("upload_instagram", "failed", time.perf_counter() - _ig_started,
                            retries=int(posted.get("instagram_fails", 0)) + 1, error=exc)
             posted["instagram_error"] = str(exc)
-            # code 1 (Meta temporary/internal error) par video band mat karo:
-            # ye token dead nahi hai, Meta side thodi der baad theek hota hai.
-            _transient = "unknown error" in str(exc).lower()
+            # Permanent Meta errors (blocked access, bad media, bad token)
+            # count toward give-up; transient code-1 errors do not, because
+            # Meta-side failures clear on their own. Wave a permanent error
+            # at once instead of retrying it five times across runs.
+            _transient = "transient" in str(exc).lower() or "unknown error" in str(exc).lower()
             if not _transient:
                 fails = int(posted.get("instagram_fails", 0)) + 1
                 posted["instagram_fails"] = fails
