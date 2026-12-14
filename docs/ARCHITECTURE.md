@@ -338,11 +338,13 @@ the old report and checks that it is gone. If removal cannot be proved,
 evaluation is skipped and the gate blocks. The evaluator stamps the
 report with `build_generation` and `artifact_fingerprint`; the gate
 requires both, so a stale PASS from an earlier build can never authorize
-a rebuilt file. The fingerprint is mandatory when the gate is on: a
-missing, unreadable or mismatched file blocks before any platform call
-(missing readiness file, hashing error, missing or mismatched token,
-or mismatched fingerprint). The fingerprint streams the file in 64 KiB
-chunks (content hash plus size), never loading it whole.
+a rebuilt file. The fingerprint, profile, video ID and build generation
+are all mandatory when the gate is on: no identity value may be omitted
+or empty, and there is no bypass. A missing, unreadable or mismatched
+file blocks before any platform call (missing readiness file, hashing
+error, missing or mismatched token, or mismatched fingerprint). The
+fingerprint streams the file in 64 KiB chunks (content hash plus size),
+never loading it whole.
 
 Limitations: no frame sampling, so visual QA is metadata-only; loudness
 is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene

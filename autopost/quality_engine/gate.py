@@ -67,13 +67,17 @@ def validate_report(report, *, expected_profile=None, expected_video_id=None,
     video_id = data["video_id"]
     if not isinstance(video_id, str) or not video_id.strip():
         _fail("report video_id is missing or invalid")
-    if expected_video_id is not None and video_id != expected_video_id:
+    if not isinstance(expected_video_id, str) or not expected_video_id.strip():
+        _fail("no video_id could be established for the upload")
+    if video_id != expected_video_id:
         _fail(f"report is for video {video_id!r}, not {expected_video_id!r}")
 
     profile = data["profile"]
     if profile not in PROFILES:
         _fail(f"report profile {profile!r} is not one of {PROFILES}")
-    if expected_profile is not None and profile != expected_profile:
+    if expected_profile not in PROFILES:
+        _fail("no valid profile could be established for the upload")
+    if profile != expected_profile:
         _fail(f"report profile is {profile!r}, not {expected_profile!r}")
 
     for name in ("evaluated_at", "evaluator_version"):
@@ -133,16 +137,18 @@ def validate_report(report, *, expected_profile=None, expected_video_id=None,
     if actual != expected_fingerprint:
         _fail("report artifact fingerprint does not match the file being published")
 
-    # Build generation: the caller must supply the folder's current
-    # token, and the report must carry that exact token. The default
-    # "<missing>" sentinel fails closed; only an explicit None disables
-    # this check (unit-test convenience; the pipelines always pass the
-    # token they read, or "<missing>" when no token file exists).
-    if expected_generation == "<missing>":
+    # Build generation is mandatory when the gate is on: the caller must
+    # supply the folder's current token and the report must carry that
+    # exact token. There is no bypass: missing, empty, non-string or
+    # wrong values all fail closed.
+    if not isinstance(expected_generation, str) or not expected_generation.strip() \
+            or expected_generation == "<missing>":
         _fail("no build generation could be established for this folder")
-    if expected_generation is not None:
-        if meta.get("build_generation") != expected_generation:
-            _fail("report does not belong to the current build generation")
+    actual_generation = meta.get("build_generation")
+    if not isinstance(actual_generation, str) or not actual_generation.strip():
+        _fail("report has no build generation")
+    if actual_generation != expected_generation:
+        _fail("report does not belong to the current build generation")
 
     return overall
 

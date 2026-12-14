@@ -123,18 +123,19 @@ def test_contradictory_reports_block():
         assert_publishable(r, env=ON)
 
 
+FULL = dict(expected_profile="shorts", expected_video_id="vid",
+            expected_fingerprint="fp", expected_generation="gen")
+
+
 def test_valid_reports_pass_gate():
-    assert assert_publishable(valid_report(), env=ON, expected_fingerprint="fp",
-                              expected_generation="gen") is None
+    assert assert_publishable(valid_report(), env=ON, **FULL) is None
     warn = valid_report(overall="PASS_WITH_WARNINGS",
                         checks=[_check(status="warning", severity="minor")])
-    assert assert_publishable(warn, env=ON, expected_fingerprint="fp",
-                              expected_generation="gen") is None
+    assert assert_publishable(warn, env=ON, **FULL) is None
     crit = _check(status="fail", severity="critical")
     bad = valid_report(overall="FAIL", checks=[crit], critical=[crit])
     with pytest.raises(QualityGateError):
-        assert_publishable(bad, env=ON, expected_fingerprint="fp",
-                           expected_generation="gen")  # honest FAIL still blocks
+        assert_publishable(bad, env=ON, **FULL)  # honest FAIL still blocks
 
 
 def test_quality_report_object_validates_via_to_dict():
@@ -487,3 +488,64 @@ def test_generation_mismatch_blocks():
     with pytest.raises(QualityGateError):
         assert_publishable(valid_report(generation="old"), env=ON,
                            expected_fingerprint="fp", expected_generation="new")
+
+
+# ------------------------- mandatory identity: no bypass --------------
+@pytest.mark.parametrize("bad_generation", [None, "", "   ", "<missing>", 7])
+def test_invalid_expected_generation_blocks(bad_generation):
+    """None, empty, sentinel or non-string generation can never skip the check."""
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON, expected_profile="shorts",
+                           expected_video_id="vid", expected_fingerprint="fp",
+                           expected_generation=bad_generation)
+
+
+@pytest.mark.parametrize("bad_report_generation", [None, "", "   "])
+def test_missing_report_generation_blocks(bad_report_generation):
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(generation=bad_report_generation), env=ON, **FULL)
+    report = valid_report()
+    del report["metadata"]["build_generation"]
+    with pytest.raises(QualityGateError):
+        assert_publishable(report, env=ON, **FULL)
+
+
+@pytest.mark.parametrize("missing", ["expected_profile", "expected_video_id"])
+def test_missing_identity_argument_blocks(missing):
+    kwargs = dict(FULL)
+    kwargs[missing] = None
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON, **kwargs)
+    kwargs[missing] = ""
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON, **kwargs)
+    del kwargs[missing]
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON, **kwargs)
+
+
+def test_wrong_profile_and_video_id_block_with_full_identity():
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(profile="longform"), env=ON, **FULL)
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(video_id="other"), env=ON, **FULL)
+
+
+def test_gate_off_ignores_missing_identity_arguments():
+    assert assert_publishable(valid_report(), env={}) is None
+    assert assert_publishable({}, env={"QUALITY_GATE": "0"}) is None
+    assert check_report_file("nope.json", env={}) is None
+
+
+def test_both_pipeline_callers_pass_full_identity():
+    """Source check: Shorts and long-form supply profile, id, fingerprint, token."""
+    import inspect
+
+    shorts_src = inspect.getsource(dm.post)
+    for token in ('expected_profile="shorts"', "expected_video_id=",
+                  "expected_fingerprint=", "expected_generation="):
+        assert token in shorts_src, token
+    long_src = inspect.getsource(long_video._assert_quality_gate)
+    for token in ('expected_profile="longform"', "expected_video_id=str(slug)",
+                  "expected_fingerprint=fp", "expected_generation="):
+        assert token in long_src, token
