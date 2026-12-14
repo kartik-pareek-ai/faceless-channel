@@ -1481,7 +1481,17 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     # Frames CPU-bound hain (har frame ek full Pillow render). Scenes ke
     # andar ke frames ko worker processes me baanto - long video ke hazaron
     # frames isi se bane the, iske bina render ghanton leta tha.
-    workers = int(os.environ.get("PAPER_WORKERS", "0") or 0)
+    # PAPER_WORKERS is the real setting. RENDER_WORKERS is the older name the
+    # workflow still sets for the studio renderer, so accept it as a fallback
+    # instead of silently ignoring it.
+    workers = 0
+    for _key in ("PAPER_WORKERS", "RENDER_WORKERS"):
+        try:
+            workers = int(os.environ.get(_key) or 0)
+        except ValueError:
+            workers = 0
+        if workers > 0:
+            break
     if workers <= 0:
         workers = max(1, min(4, os.cpu_count() or 2))
     pool = None

@@ -130,10 +130,21 @@ python -m autopost.paper docmachine/videos/<slug>            # full video
 python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
 ```
 
+## Tests
+
+Tests network band karke chalte hain (koi LLM, TTS, YouTube ya Instagram call nahi),
+aura koi API key ya `.env` nahi chahiye.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
 ## Cloud (roz wala asli system)
 
 - Repo: private GitHub repo, workflow `.github/workflows/daily-video.yml`.
-- Schedule: 4 slots a day (06:53, 10:47, 15:11, 19:43 IST). GitHub scheduled runs late aate hain ya drop ho jate hain, isliye extra slots. Din me upload phir bhi ek hi (state check). Buffer target 3 videos.
+- Schedule: 2 slots a day (06:53 IST aur 18:13 IST). GitHub scheduled runs late aate hain ya drop ho jate hain, isliye do slots. Din me upload phir bhi ek hi (state check). Buffer target 3 videos.
+- Job timeout 45 minutes. Upload privacy repo variable `YT_PRIVACY` se aati hai (default private).
 - Free plan: mahine me ~450 minutes lagte hain (limit ~2,000). Koi paisa nahi.
 - PC band ho tab bhi chalega. PC wala `FacelessCatchup` task iske saath band rakhna, warna duplicate upload ho sakta hai.
 - Poori details: `cloud/README.md`.
@@ -143,5 +154,5 @@ python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
 - **YouTube limit:** 100 upload/day per project, aur hum roz 1 hi upload karte hain.
 - **Instagram token:** ~60 din me expire hota hai (Feb 2027 tak valid hai), phir refresh karke `FACELESS_ENV` secret update karna padega.
 - **YouTube token:** upload chalta rahe to khud refresh hota rahega. Lambe failure par PC se naya `youtube_token.json` bana kar `YT_TOKEN_JSON` secret update karna padega.
-- **ElevenLabs:** free key par `402 paid_plan_required` aata hai isliye abhi Kokoro voice chal rahi hai. Key chal padi to ElevenLabs pehle try hoga, fail ho to Kokoro fallback.
+- **Voice:** default `VOICE_ENGINE=edge` (free edge-tts). `VOICE_ENGINE=dhvani` + `CONTENT_LANGUAGE=hindi` par Dhvani clone chalta hai. ElevenLabs/TTS_ENGINE sirf purane pipeline me hai.
 - **GitHub schedule:** kabhi 15 min – 2 ghante late ho sakta hai. Buffer (3 videos) isiliye rakha hai taaki din miss na ho.

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import time
@@ -43,6 +44,26 @@ POSTED_LOG = ROOT / "posted_log.json"
 # Inmein draw scenes nahi hain, isliye upload nahi honge. Nayi videos hamesha
 # fresh slug se banti hain, inhe ye affect nahi karta.
 SKIP_SLUGS = {"ganga-s-sacred-journey-20261212-174602"}
+
+
+class StateError(RuntimeError):
+    """State could not be saved. The run must not report success."""
+
+
+class PostedLogError(RuntimeError):
+    """posted_log.json could not be saved. A duplicate upload is possible."""
+
+
+class BuildFailure(RuntimeError):
+    """Every build attempt failed, so an empty buffer is not a success."""
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write a file in one step, so a crash never leaves half a JSON file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def _is_blacklisted(meta: dict) -> bool:
@@ -66,23 +87,36 @@ def _load_state() -> dict:
     # Primary: buffer_state.json (git committed hai, har run me).
     # Cache file ab nahi aata, lekin purana cache wali file backup hai.
     for path in (STATE_FILE, ROOT / ".buffer_state.cache.json"):
-        if path.exists():
-            try:
-                return json.loads(path.read_text(encoding="utf-8"))
-            except Exception:  # noqa: BLE001
-                continue
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"[state] {path.name} padha nahi gaya ({exc}); agla file try")
+            continue
+        if isinstance(data, dict):
+            return data
+        print(f"[state] {path.name} me dict nahi mila; ignore")
     return {}
 
 
 def _save_state(state: dict) -> None:
-    STATE_FILE.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    # Cache backup bhi likho (.buffer_state.cache.json), taaki purani
-    # cache-restore wali workflow runs me state kho na jaye.
+    """Save the state, or raise StateError.
+
+    Pehle ye chup-chaap fail hota tha, isliye run success dikhta tha jabki
+    last_upload_day save hi nahi hua tha (agle din duplicate upload ka khatra).
+    """
     try:
-        (ROOT / ".buffer_state.cache.json").write_text(
-            json.dumps(state, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+        _atomic_write(STATE_FILE, json.dumps(state, indent=2))
+    except OSError as exc:
+        raise StateError(f"state write failed ({STATE_FILE.name}): {exc}") from exc
+    # Cache backup bhi likho (.buffer_state.cache.json), taaki purani
+    # cache-restore wali workflow runs me state kho na jaye. Ye backup hai,
+    # isliye iska fail hona run nahi rokta.
+    try:
+        _atomic_write(ROOT / ".buffer_state.cache.json", json.dumps(state, indent=2))
+    except OSError as exc:
+        print(f"[state] warning: cache state backup failed: {exc}")
 
 
 VIDEOS_DIR = ROOT / "docmachine" / "videos"
@@ -109,10 +143,14 @@ def _post_error(meta: dict) -> str:
 
 def _posted_log() -> list[dict]:
     # posted_log.json git me durable hai; har upload yahi record hota hai.
-    try:
-        return json.loads(POSTED_LOG.read_text(encoding="utf-8")) if POSTED_LOG.exists() else []
-    except Exception:
+    if not POSTED_LOG.exists():
         return []
+    try:
+        data = json.loads(POSTED_LOG.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"[state] posted_log.json padha nahi gaya ({exc}); khaali list se shuru")
+        return []
+    return data if isinstance(data, list) else []
 
 
 def _record_posted(meta: dict) -> None:
@@ -137,9 +175,12 @@ def _record_posted(meta: dict) -> None:
             "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         })
     try:
-        POSTED_LOG.write_text(json.dumps(log, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+        _atomic_write(POSTED_LOG, json.dumps(log, indent=2, ensure_ascii=False))
+    except OSError as exc:
+        stage = "record_posted"
+        raise PostedLogError(
+            f"stage={stage} slug={slug}: posted_log.json write failed: {exc}"
+        ) from exc
 
 
 def _remove_posted_video(meta: dict) -> None:
@@ -314,6 +355,7 @@ def top_up(target: int | None = None) -> int:
     target = target or buffer_target()
     made = 0
     tries = 0
+    failures: list[str] = []
     resumed = _resume_pending_shorts()
     if resumed:
         print(f"[buffer] {resumed} pending video(s) resume ho gayi")
@@ -332,10 +374,15 @@ def top_up(target: int | None = None) -> int:
                 made += 1
 
         except Exception as exc:  # noqa: BLE001 - ek build fail ho to din ruke nahi
+            failures.append(f"{type(exc).__name__}: {exc}")
+            print(f"[buffer] build fail [{tries}] ({type(exc).__name__}: {exc}); agla try...")
 
-            print(f"[buffer] build fail ({exc}); agla try...")
-
-    print(f"[buffer] ready: {len(pending_videos())} unposted video(s) in buffer")
+    print(f"[buffer] ready: {len(pending_videos())} unposted video(s) in buffer "
+          f"(made {made}, failed {len(failures)})")
+    if made == 0 and failures:
+        # Khaali buffer success nahi hai: har build fail hua. Caller ise
+        # failure ki tarah dikhaye, warna ghante bhar ka run "pass" lagta hai.
+        raise BuildFailure(f"{len(failures)} build attempt(s) failed: {failures[-1]}")
     return made
 
 
@@ -390,9 +437,12 @@ def _maybe_weekly_learn(state: dict) -> None:
     print("[learn] weekly trial chal raha hai...")
     try:
         result = learn.run_trial_once()
-        print(f"[learn] winner={result.get('last_trial', {}).get('winner')}")
-    except Exception as exc:
-        print(f"[learn] trial fail (ignore): {exc}")
+    except Exception as exc:  # noqa: BLE001 - trial fail ho to catchup nahi rukta
+        # Date yahan update NAHI hoti: agar date likh di to agla trial 7 din
+        # baad hi chalega, chahe aaj kuch seekha hi na ho.
+        print(f"[learn] trial fail (last_learn_day same rahega): {type(exc).__name__}: {exc}")
+        return
+    print(f"[learn] winner={result.get('last_trial', {}).get('winner')}")
     state["last_learn_day"] = today.strftime("%Y-%m-%d")
     _save_state(state)
 
@@ -408,7 +458,17 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
     """
     if not pending_videos():
         print("[upload] buffer empty, pehle video banao")
-        top_up()
+        try:
+            top_up()
+        except BuildFailure as exc:
+            print(f"[buffer] top-up failed: {exc}")
+    # Privacy config ek hi jagah padho. Galat value ho to upload hi na karo.
+    try:
+        privacy = config.yt_privacy()
+    except ValueError as exc:
+        print(f"[upload] config error (stage=upload_prepare): {exc}")
+        return 2
+    print(f"[upload] youtube privacy: {privacy}")
     posted_any = False
     last_slug = ""
     failed: list[str] = []
@@ -418,9 +478,10 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
             continue
         print(f"[upload] {platform}: {meta.get('title')}")
         try:
-            result = dm_pipeline.post(meta, "public", platform == "youtube", platform == "instagram")
+            result = dm_pipeline.post(meta, privacy, platform == "youtube", platform == "instagram")
         except Exception as exc:  # noqa: BLE001 - ek file ki galti se din ruke nahi
-            print(f"[upload] {platform} crash: {exc}")
+            print(f"[upload] {platform} crash (slug={meta.get('slug')}): "
+                  f"{type(exc).__name__}: {exc}")
             continue
         if _platform_done(result, platform):
             _record_posted(result)
@@ -434,7 +495,7 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
                 print(f"[upload] {platform} done, doosra platform pending — video rakhi")
         else:
             failed.append(platform)
-            print(f"[upload] {platform} fail, agle run par dobara: {_post_error(result)}")
+            print(f"[upload] {platform} fail (slug={meta.get('slug')}), agle run par dobara: {_post_error(result)}")
     # Fail wala platform yaad rakho: shaam wale slot me sirf wahi dobara try hoga.
     if failed:
         state["fail_day"] = today_key
@@ -525,6 +586,16 @@ def _maybe_weekly_long() -> None:
 
 
 
+def _top_up_safe() -> bool:
+    """Top up the buffer. True on success, False when every build failed."""
+    try:
+        top_up()
+    except BuildFailure as exc:
+        print(f"[buffer] top-up failed: {exc}")
+        return False
+    return True
+
+
 def catchup() -> int:
     """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
     state = _load_state()
@@ -542,13 +613,13 @@ def catchup() -> int:
     if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
         _retry_failed_today(state, today_key)
-        top_up()
+        ok = _top_up_safe()
         _maybe_weekly_long()
-        return 0
+        return 0 if ok else 1
     code = _upload_day(state, today_key)
-    top_up()
+    ok = _top_up_safe()
     _maybe_weekly_long()
-    return code
+    return code or (0 if ok else 1)
 
 
 def tick(force: bool = False) -> int:
@@ -624,7 +695,13 @@ def main(argv: list[str] | None = None) -> int:
     p_loop.set_defaults(func=lambda a: loop())
 
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (StateError, PostedLogError) as exc:
+        # State likha nahi gaya: run ko fail dikhao, warna agla run duplicate
+        # upload kar sakta hai.
+        print(f"[scheduler] FATAL {type(exc).__name__}: {exc}")
+        return 1
 
 
 if __name__ == "__main__":

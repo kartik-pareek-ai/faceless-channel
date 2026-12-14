@@ -1,0 +1,70 @@
+"""Shared test setup: isolated files, no network, no credentials, no uploads.
+
+The whole suite must run on a machine with no API keys and no .env file.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+# Defaults that the daily pipeline would normally get from .env.
+os.environ.setdefault("CONTENT_LANGUAGE", "english")
+os.environ.setdefault("VOICE_ENGINE", "edge")
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Any real socket call fails, so a test can never reach an API or upload."""
+
+    def _blocked(*args, **kwargs):
+        raise RuntimeError("network is blocked in tests")
+
+    monkeypatch.setattr(socket.socket, "connect", _blocked)
+    monkeypatch.setattr(socket.socket, "connect_ex", _blocked)
+    monkeypatch.setattr(socket, "create_connection", _blocked)
+
+
+def make_ready_video(root: Path, slug: str, posted: dict | None = None,
+                     title: str | None = None, folder: str = "ready") -> dict:
+    """Create ready/<slug>/ with meta.json and a small fake mp4."""
+    ready = root / folder / slug
+    ready.mkdir(parents=True, exist_ok=True)
+    video = ready / f"{slug}.mp4"
+    video.write_bytes(b"\x00" * 128)
+    meta = {
+        "slug": slug,
+        "title": title or slug.replace("-", " "),
+        "video": str(video),
+        "posted": posted or {},
+        "created": "2026-12-14 00:00:00",
+    }
+    (ready / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return meta
+
+
+@pytest.fixture
+def buffer(tmp_path, monkeypatch):
+    """Isolated ready folder, videos folder, state file and posted log."""
+    from autopost import scheduler
+
+    ready = tmp_path / "ready"
+    videos = tmp_path / "videos"
+    ready.mkdir()
+    videos.mkdir()
+    monkeypatch.setattr(scheduler, "ROOT", tmp_path)
+    monkeypatch.setattr(scheduler, "READY", ready)
+    monkeypatch.setattr(scheduler, "VIDEOS_DIR", videos)
+    monkeypatch.setattr(scheduler, "STATE_FILE", tmp_path / "buffer_state.json")
+    monkeypatch.setattr(scheduler, "POSTED_LOG", tmp_path / "posted_log.json")
+    monkeypatch.setattr(scheduler, "SKIP_SLUGS", set())
+    monkeypatch.setenv("YT_PRIVACY", "private")
+    return tmp_path

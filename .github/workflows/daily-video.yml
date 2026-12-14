@@ -43,10 +43,17 @@ concurrency:
 jobs:
   video:
     runs-on: ubuntu-latest
+    # Ek run normally ~6 min leta hai. 45 min ka hard stop stuck render/upload
+    # ko band karta hai, taaki runner pool aur free minutes na jayein.
+    timeout-minutes: 45
     env:
       PYTHONUTF8: "1"
       BUFFER_TARGET: "3"
       RENDER_WORKERS: "2"
+      PAPER_WORKERS: "2"
+      # Upload privacy. Repo variable YT_PRIVACY set hona chahiye (public/unlisted/private).
+      # Variable na ho to private: galti se public upload na ho.
+      YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
       PYTHONPATH: ${{ github.workspace }}
       HF_HOME: ${{ github.workspace }}/.cache/huggingface
       DHVANI_MODEL_DIR: ${{ github.workspace }}/cache/dhvani_repo
