@@ -12,14 +12,21 @@ atomic JSON report and returns an overall status:
 The publishing gate is separate and disabled by default. See ``gate.py``.
 """
 from .evaluator import evaluate_video, evaluate_script
-from .gate import QualityGateError, assert_publishable
+from .evaluator import artifact_fingerprint, begin_quality_build, invalidate_old_report, read_generation
+from .gate import QualityGateError, assert_publishable, check_report_file, validate_report
 from .models import CheckResult, QualityReport
 
 __all__ = [
     "CheckResult",
     "QualityGateError",
     "QualityReport",
+    "artifact_fingerprint",
     "assert_publishable",
+    "check_report_file",
+    "begin_quality_build",
+    "invalidate_old_report",
+    "read_generation",
+    "validate_report",
     "evaluate_script",
     "evaluate_video",
 ]

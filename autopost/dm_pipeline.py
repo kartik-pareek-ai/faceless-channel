@@ -476,6 +476,15 @@ def resume_build(vdir) -> dict:
     }
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     READY.mkdir(parents=True, exist_ok=True)
+    # Quality report (Phase 7): read-only; failure never fails the build.
+    try:
+        from .quality_engine import evaluate_video as _q_eval
+        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        _q_begin(vdir)  # fresh generation token; stale report removed
+        _q_eval(vdir, fmt="shorts", video=video)
+    except Exception as _qexc:  # noqa: BLE001
+        print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+
     dest = READY / slug
     if dest.exists():
         shutil.rmtree(dest)
@@ -688,6 +697,17 @@ def build(topic: str | None = None, style: str = "") -> dict:
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
     _pack_started = time.perf_counter()
+    # Quality report (Phase 7): read-only evaluation of the built folder.
+    # A report failure must never fail a good render; the gate (when on)
+    # still blocks at publish time from this file.
+    try:
+        from .quality_engine import evaluate_video as _q_eval
+        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        _q_begin(vdir)  # fresh generation token; stale report removed
+        _q_eval(vdir, fmt="shorts", video=video)
+    except Exception as _qexc:  # noqa: BLE001
+        print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+
     READY.mkdir(parents=True, exist_ok=True)
     dest = READY / slug
     if dest.exists():
@@ -753,6 +773,30 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
             video = found[0]
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
+    if to_youtube or to_instagram:
+        # Quality gate (Phase 7): off by default. When on, the ready-folder
+        # report must be structurally valid, for this profile, this slug
+        # and this exact file (fingerprint). Anything else blocks here,
+        # before any platform call; the ready folder is kept.
+        from .quality_engine.gate import check_report_file as _q_check
+        from .quality_engine.profiles import gate_enabled as _q_gate_on
+        from .quality_engine.evaluator import artifact_fingerprint as _q_fp
+        from .quality_engine.evaluator import read_generation as _q_gen
+        from .quality_engine.gate import QualityGateError as _QGE
+        _qdir = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
+        try:
+            _qfp = _q_fp(video)
+        except OSError as _qexc:
+            if _q_gate_on():
+                raise _QGE(f"could not fingerprint the file being published: {_qexc}") from _qexc
+            _qfp = None
+        _qgen = _q_gen(_qdir)
+        _q_check(_qdir / "quality_report.json",
+                 expected_profile="shorts",
+                 expected_video_id=str(meta.get("slug") or video.stem),
+                 expected_fingerprint=_qfp,
+                 expected_generation=_qgen if _qgen is not None else "<missing>")
+
     title = meta["title"]
     if "#shorts" not in title.lower():
         title = f"{title} #Shorts"

@@ -317,6 +317,35 @@ before upload on a FAIL report. The default is off, so dm_pipeline and
 long_video upload behaviour is unchanged. `YT_PRIVACY=public` and all
 schedules are untouched.
 
+Wiring (final integration review): `dm_pipeline.build`/`resume_build`
+and `long_video` build now run the evaluator after rendering and copy
+`quality_report.json` into the ready folder. `dm_pipeline.post` and
+`long_video._upload_long_meta` check that ready-folder report before
+any platform call; when the gate is on, a FAIL, missing, or unreadable
+report blocks the upload and keeps the files. A report failure during
+build never fails a good render.
+
+Gate safety (PR #50 review): with `QUALITY_GATE=1` the report is
+validated before it can allow anything. Required fields (`video_id`,
+`profile`, `evaluated_at`, `evaluator_version`, `overall_status`,
+`checks`, `critical_failures`) must exist and be well-formed; status
+must be PASS, PASS_WITH_WARNINGS or FAIL; profile, slug and an
+artifact fingerprint must match the file being published. PASS with a
+non-pass check, or any critical failure under a non-FAIL status, blocks.
+Each build starts a fresh quality generation: `begin_quality_build`
+writes a new random token to `.quality_generation` first, then removes
+the old report and checks that it is gone. If removal cannot be proved,
+evaluation is skipped and the gate blocks. The evaluator stamps the
+report with `build_generation` and `artifact_fingerprint`; the gate
+requires both, so a stale PASS from an earlier build can never authorize
+a rebuilt file. The fingerprint, profile, video ID and build generation
+are all mandatory when the gate is on: no identity value may be omitted
+or empty, and there is no bypass. A missing, unreadable or mismatched
+file blocks before any platform call (missing readiness file, hashing
+error, missing or mismatched token, or mismatched fingerprint). The
+fingerprint streams the file in 64 KiB chunks (content hash plus size),
+never loading it whole.
+
 Limitations: no frame sampling, so visual QA is metadata-only; loudness
 is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene
 measurement; ffprobe-less runs skip post-render measurements instead

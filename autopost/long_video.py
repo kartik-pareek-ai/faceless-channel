@@ -270,10 +270,24 @@ def build_weekly_long() -> dict | None:
             voice_long(vdir)
         with timings.stage("long_render"):
             out = build_mp4(vdir, out_name=f"{slug}.mp4")
+        # Quality report (Phase 7): read-only; failure never fails the build.
+        try:
+            from .quality_engine import evaluate_video as _q_eval
+            from .quality_engine.evaluator import begin_quality_build as _q_begin
+            _q_begin(vdir)  # fresh generation token; stale report removed
+            _q_eval(vdir, fmt="longform", video=out)
+        except Exception as _qexc:  # noqa: BLE001
+            print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
         with timings.stage("long_ready_copy"):
             dest = READY / "long" / slug
             dest.mkdir(parents=True, exist_ok=True)
             shutil.copy(out, dest / out.name)
+            _qrep = vdir / "quality_report.json"
+            _qgen = vdir / ".quality_generation"
+            if _qrep.is_file():
+                shutil.copy(_qrep, dest / "quality_report.json")
+            if _qgen.is_file():
+                shutil.copy(_qgen, dest / ".quality_generation")
         # Timings go in after the copy stage closes, so they include it.
         meta = {
             "topic": topic, "slug": slug, "title": script["title"],
@@ -449,6 +463,50 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
         _clean_ready(base, slug)
     return blocked, resolved
 
+def _assert_quality_gate(base, slug) -> None:
+    """Run the Phase 7 publishing gate against the ready folder.
+
+    The gate is off by default, so this is a no-op in normal runs. When
+    QUALITY_GATE is on, the ready-folder report must be structurally
+    valid and bound to this profile, slug and exact file fingerprint;
+    anything else blocks before any intent is written. Report files are
+    read as-is; nothing is rewritten.
+    """
+    from .quality_engine.evaluator import artifact_fingerprint, read_generation
+    from .quality_engine.gate import QualityGateError, check_report_file
+    from .quality_engine.profiles import gate_enabled
+
+    video = _ready_video_or_none(base, slug)
+    if video is None:
+        if gate_enabled():
+            raise QualityGateError(
+                "quality gate is on but the ready video file was not found")
+        return
+    try:
+        fp = artifact_fingerprint(video)
+    except OSError as exc:
+        if gate_enabled():
+            raise QualityGateError(
+                f"could not fingerprint the file being published: {exc}") from exc
+        return
+    _gen = read_generation(Path(base))
+    check_report_file(Path(base) / "quality_report.json",
+                      expected_profile="longform",
+                      expected_video_id=str(slug),
+                      expected_fingerprint=fp,
+                      expected_generation=_gen if _gen is not None else "<missing>")
+
+
+def _ready_video_or_none(base, slug):
+    """The ready mp4 for ``slug`` if it exists, else None (gate identity)."""
+    base = Path(base)
+    cand = base / f"{slug}.mp4"
+    if cand.is_file():
+        return cand
+    found = sorted(base.glob("*.mp4")) if base.exists() else []
+    return found[0] if len(found) == 1 else None
+
+
 def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None,
                       state: dict | None = None, timings=None) -> dict:
     """Upload one ready long video at most once.
@@ -514,6 +572,7 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
             f"(status={rec.get('status')}). No new upload. Check the channel and the "
             f"receipt, then set uploads[{slug}].status to uploaded in {state_file.name}.")
 
+    _assert_quality_gate(base, slug)  # Quality gate: blocks before intent/upload when on
     video = _ready_video(meta, base, slug)
     now = datetime.now()
     intent = {"slug": slug, "title": title, "video": str(video),
