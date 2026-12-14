@@ -100,13 +100,46 @@ def chapter_script() -> dict:
 
 def assert_boundary_cards(chapters: list[dict]) -> None:
     assert chapters[0]["scenes"][0]["show"]["t"] == "title"
-    for chapter in chapters[1:]:
+    for index, chapter in enumerate(chapters[1:], start=2):
         assert chapter["scenes"][0]["show"]["t"] == "big"
-    for chapter in chapters[:-1]:
+        assert chapter["scenes"][0]["show"]["n"] == index
+    for index, chapter in enumerate(chapters[:-1], start=1):
         assert chapter["scenes"][-1]["show"]["t"] == "big"
+        assert chapter["scenes"][-1]["show"]["n"] == index + 1
     assert chapters[-1]["scenes"][-1]["show"]["t"] == "end"
     assert all(sc["show"]["t"] != "end"
                for chapter in chapters[:-1] for sc in chapter["scenes"])
+
+
+def test_part_numbers_follow_every_transition():
+    chapters = chapter_script()["chapters"]
+    assert [ch["scenes"][-1]["show"].get("n") for ch in chapters[:-1]] == [2, 3, 4, 5]
+    assert [ch["scenes"][0]["show"].get("n") for ch in chapters[1:]] == [2, 3, 4, 5]
+    # A closing card and the next chapter's opening card carry the same number.
+    for left, right in zip(chapters[:-1], chapters[1:]):
+        assert left["scenes"][-1]["show"]["n"] == right["scenes"][0]["show"]["n"]
+
+
+def test_wrong_part_numbers_are_corrected_and_titles_kept():
+    chapters = [
+        {"title": f"chapter {i + 1}", "scenes": [
+            {"say": f"Line {i}-{j}.", "show": {"t": "big", "n": 99,
+                                                 "title": f"Chapter {i + 1}"}}
+            for j in range(3)]}
+        for i in range(5)
+    ]
+    long_director.apply_chapter_boundaries(chapters, "A test topic")
+    assert [ch["scenes"][0]["show"]["n"] for ch in chapters[1:]] == [2, 3, 4, 5]
+    assert [ch["scenes"][-1]["show"]["n"] for ch in chapters[:-1]] == [2, 3, 4, 5]
+    assert chapters[1]["scenes"][0]["show"]["title"] == "Chapter 2"
+
+
+def test_intermediate_end_card_becomes_the_next_part():
+    chapters = chapter_script()["chapters"]
+    chapters[0]["scenes"][3]["show"] = {"t": "end", "title": "Follow for more"}
+    long_director.apply_chapter_boundaries(chapters, "A test topic")
+    assert chapters[0]["scenes"][3]["show"]["t"] == "big"
+    assert chapters[0]["scenes"][3]["show"]["n"] == 2
 
 
 class TestVisualStagesKeepTheBoundaries:
@@ -185,6 +218,20 @@ def test_both_fallbacks_fill_a_chapter(ci):
         assert chapter[-1]["show"]["t"] == ("end" if ci == 4 else "big")
         if ci != 4:
             assert all(sc["show"]["t"] != "end" for sc in chapter)
+        # The PART cards carry the chapter's own place in the video.
+        if ci > 0:
+            assert chapter[0]["show"]["n"] == ci + 1        # PART 2 .. PART 5
+        if ci < 4:
+            assert chapter[-1]["show"]["n"] == ci + 2       # next part
+
+
+def test_fallback_knows_its_place_in_a_shorter_plan():
+    last = long_director.fallback_chapter_scenes_en("A test topic", 2, 3)
+    assert last[-1]["show"]["t"] == "end"
+    middle = long_director.fallback_chapter_scenes("A test topic", 1, 3)
+    assert middle[0]["show"]["t"] == "big"
+    assert middle[0]["show"]["n"] == 2
+    assert middle[-1]["show"]["n"] == 3
 
 
 class TestLlmChapterBoundaries:

@@ -176,9 +176,10 @@ def apply_chapter_boundaries(chapters: list[dict], topic: str = "",
                              start: int = 0, total: int | None = None) -> list[dict]:
     """Give every chapter its opening and closing card. Only ``show`` changes.
 
-    Chapter 1 opens on the title card; chapters 2-5 open on a PART card.
-    Chapters 1-4 close on a PART card; the last chapter closes on the end card,
-    and it is the only chapter that may show an end card at all.
+    Chapter 1 opens on the title card; chapters 2-5 open on PART 2 to PART 5.
+    Chapters 1-4 close on a PART card that names the NEXT chapter, so chapter 1
+    closes on PART 2 and chapter 2 opens on PART 2. The last chapter closes on
+    the end card, and it is the only chapter that may show an end card at all.
 
     ``start`` and ``total`` let one chapter be fixed on its own, like a
     fallback chapter, and still know its place in the video.
@@ -193,18 +194,27 @@ def apply_chapter_boundaries(chapters: list[dict], topic: str = "",
         scenes = [sc for sc in (ch.get("scenes") or []) if isinstance(sc, dict)]
         if not scenes:
             continue
-        # A follow card in the middle of the story becomes a part card.
+        for sc in (scenes[0], scenes[-1]):
+            sc.setdefault("show", {})
+        # A follow card in the middle of the story becomes a part card that
+        # announces the next chapter.
         if not is_final:
             for sc in scenes:
                 if (sc.get("show") or {}).get("t") == "end":
-                    sc["show"] = _big_card(ci + 1)
-        for sc in (scenes[0], scenes[-1]):
-            sc.setdefault("show", {})
-        if scenes[0]["show"].get("t") != ("title" if ci == 0 else "big"):
-            scenes[0]["show"] = _title_card(topic) if ci == 0 else _big_card(ci + 1, scenes[0]["show"])
+                    sc["show"] = _big_card(ci + 2)
+        want_first = "title" if ci == 0 else "big"
+        if scenes[0]["show"].get("t") != want_first:
+            scenes[0]["show"] = (_title_card(topic) if ci == 0
+                                  else _big_card(ci + 1, scenes[0]["show"]))
+        elif want_first == "big":
+            scenes[0]["show"]["n"] = ci + 1
         want_last = "end" if is_final else "big"
         if scenes[-1]["show"].get("t") != want_last:
-            scenes[-1]["show"] = _end_card() if is_final else _big_card(ci + 1, scenes[-1]["show"])
+            scenes[-1]["show"] = (_end_card() if is_final
+                                   else _big_card(ci + 2, scenes[-1]["show"]))
+        elif want_last == "big":
+            # The closing card names the next chapter: chapter 1 closes on PART 2.
+            scenes[-1]["show"]["n"] = ci + 2
     return chapters
 
 
