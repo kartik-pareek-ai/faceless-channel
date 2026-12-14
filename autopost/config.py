@@ -62,6 +62,14 @@ def language() -> str:
     return get("CONTENT_LANGUAGE", "english").lower()
 
 
+def hindi_mode() -> bool:
+    """Hindi script plus the Dhvani clone only when both settings match.
+
+    Default stays English script with edge-tts voice: faster and free.
+    """
+    return language() == "hindi" and get("VOICE_ENGINE", "edge").lower() == "dhvani"
+
+
 def voice() -> str:
     configured = get("TTS_VOICE")
     if configured:

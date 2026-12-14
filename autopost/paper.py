@@ -6,7 +6,7 @@ paper cards, tape strips, halftone dots, ink-wash shapes, one crimson accent
 and big condensed type. Everything is drawn in code with Pillow, so no
 network, no paid key and no browser is needed.
 
-Voice is Dhvani clone (Version A): ``dm_pipeline.voice_scenes``
+Voice is shared code (``autopost.voice.speak_scenes``)
 writes ``voice/NNN.wav`` + ``voice/NNN.json`` and this module fits the picture
 and the captions to those word timings.
 
@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-from . import motion_presets, sketch
+from . import motion_presets, pacing, sketch
 
 W, H = 1080, 1920
 FPS = 30
@@ -1291,6 +1291,7 @@ def _render_frame(job) -> None:
 # --------------------------------------------------------------------- timeline
 def timeline(vdir: Path) -> dict:
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
+    pace = pacing.from_script(script)
     scenes, t, n = [], 0.0, 0
     for ch in script.get("chapters", []):
         for sc in ch.get("scenes", []):
@@ -1303,12 +1304,12 @@ def timeline(vdir: Path) -> dict:
                 data = json.loads(vf.read_text(encoding="utf-8"))
                 dur_v = float(data.get("dur") or 0)
                 words = [{"w": str(w.get("w") or w.get("text") or ""),
-                            "s": round(float(w.get("s") or w.get("start") or 0) + LEAD, 3),
-                            "e": round(float(w.get("e") or w.get("end") or 0) + LEAD, 3)}
+                            "s": round(float(w.get("s") or w.get("start") or 0) + pace.lead, 3),
+                            "e": round(float(w.get("e") or w.get("end") or 0) + pace.lead, 3)}
                          for w in (data.get("words") or []) if isinstance(w, dict)]
             elif say:
                 dur_v = len(say.split()) / 2.6
-            dur = max(MIN_DUR, LEAD + dur_v + PAUSE)
+            dur = max(pace.min_scene, pace.lead + dur_v + pace.pause)
             scenes.append({"id": sid, "say": say, "show": sc.get("show") or {}, "start": round(t, 3),
                            "dur": round(dur, 3), "words": words})
             t += dur

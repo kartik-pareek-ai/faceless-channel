@@ -61,6 +61,28 @@ def chat_any(prompt: str) -> str:
             last = exc
             print(f"[llm] {name} ({model}) failed: {exc}")
     raise RuntimeError(f"koi LLM provider kaam nahi kiya (last: {last})")
+def chat_json(prompt: str) -> dict:
+    """Ask the providers in order for one JSON object and parse it.
+
+    Same provider order as ``chat_any``. Raises when no key works, so the
+    caller can fall back to its own safe template.
+    """
+    providers = _providers()
+    if not providers:
+        raise RuntimeError("koi LLM API key set nahi hai (.env check karo)")
+    last = None
+    for name, url, key, model, headers in providers:
+        try:
+            text = _chat(url, key, model, prompt, headers)
+            if not isinstance(text, str):
+                return text if isinstance(text, dict) else {}
+            return _extract_json(text)
+        except Exception as exc:  # noqa: BLE001 - try the next provider
+            last = exc
+            print(f"[llm] {name} ({model}) failed: {exc}")
+    raise RuntimeError(f"no LLM key worked (last: {last})")
+
+
 SYSTEM = """IF language is hindi: har "say"/"lines" value SHUDDH HINDI Devanagari me likho, English sentence kabhi nahi. You write scripts for faceless vertical short videos (YouTube Shorts and Instagram Reels).
 You always answer with one JSON object and nothing else. No markdown, no comments."""
 PROMPT_TEMPLATE = """Topic: {topic}
