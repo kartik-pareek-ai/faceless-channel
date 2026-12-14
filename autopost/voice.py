@@ -75,41 +75,37 @@ def make_sidecar(vout: Path, sid: str, say_clean: str, engine: str) -> bool:
     (vout / f"{sid}.txt").write_text(f"{engine}|{say_clean}", encoding="utf-8")
     return True
 
-def synth_edge(text: str, out_wav: Path, voice: str, rate: str = "+8%") -> list | None:
-    """edge-tts se scene banao: real WordBoundary timings ke saath wav.
-    Success par words list, fail par None. Dhvani se ~50x tez."""
-    import asyncio
-    import edge_tts
-    mp3 = out_wav.with_suffix(".mp3")
+def synth_edge(text: str, out_wav: Path, voice: str, rate: str = "+8%",
+               settings=None, telemetry: dict | None = None,
+               cache_dir=None) -> list | None:
+    """One scene through the Phase 5 engine. Words list, or None on failure.
 
-    async def run():
-        comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
-        words = []
-        with open(mp3, "wb") as fh:
-            async for chunk in comm.stream():
-                kind = chunk.get("type")
-                if kind == "audio":
-                    fh.write(chunk["data"])
-                elif kind == "WordBoundary":
-                    words.append({
-                        "w": chunk["text"],
-                        "s": round(chunk["offset"] / 10_000_000, 3),
-                        "e": round((chunk["offset"] + chunk["duration"]) / 10_000_000, 3),
-                    })
-        return words
+    Kept as the compatibility entry point: ``voice.py`` and older callers use
+    this signature. The engine handles text preparation, segmentation,
+    retries, validation, caching and atomic writes; this wrapper only maps
+    the result back to the old contract (words, or None when it failed).
+    ``settings``/``cache_dir`` let tests inject a fake transport and cache.
+    """
+    from . import voice_engine
 
+    if settings is None:
+        settings = voice_engine.load_settings()
+        settings.voice = voice
+        settings.rate = rate
+    cache = None
+    if cache_dir is not None:
+        cache = voice_engine.VoiceCache(Path(cache_dir))
     try:
-        words = asyncio.run(run())
-        if not mp3.exists() or mp3.stat().st_size < 500 or not words:
-            return None
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(mp3),
-                        "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(out_wav)],
-                       check=True, capture_output=True)
-        mp3.unlink(missing_ok=True)
-        return words if out_wav.exists() and out_wav.stat().st_size > 1000 else None
-    except Exception as exc:  # noqa: BLE001
-        print(f"[voice] edge-tts fail: {exc}")
+        result = voice_engine.synthesize_segment(text, Path(out_wav), settings,
+                                                 cache=cache, telemetry=telemetry)
+    except voice_engine.VoiceError as exc:
+        print(f"[voice] edge-tts fail ({exc.reason}): {exc}")
+        if telemetry is not None:
+            telemetry["failed"] = telemetry.get("failed", 0) + 1
+            telemetry.setdefault("failures", []).append(
+                {"stage": "voice_synthesis", "error": exc.reason})
         return None
+    return result.words
 
 def engine() -> str:
     """Engine that ``speak_scenes()`` will really use: "edge" or "dhvani".
@@ -133,15 +129,23 @@ def speak_scenes(vdir: Path) -> None:
     from .tts import _estimate_words
     def _sidecar(sid: str, say_clean: str, wav: Path, engine: str,
                  words: list | None = None) -> bool:
-        probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-             "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
-            capture_output=True, text=True,
-        )
-        try:
-            dur = float(probe.stdout.strip())
-        except ValueError:
-            dur = max(1.0, len(say_clean.split()) / 2.2)
+        # Phase 5: use the measured duration from the engine when available;
+        # the words/-estimate fallback stays only for the Dhvani path.
+        dur = None
+        if words is not None:
+            from .voice_engine import probe_duration
+
+            dur = probe_duration(wav)
+        if dur is None:
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                 "-of", "default=noprint_wrappers=1:nokey=1", str(wav)],
+                capture_output=True, text=True,
+            )
+            try:
+                dur = float(probe.stdout.strip())
+            except ValueError:
+                dur = max(1.0, len(say_clean.split()) / 2.2)
         data = {"dur": round(dur, 3),
                 "words": words if words is not None else _estimate_words(say_clean, dur)}
         (vout / f"{sid}.json").write_text(json.dumps(data), encoding="utf-8")
@@ -162,16 +166,31 @@ def speak_scenes(vdir: Path) -> None:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return
     if engine() == "edge":
-        ev = config.voice()
+        # Phase 5: shared engine settings (one voice, configured rate/pitch/
+        # volume, bounded timeout/retries) + a validated on-disk cache. One
+        # telemetry dict collects attempts, retries, cache hits/misses and
+        # validation failures for the whole script, then is printed once.
+        from . import voice_engine
+
+        settings = voice_engine.load_settings()
+        ev = settings.voice
+        telemetry = voice_engine.new_telemetry()
+        cache = voice_engine.VoiceCache(
+            settings.cache_dir or (config.ROOT / "voice_cache"))
+        cache.cleanup_stale()
         for job in jobs:
             sid = job["id"]
             out_wav = vout / f"{sid}.wav"
             print(f"[voice] {sid} edge-tts ({ev}): {job['text'][:48]}...")
-            words = synth_edge(job["text"], out_wav, ev)
+            words = synth_edge(job["text"], out_wav, ev, rate=settings.rate,
+                               settings=settings, telemetry=telemetry,
+                               cache_dir=settings.cache_dir or cache.dir)
             if words is not None:
                 _sidecar(sid, job["text"], out_wav, f"edge:{ev}", words=words)
             else:
                 print(f"[voice] {sid} edge-tts fail")
+        print(f"[voice] telemetry: {telemetry}")
+        script["voice_telemetry"] = telemetry
     else:
         for job in jobs:
             sid = job["id"]

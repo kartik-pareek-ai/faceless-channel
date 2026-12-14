@@ -19,6 +19,7 @@ autopost/
   dm_pipeline.py          Shorts build / resume / publish
   long_video.py           long build, upload, long_state.json
   voice.py                scene voiceover (Edge TTS, Dhvani kept as is)
+  voice_engine.py         Phase 5: shared Edge TTS primitives (prep, cache, validate)
   scene_schema.py         scene JSON cleaning for the paper renderer
   scene_fields.py         one line of narration text: clean, short, find a year
   director_notes.py       owner lessons, design queue, quality-coach notes
@@ -46,7 +47,7 @@ autopost/
 | Vertical compositions | `shorts/layouts.py` |
 | Visual metadata rules (focus, motion, transition) | `visual/composition.py` |
 | Landscape/portrait frame size | `paper.set_canvas` (one caller each) |
-| Voiceover and word timings | `voice.py` |
+| Voiceover and word timings | `voice.py` (Edge path delegates to `voice_engine.py`) |
 | Research questions, sources, claims, brief | `research_engine/` |
 | Topic pool and used-topic files | `research.py` (unchanged) |
 | Scene field cleaning | `scene_schema.py` |
@@ -196,3 +197,42 @@ or JS-only pages (recorded as failed retrievals, never invented); primary-vs
 round-robin bookkeeping, not semantic placement; contradiction detection is
 a conservative numeric-overlap heuristic; Tavily/Brave paths are implemented
 but unexercised without keys.
+
+## Voice engine (Phase 5)
+
+`autopost/voice_engine.py` is the shared Edge TTS layer both pipelines use
+through `voice.speak_scenes`. Edge TTS and the English voice stay the only
+production configuration; the Dhvani path in `voice.py` is unchanged.
+
+- **Configuration:** one shared `VoiceSettings` (voice from `TTS_VOICE`,
+  default `en-IN-PrabhatNeural`; `TTS_RATE`/`TTS_PITCH`/`TTS_VOLUME` validated
+  with safe defaults; `TTS_TIMEOUT`, `TTS_RETRIES`, `TTS_RETRY_DELAY` clamped).
+  See `.env.example`.
+- **Text preparation:** deterministic and conservative — whitespace, leftover
+  emotion tags, abbreviations (`Dr.` -> `Doctor`), `$`/`%`/`&`, times, decimals,
+  and numbers/years become spoken words. The script text is never changed;
+  only the spoken copy is prepared. Optional owner pronunciations come from
+  `VOICE_PRONUNCIATIONS` (`Wrong=Right;...`); nothing is guessed.
+- **Segmentation:** long narration splits at sentence boundaries first, then
+  at commas/semicolons, then spaces. Words are never cut and order is kept.
+- **Validation:** generated audio must exist, pass a size floor, decode, and
+  have a measured ffprobe duration in a sane words-per-second range before
+  it counts as success. Durations are measured, never invented; the Dhvani
+  estimate fallback stays only for that path.
+- **Cache:** `voice_cache/` (or `VOICE_CACHE_DIR`), keyed by
+  voice+rate+pitch+volume+prepared text. Writes are atomic (temp + replace),
+  reads are validated, corrupt entries are dropped, failed audio is never
+  cached. Stale temp files are cleaned on each run.
+- **Retries/failure:** transient network/service/timeout errors retry with
+  bounded backoff; empty or invalid audio fails with a machine-readable
+  reason and leaves no stale wav behind, so a failed scene cannot look
+  finished. Per-script telemetry (attempts, retries, cache hits/misses,
+  validation failures, total duration, seconds) is printed and stored on
+  `script["voice_telemetry"]`.
+- **Synchronization:** scenes keep their order in both formats; long-form
+  chapter/scene order and opening/closing cards are untouched. Sidecars keep
+  the measured duration and word timings the renderers already read.
+
+Resource use is bounded: one sequential Edge TTS call at a time, capped
+segment/text sizes, temp files under the scene folder removed on success or
+failure. No heavyweight model and no GPU dependency were added.

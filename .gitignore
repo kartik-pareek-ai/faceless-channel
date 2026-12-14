@@ -27,3 +27,6 @@ parts/
 final.wav
 
 research_cache/
+
+# Edge TTS cache (Phase 5): regenerated audio, never committed.
+voice_cache/
