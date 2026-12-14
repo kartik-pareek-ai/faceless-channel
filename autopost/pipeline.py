@@ -142,11 +142,13 @@ def _load_meta(meta: dict) -> dict:
     return json.loads(Path(meta).read_text(encoding="utf-8")) if isinstance(meta, str) else meta
 
 
-def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instagram: bool = True) -> dict:
+def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_instagram: bool = True) -> dict:
     meta = _load_meta(meta)
     video = Path(meta["video"])
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
+    # None = YT_PRIVACY (default private). Galat value upload se pehle pakdo.
+    privacy = privacy or config.yt_privacy()
 
     title = meta["title"]
     if "#shorts" not in title.lower():

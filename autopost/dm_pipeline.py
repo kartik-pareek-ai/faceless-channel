@@ -1275,8 +1275,8 @@ def resume_build(vdir) -> dict:
     meta["ready_dir"] = str(dest)
     try:
         (dest / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+    except OSError as exc:
+        print(f"[dm] ready meta save failed (stage=resume_build slug={slug}): {exc}")
     return meta
 
 
@@ -1634,7 +1634,7 @@ def _persist_meta(meta: dict, video: Path) -> None:
             print(f"[dm] meta save failed (stage=post slug={slug}): {exc}")
 
 
-def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instagram: bool = True) -> dict:
+def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_instagram: bool = True) -> dict:
     """Upload a built video. Reuses autopost.youtube / autopost.instagram.
 
     Har platform ka apna status rakha jaata hai:
@@ -1670,7 +1670,8 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
     description = f"{meta.get('hook', '')}\n\nMade with free tools."
     caption = meta.get("caption") or f"{meta.get('hook', '')}\n\n{' '.join(meta.get('hashtags', []))}"
     timings.record("upload_preparation", "ok", time.perf_counter() - _prep_started)
-    # Galat privacy value API call se pehle pakdo, warna YouTube hi error dega.
+    # privacy None = YT_PRIVACY (default private). Galat value API call se pehle pakdo.
+    privacy = privacy or config.yt_privacy()
     if to_youtube and privacy not in config.YT_PRIVACY_VALUES:
         raise ValueError(
             f"privacy={privacy!r} is invalid. Use one of: {', '.join(config.YT_PRIVACY_VALUES)}."

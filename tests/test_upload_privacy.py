@@ -2,12 +2,22 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from conftest import make_ready_video
 
 from autopost import config, dm_pipeline as dm, instagram, scheduler, youtube
+
+
+def test_no_hardcoded_public_upload_left():
+    """No module may pass privacy=\"public\" as a literal."""
+    root = Path(__file__).resolve().parent.parent / "autopost"
+    bad = [p.name for p in root.glob("*.py")
+           if re.search(r"privacy\s*=\s*[\"']public[\"']", p.read_text(encoding="utf-8"))]
+    assert bad == []
 
 
 @pytest.fixture
@@ -47,6 +57,20 @@ def test_yt_privacy_rejects_unknown_value(monkeypatch):
         config.yt_privacy()
 
 
+def test_post_default_privacy_comes_from_config(post_env, monkeypatch):
+    meta = make_meta(post_env)
+    monkeypatch.delenv("YT_PRIVACY", raising=False)
+    seen = {}
+
+    def fake_upload(video, title, description, tags, privacy):
+        seen["privacy"] = privacy
+        return "YT1"
+
+    monkeypatch.setattr(youtube, "upload", fake_upload)
+    dm.post(meta, None, True, False)
+    assert seen["privacy"] == "private"
+
+
 def test_post_passes_privacy_to_upload(post_env, monkeypatch):
     meta = make_meta(post_env)
     seen = {}
@@ -59,6 +83,46 @@ def test_post_passes_privacy_to_upload(post_env, monkeypatch):
     result = dm.post(meta, "unlisted", True, False)
     assert seen["privacy"] == "unlisted"
     assert result["posted"]["youtube"] == "YT1"
+
+
+class _FakeRequest:
+    def next_chunk(self):
+        return None, {"id": "VID123"}
+
+
+class _FakeVideos:
+    def __init__(self):
+        self.body = None
+
+    def insert(self, **kwargs):
+        self.body = kwargs["body"]
+        return _FakeRequest()
+
+
+class _FakeService:
+    def __init__(self):
+        self.videos_api = _FakeVideos()
+
+    def videos(self):
+        return self.videos_api
+
+
+def test_youtube_upload_rejects_invalid_privacy_before_service(monkeypatch):
+    called = []
+    monkeypatch.setattr(youtube, "get_service", lambda *a, **k: called.append(1))
+    with pytest.raises(ValueError):
+        youtube.upload(Path("missing.mp4"), "t", "d", [], "world")
+    assert called == []
+
+
+def test_youtube_upload_default_privacy_is_private(tmp_path, monkeypatch):
+    monkeypatch.delenv("YT_PRIVACY", raising=False)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"\x00" * 32)
+    service = _FakeService()
+    monkeypatch.setattr(youtube, "get_service", lambda *a, **k: service)
+    assert youtube.upload(video, "t", "d", []) == "VID123"
+    assert service.videos_api.body["status"]["privacyStatus"] == "private"
 
 
 def test_post_rejects_invalid_privacy_before_upload(post_env, monkeypatch):

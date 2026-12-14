@@ -83,7 +83,14 @@ def get_service(interactive: bool = True):
     return build("youtube", "v3", credentials=creds)
 
 
-def upload(video: Path, title: str, description: str, tags: list[str], privacy: str = "public") -> str:
+def upload(video: Path, title: str, description: str, tags: list[str],
+           privacy: str | None = None) -> str:
+    """Upload one video. ``privacy=None`` means "use YT_PRIVACY" (default private)."""
+    privacy = privacy or config.yt_privacy()
+    if privacy not in config.YT_PRIVACY_VALUES:
+        raise ValueError(
+            f"privacy={privacy!r} is invalid. Use one of: {', '.join(config.YT_PRIVACY_VALUES)}."
+        )
     service = get_service()
     body = {
         "snippet": {

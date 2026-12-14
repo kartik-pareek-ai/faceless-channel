@@ -86,6 +86,7 @@ def _purge_blacklisted() -> None:
 def _load_state() -> dict:
     # Primary: buffer_state.json (git committed hai, har run me).
     # Cache file ab nahi aata, lekin purana cache wali file backup hai.
+    unreadable: list[str] = []
     for path in (STATE_FILE, ROOT / ".buffer_state.cache.json"):
         if not path.exists():
             continue
@@ -93,10 +94,19 @@ def _load_state() -> dict:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             print(f"[state] {path.name} padha nahi gaya ({exc}); agla file try")
+            unreadable.append(path.name)
             continue
         if isinstance(data, dict):
             return data
-        print(f"[state] {path.name} me dict nahi mila; ignore")
+        print(f"[state] {path.name} me dict nahi mila")
+        unreadable.append(path.name)
+    if unreadable:
+        # Khaali state se shuru karna khatarnak hai: last_upload_day gum ho jaye
+        # to wahi din dobara upload ho sakta hai. Isliye run ko fail karo.
+        raise StateError(
+            f"stage=load_state: state file unreadable ({', '.join(unreadable)}). "
+            "Run ruk gaya taaki duplicate upload na ho. File theek karo ya hatao."
+        )
     return {}
 
 
@@ -148,9 +158,13 @@ def _posted_log() -> list[dict]:
     try:
         data = json.loads(POSTED_LOG.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        print(f"[state] posted_log.json padha nahi gaya ({exc}); khaali list se shuru")
-        return []
-    return data if isinstance(data, list) else []
+        # Khaali list se shuru karna purana record mita deta hai. Fail karo.
+        raise PostedLogError(
+            f"stage=load_posted_log: posted_log.json unreadable: {exc}"
+        ) from exc
+    if not isinstance(data, list):
+        raise PostedLogError("stage=load_posted_log: posted_log.json me list nahi hai")
+    return data
 
 
 def _record_posted(meta: dict) -> None:

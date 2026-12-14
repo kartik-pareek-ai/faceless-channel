@@ -44,9 +44,19 @@ def test_state_round_trip(buffer):
     assert scheduler._load_state()["last_upload_day"] == "2026-12-14"
 
 
-def test_corrupt_state_file_falls_back_to_empty(buffer):
+def test_corrupt_state_file_fails_the_run(buffer):
+    """A broken state file must not become empty state (that repeats an upload day)."""
     scheduler.STATE_FILE.write_text("{oops", encoding="utf-8")
-    assert scheduler._load_state() == {}
+    with pytest.raises(scheduler.StateError):
+        scheduler._load_state()
+    assert scheduler.STATE_FILE.read_text(encoding="utf-8") == "{oops"
+
+
+def test_corrupt_state_file_uses_valid_cache_backup(buffer):
+    scheduler.STATE_FILE.write_text("{oops", encoding="utf-8")
+    (buffer / ".buffer_state.cache.json").write_text(
+        json.dumps({"last_upload_day": "2026-12-13"}), encoding="utf-8")
+    assert scheduler._load_state()["last_upload_day"] == "2026-12-13"
 
 
 def test_state_write_failure_is_loud(buffer, monkeypatch):
@@ -66,6 +76,15 @@ def test_record_posted_updates_existing_entry(buffer):
     log = json.loads((buffer / "posted_log.json").read_text(encoding="utf-8"))
     assert len(log) == 1
     assert log[0]["posted"]["instagram"] == "I"
+
+
+def test_corrupt_posted_log_is_not_overwritten(buffer):
+    (buffer / "posted_log.json").write_text("[oops", encoding="utf-8")
+    with pytest.raises(scheduler.PostedLogError):
+        scheduler._posted_log()
+    with pytest.raises(scheduler.PostedLogError):
+        scheduler.ready_videos()
+    assert (buffer / "posted_log.json").read_text(encoding="utf-8") == "[oops"
 
 
 def test_record_posted_failure_is_loud(buffer, monkeypatch):

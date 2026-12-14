@@ -37,6 +37,18 @@ LW, LH = 1920, 1080
 FPS = 30
 
 
+def _save_long_state(path: Path, state: dict) -> None:
+    """Long upload ka state likho.
+
+    Fail ho to run ko fail dikhao: state na likhne par agle hafte wahi long
+    video dobara upload ho sakti hai (duplicate).
+    """
+    try:
+        path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    except OSError as exc:
+        raise RuntimeError(f"long state write failed ({path.name}): {exc}") from exc
+
+
 def _hindi_mode() -> bool:
     """Hindi script+clone sirf tab jab dono flags ho (locked setup).
     Default: English script + edge-tts voice."""
@@ -580,7 +592,7 @@ def build_demo(upload: bool = False) -> dict:
         from . import youtube
         vid = youtube.upload(out, script["title"],
                              script["hook"] + "\n\nMade with free tools.",
-                             script["tags"], privacy="public")
+                             script["tags"], privacy=config.yt_privacy())
         result["youtube_id"] = vid
         print(f"[long] demo uploaded: {vid}")
     return result
@@ -644,7 +656,7 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
     ready_dir = base
     vid = youtube.upload(video, meta["title"],
                          (meta.get("hook") or "") + "\n\nMade with free tools.",
-                         meta.get("tags") or [], privacy="public")
+                         meta.get("tags") or [], privacy=config.yt_privacy())
     print(f"[long] uploaded: {vid}")
     today = datetime.now().date().isoformat()
     try:
@@ -653,10 +665,7 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
         state = {}
     state["uploaded_days"] = sorted(set((state.get("uploaded_days") or []) + [today]))
     state["last"] = {"day": today, "youtube_id": vid, "title": meta["title"]}
-    try:
-        state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+    _save_long_state(state_file, state)
     try:
         shutil.rmtree(ready_dir, ignore_errors=True)
     except Exception:
@@ -724,14 +733,11 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
     video = Path(meta["ready_dir"]) / f"{meta['slug']}.mp4"
     vid = youtube.upload(video, meta["title"],
                          (meta.get("hook") or "") + "\n\nMade with free tools.",
-                         meta.get("tags") or [], privacy="public")
+                         meta.get("tags") or [], privacy=config.yt_privacy())
     print(f"[long] uploaded: {vid}")
     state["uploaded_days"] = sorted(set((state.get("uploaded_days") or []) + [today.isoformat()]))
     state["last"] = {"day": today.isoformat(), "youtube_id": vid, "title": meta["title"]}
-    try:
-        state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
-    except Exception:  # noqa: BLE001
-        pass
+    _save_long_state(state_file, state)
     # uploaded file saaf (jagah bachegi)
     try:
         shutil.rmtree(meta["ready_dir"], ignore_errors=True)
