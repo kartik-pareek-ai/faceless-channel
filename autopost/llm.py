@@ -83,12 +83,13 @@ def chat_json(prompt: str) -> dict:
     raise RuntimeError(f"no LLM key worked (last: {last})")
 
 
-SYSTEM = """IF language is hindi: har "say"/"lines" value SHUDDH HINDI Devanagari me likho, English sentence kabhi nahi. You write scripts for faceless vertical short videos (YouTube Shorts and Instagram Reels).
+SYSTEM = """You write scripts for faceless vertical short videos (YouTube Shorts and Instagram Reels).
+LANGUAGE RULE (highest priority): write every value in English only. No Hindi, no Hinglish, no other language; Indian names stay proper nouns inside English sentences.
 You always answer with one JSON object and nothing else. No markdown, no comments."""
 PROMPT_TEMPLATE = """Topic: {topic}
-Language: {language}
+Language: english only (mandatory; see system rule)
 Audience: Indian viewers who like AI tools and tech tips.
-Write a {seconds}-second short video script. The video is Hinglish text-on-screen
+Write a {seconds}-second short video script in English. The video is text-on-screen
 style: each beat shows one big headline on screen while the voice says the line.
 Rules:
 - "lines" is the spoken narration, 5 to 7 short beats, 3 to 12 words each.
@@ -235,7 +236,7 @@ def _fallback_script(topic: str) -> dict:
         }
     )
 def build_script(topic: str, seconds: int = 30) -> dict:
-    prompt = PROMPT_TEMPLATE.format(topic=topic, language=config.language(), seconds=seconds)
+    prompt = PROMPT_TEMPLATE.format(topic=topic, language="english", seconds=seconds)
     try:
         text = chat_any(prompt)
         return _normalise(_extract_json(text))

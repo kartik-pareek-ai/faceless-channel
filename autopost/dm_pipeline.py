@@ -475,6 +475,11 @@ def resume_build(vdir) -> dict:
         "posted": {},
     }
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    # English-only gate: non-English generated content never reaches ready/.
+    from .language_policy import violations_in as _lp_violations
+    _lp_bad = _lp_violations(meta)
+    if _lp_bad:
+        raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
     READY.mkdir(parents=True, exist_ok=True)
     # Quality report (Phase 7): read-only; failure never fails the build.
     try:
@@ -695,6 +700,12 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "timings": timings.as_dict(),
     }
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # English-only gate: non-English generated content never reaches ready/.
+    from .language_policy import violations_in as _lp_violations
+    _lp_bad = _lp_violations(meta)
+    if _lp_bad:
+        raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
 
     _pack_started = time.perf_counter()
     # Quality report (Phase 7): read-only evaluation of the built folder.
@@ -952,7 +963,7 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
     return {
         "title": title,
         "style": style,
-        "voice": "dhvani",
+        "voice": "en-IN-PrabhatNeural",
         "speed": 0.98,
         "music": "auto",
         "musicVolume": 0.17,

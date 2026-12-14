@@ -168,6 +168,17 @@ def assert_publishable(report, env=None, *, expected_profile=None,
         return None
     if report is None:
         raise QualityGateError("quality gate is on but no quality report exists")
+    # English-only: generated content in a non-English script blocks even
+    # if every other identity matches (central policy, language_policy).
+    from ..language_policy import violations_in as _lp_violations
+
+    _lp_data = report.to_dict() if isinstance(report, QualityReport) else report
+    _lp_bad = _lp_violations(_lp_data.get("metadata") or {})
+    if _lp_bad:
+        raise QualityGateError(
+            "quality gate blocked publishing: generated content is not English-only "
+            f"({_lp_bad[0][1]!r})"
+        )
     overall = validate_report(
         report, expected_profile=expected_profile,
         expected_video_id=expected_video_id,
