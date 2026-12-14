@@ -278,3 +278,46 @@ Resources: frame workers and ffmpeg threads are bounded (hard cap 4,
 default 2 on the 2 vCPU / 8 GB runner), every ffmpeg call carries a
 timeout, commands are argument lists (never shell strings), and no full
 video is loaded into memory. No benchmark has been run yet.
+
+## Quality engine (Phase 7)
+
+`autopost/quality_engine/` is read-only: it checks a script folder (and,
+when given, the finished video) and writes one atomic
+`quality_report.json`. It never edits a script, brief, audio file or
+video, and it makes no network call.
+
+Profiles are separate per format and reuse existing rules: Shorts
+1080x1920 (no fixed scene-count rule; existing config still owns it) and
+long-form 1920x1080 with exactly five chapters of 12-16 scenes, the
+chapter 1 title card, PART 2-5 opening cards with correct numbers,
+PART closing cards for chapters 1-4, and the final end card.
+
+Checks: script structure and narration mapping; research brief shape,
+claim statuses (verified/single/disputed/unsupported/context recomputed
+from evidence, so a label cannot be inflated), missing citations and
+strict mode (RESEARCH_STRICT); visual metadata from Phase 3
+(layouts per format, focus, motion, transitions, icons, repeated
+layouts); audio from Phase 5 sidecars plus measured wav frames
+(duration, silence, clipping risk, words-per-second, sidecar
+agreement); post-render facts from Phase 6 ffprobe (size, dimensions,
+aspect, H.264, fps, duration plan alignment, audio stream). Checks that
+need frame inspection (true text overflow, blank-looking frames,
+pixel-level QA, per-scene LUFS) are reported as skipped or as
+manual-review warnings, never as passes.
+
+Status model: PASS (no critical failures, all required checks pass),
+PASS_WITH_WARNINGS (no critical failures, but warnings/skips/major
+fails remain), FAIL (one or more critical failures). There is no
+numeric score; counts per category are in the report. Every result
+carries expected/actual values, a scene/chapter/file reference and a
+repair suggestion.
+
+Publishing gate: `QUALITY_GATE=1` makes `assert_publishable` raise
+before upload on a FAIL report. The default is off, so dm_pipeline and
+long_video upload behaviour is unchanged. `YT_PRIVACY=public` and all
+schedules are untouched.
+
+Limitations: no frame sampling, so visual QA is metadata-only; loudness
+is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene
+measurement; ffprobe-less runs skip post-render measurements instead
+of inventing them.
