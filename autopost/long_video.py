@@ -68,17 +68,22 @@ def _backup_path(path: Path) -> Path:
     return Path(path).with_name(Path(path).name + ".bak")
 
 
+def _corrupt_hint(path: Path) -> str:
+    """Say how to recover. Never restore anything automatically."""
+    bak = _backup_path(path)
+    if bak.exists():
+        return (f" A backup exists at {bak.name}."
+                " Check it, then copy it over"
+                f" {Path(path).name} yourself; this run never overwrites either file.")
+    return f" Restore {Path(path).name} by hand; this run will not overwrite it."
+
+
 def _validate_long_state(state: object, path: Path) -> dict:
     """Check the whole state shape. A bad shape must never look like {}."""
     def bad(why: str) -> LongStateError:
-        hint = ""
-        bak = _backup_path(path)
-        if bak.exists():
-            hint = (f" A backup exists at {bak.name}."
-                    " Check it, then copy it over"
-                    f" {Path(path).name} yourself; this run never overwrites either file.")
         return LongStateError(
-            f"long state is invalid (stage=load, file={Path(path).name}): {why}.{hint}")
+            f"long state is invalid (stage=load, file={Path(path).name}): {why}."
+            + _corrupt_hint(path))
 
     if not isinstance(state, dict):
         raise bad("top level is not a JSON object")
@@ -127,15 +132,13 @@ def _load_long_state(path: Path) -> dict:
             f"long state read failed (stage=load, file={path.name}): {exc}") from exc
     if not raw.strip():
         raise LongStateError(
-            f"long state is empty (stage=load, file={path.name})."
-            " Restore it from git or from"
-            f" {_backup_path(path).name} by hand; this run will not overwrite it.")
+            f"long state is empty (stage=load, file={path.name})." + _corrupt_hint(path))
     try:
         state = json.loads(raw)
     except json.JSONDecodeError as exc:
         raise LongStateError(
             f"long state is not valid JSON (stage=load, file={path.name}): {exc}."
-            " Restore it by hand; this run will not overwrite it.") from exc
+            + _corrupt_hint(path)) from exc
     return _validate_long_state(state, path)
 
 
@@ -898,14 +901,15 @@ def _write_meta_timings(base: Path, timings) -> None:
         print(f"[timing] could not save timings to meta.json: {type(exc).__name__}")
 
 
-def _reconcile_intents(state: dict, state_file: Path) -> set[str]:
-    """Resolve old upload intents. Return the slugs that stay blocked.
+def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[dict]]:
+    """Resolve old upload intents. Return (blocked slugs, reconciled results).
 
     A receipt (in the state or in the ready folder) proves the upload. A
     read-only lookup of our own recent uploads can also prove it. Nothing
     found means "unknown": never upload that video again automatically.
     """
     blocked: set[str] = set()
+    resolved: list[dict] = []
     records = state.get("uploads") or {}
     changed = False
     for slug, rec in list(records.items()):
@@ -936,6 +940,8 @@ def _reconcile_intents(state: dict, state_file: Path) -> set[str]:
             _apply_upload(state, rec)
             changed = True
             print(f"[long] reconciled {slug} with {vid} (no new upload)")
+            resolved.append({"youtube_id": str(vid), "title": rec.get("title"),
+                             "reconciled": True})
             if rec.get("ready_dir"):
                 _clean_ready(Path(rec["ready_dir"]), str(slug))
             continue
@@ -945,7 +951,7 @@ def _reconcile_intents(state: dict, state_file: Path) -> set[str]:
         print(f"[long] {slug} upload result unknown; it needs manual reconciliation")
     if changed:
         _save_long_state(state_file, state)
-    return blocked
+    return blocked, resolved
 
 
 def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None,
@@ -1060,7 +1066,7 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
     state_file = state_path_resolved(state_path)
     # Corrupt state stops here, before any build or upload.
     state = _load_long_state(state_file)
-    blocked = _reconcile_intents(state, state_file)
+    blocked, resolved = _reconcile_intents(state, state_file)
     # Pehle pichle pending ready longs upload karo - build ho chuka tha,
     # bas upload fail hua tha. Naya build tabhi jab koi pending na ho.
     pendings = _pending_ready_longs()
@@ -1088,6 +1094,9 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
     if pendings:
         # Upload fail ho raha hai - naya ghanton ka build mat karo, agle run retry
         return None
+    if resolved:
+        # An older upload was proven from its receipt; nothing new was sent.
+        return resolved[-1]
     today = datetime.now().date()
     if today.weekday() not in _long_days():
         return None

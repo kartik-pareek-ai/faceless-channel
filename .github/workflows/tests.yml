@@ -3,8 +3,11 @@ name: Tests
 # Lightweight check only. It never publishes a video, never uploads and never
 # gets repository secrets, so it is safe to run on pull-request code.
 on:
+  # Any PR into main or into a phase branch (stacked PRs like #43).
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - "chore/**"
   push:
     branches:
       - main
