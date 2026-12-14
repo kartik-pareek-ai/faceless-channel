@@ -228,19 +228,32 @@ def build_weekly_long() -> dict | None:
         with timings.stage("long_topic_selection"):
             topic = research.pick_long_topic()
         print(f"[long] topic (long pool): {topic}")
-        # Trends are optional: a failure is recorded, then the build goes on.
+        # Research runs before the script. A failure is recorded; in strict
+        # mode (RESEARCH_STRICT=1) it stops the build instead of fabricating.
         started = time.perf_counter()
+        notes = ""
+        brief = None
         try:
-            trends = research.fetch_trends(limit=8)
+            from .research_engine import ResearchError, gather_research
+            from .research_engine.brief import brief_text as _brief_text
+
+            brief = gather_research(topic, "long")
+            if brief.status == "failed":
+                raise ResearchError("research gave no usable evidence", brief)
+            _record(timings, "long_research", "ok", time.perf_counter() - started)
+            notes = _brief_text(brief)
         except Exception as exc:  # noqa: BLE001
-            print(f"[long] trends fail ({type(exc).__name__}), aage badh rahe hain")
+            from .research_engine.config import load as _load_research
+
             _record(timings, "long_research", "failed",
                     time.perf_counter() - started, error=exc)
-            trends = []
-        else:
-            _record(timings, "long_research", "ok", time.perf_counter() - started)
+            if _load_research().strict:
+                raise
+            print(f"[long] research fail ({type(exc).__name__}), aage badh rahe hain")
         with timings.stage("long_script_generation"):
-            script = build_long_script(topic, notes="; ".join(trends[:5]))
+            script = build_long_script(topic, notes=notes)
+        if brief is not None:
+            script["research"] = brief.to_dict()
         with timings.stage("long_visual_director"):
             script = _direct_long_visuals(script, topic)
             script = _ensure_long_draw_scenes(script, topic)

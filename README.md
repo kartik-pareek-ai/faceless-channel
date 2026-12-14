@@ -25,6 +25,8 @@ topic (research / topics.txt)
   -> YouTube Shorts upload -> Instagram Reel upload
 ```
 
+Before either script, the research engine (`autopost/research_engine/`) searches for the topic, reads a bounded number of pages, extracts claims with their source evidence, and passes a brief to the director: verified facts may be stated, single-source facts must be softened, disputed facts must stay disputed. Default provider is free `rss` (Wikipedia + Google News RSS); no key needed. Settings are the `RESEARCH_*` env vars in `.env.example` (`RESEARCH_STRICT=1` stops a build when research finds nothing usable). Details: `docs/ARCHITECTURE.md`, "Research engine (Phase 4)".
+
 The long video is a second, separate line: `autopost/longform/` makes a
 1920x1080 five-chapter video (6-9 minutes) with its own script, visual plan,
 pacing and render check. It never reuses the Short director. Module map and

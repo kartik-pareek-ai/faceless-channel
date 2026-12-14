@@ -57,7 +57,8 @@ COATS = ["#1f8a8c", "#c2452d", "#e0a100", "#4a6fd4", "#7a3fa0", "#2e9e5b"]
 DM_SYSTEM = "You direct a faceless vertical short video. Answer with ONE JSON object and nothing else."
 
 DM_PROMPT = """Topic: {topic}
-Research notes (trending headlines, may be empty): {notes}
+Research notes: {notes}
+Research rules: use facts only from the research brief in the notes above. Do not invent unsupported dates, numbers, names, places or quotes.
 
 Write a 35-55 second vertical short (YouTube Shorts + Reels) in ATLAS map documentary style.
 This is the style the viewer liked most: antique map, places with pins, red routes, big years/numbers.
@@ -570,11 +571,29 @@ def build(topic: str | None = None, style: str = "") -> dict:
         if not topic:
             topic = research.pick_topic()
     print(f"[dm] topic: {topic}")
-    with timings.stage("research"):
-        trends = research.fetch_trends(limit=8)
-    notes = "; ".join(trends[:5])
+    brief = None
+    try:
+        with timings.stage("research"):
+            from .research_engine import ResearchError, gather_research
+
+            brief = gather_research(topic, "short")
+            if brief.status == "failed":
+                raise ResearchError("research gave no usable evidence", brief)
+    except Exception as exc:  # noqa: BLE001 - strict mode decides below
+        from .research_engine.config import load as _load_research
+
+        brief = getattr(exc, "brief", None) or brief
+        if _load_research().strict:
+            raise
+        print(f"[dm] research failed ({type(exc).__name__}); continuing without a brief")
+    from .research_engine.brief import brief_text as _brief_text
+
+    notes = _brief_text(brief) if brief is not None else ""
+    script_brief = brief.to_dict() if brief is not None else None
     with timings.stage("script_generation"):
         script = build_script(topic, style=style, notes=notes)
+    if script_brief is not None:
+        script["research"] = script_brief
     slug = _slug(script["title"])
     vdir = VIDEOS / slug
     vdir.mkdir(parents=True, exist_ok=True)

@@ -177,7 +177,10 @@ class TestVisualStagesKeepTheBoundaries:
 
         script = chapter_script()
         monkeypatch.setattr(research, "pick_long_topic", lambda: "A test topic")
-        monkeypatch.setattr(research, "fetch_trends", lambda limit=8: [])
+        from autopost.research_engine import models as re_models
+        monkeypatch.setattr("autopost.research_engine.gather_research",
+                            lambda topic, fmt: re_models.ResearchBrief(
+                                topic=topic, fmt=fmt or "long", status="failed"))
         monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="": script)
 
         def bad_director(draft, _topic):
