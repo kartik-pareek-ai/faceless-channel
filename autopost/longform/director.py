@@ -151,6 +151,63 @@ def short_title(topic: str) -> str:
     words = re.sub(r"[^A-Za-z ]", " ", topic).split()[:5]
     return " ".join(words).title() or "A True Story"
 
+def _title_card(topic: str) -> dict:
+    return {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic),
+            "sub": ("ek sacchi kahani" if config.hindi_mode() else "a true story"),
+            "places": []}
+
+
+def _end_card() -> dict:
+    return {"t": "end", "title": "Follow for more",
+            "sub": "One long story every week"}
+
+
+def _big_card(n: int, old: dict | None = None) -> dict:
+    """A PART card. A usable title from the old card is kept."""
+    card = {"t": "big", "n": n, "kicker": "PART",
+            "title": "the story continues", "sub": "next turn"}
+    title = str((old or {}).get("title") or "").strip()
+    if title and (old or {}).get("t") not in ("title", "end"):
+        card["title"] = title[:44]
+    return card
+
+
+def apply_chapter_boundaries(chapters: list[dict], topic: str = "",
+                             start: int = 0, total: int | None = None) -> list[dict]:
+    """Give every chapter its opening and closing card. Only ``show`` changes.
+
+    Chapter 1 opens on the title card; chapters 2-5 open on a PART card.
+    Chapters 1-4 close on a PART card; the last chapter closes on the end card,
+    and it is the only chapter that may show an end card at all.
+
+    ``start`` and ``total`` let one chapter be fixed on its own, like a
+    fallback chapter, and still know its place in the video.
+    """
+    if not chapters:
+        return chapters
+    total = total or len(chapters)
+    final = total - 1
+    for offset, ch in enumerate(chapters):
+        ci = start + offset
+        is_final = ci == final
+        scenes = [sc for sc in (ch.get("scenes") or []) if isinstance(sc, dict)]
+        if not scenes:
+            continue
+        # A follow card in the middle of the story becomes a part card.
+        if not is_final:
+            for sc in scenes:
+                if (sc.get("show") or {}).get("t") == "end":
+                    sc["show"] = _big_card(ci + 1)
+        for sc in (scenes[0], scenes[-1]):
+            sc.setdefault("show", {})
+        if scenes[0]["show"].get("t") != ("title" if ci == 0 else "big"):
+            scenes[0]["show"] = _title_card(topic) if ci == 0 else _big_card(ci + 1, scenes[0]["show"])
+        want_last = "end" if is_final else "big"
+        if scenes[-1]["show"].get("t") != want_last:
+            scenes[-1]["show"] = _end_card() if is_final else _big_card(ci + 1, scenes[-1]["show"])
+    return chapters
+
+
 def fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
     """LLM bilkul fail ho to bhi 12 scenes. HAR chapter ke liye ALAG lines.
     Pehle ek hi 12 beats har chapter me repeat hoti thi (2.5 min wahi
@@ -249,13 +306,8 @@ def fallback_chapter_scenes(topic: str, ci: int, total_ch: int) -> list[dict]:
     out = [{"say": say, "show": dict(show)} for _k, say, show in beats]
     for sc in out:
         seen.append(sc["say"][:60])
-    if ci == 0:
-        out[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER", "title": short_title(topic), "sub": "ek sacchi kahani", "places": []}
-    # Only the last chapter ends the video. Every other chapter hands over to
-    # the next part, so a follow card never appears in the middle of the story.
-    if out[-1]["show"]["t"] == "end" and ci < total_ch - 1:
-        out[-1]["show"] = {"t": "big", "n": ci + 1, "kicker": "PART", "title": "the story continues", "sub": "next turn"}
-    return out
+    return apply_chapter_boundaries([{"title": f"part {ci + 1}", "scenes": out}],
+                                    topic, start=ci, total=total_ch)[0]["scenes"]
 
 def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]:
     """English mode fallback: LLM fail ho to bhi har chapter alag lines."""
@@ -300,12 +352,8 @@ def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]
     }
     out = [{"say": says[k % len(says)], "show": dict(shows[kinds[k % len(kinds)]])}
            for k in range(12)]
-    if ci < total_ch - 1:
-        out[-1]["show"] = {"t": "big", "n": ci + 1, "kicker": "PART",
-                           "title": "the story continues", "sub": "next turn"}
-    if ci == 0:
-        out[0]["show"] = dict(shows["title"])
-    return out
+    return apply_chapter_boundaries([{"title": f"part {ci + 1}", "scenes": out}],
+                                    topic, start=ci, total=total_ch)[0]["scenes"]
 
 def en_prompt(text: str) -> str:
     """English mode me prompt ke Hindi narration/emotion paragraphs swap karo."""
@@ -401,16 +449,6 @@ def build_script(topic: str, notes: str = "") -> dict:
             scenes = (fallback_chapter_scenes_en(topic, ci, total_ch)
                       if not config.hindi_mode() else
                       fallback_chapter_scenes(topic, ci, total_ch))
-        # pehle chapter me title pakka, aakhri me end pakka (fallback par bhi)
-        if ci == 0 and scenes and scenes[0]["show"].get("t") != "title":
-            scenes[0]["show"] = {"t": "title", "kicker": "A STORY IN PAPER",
-                                  "title": short_title(topic),
-                                  "sub": ("ek sacchi kahani" if config.hindi_mode()
-                                          else "a true story"),
-                                  "places": []}
-        if ci == total_ch - 1 and scenes and scenes[-1]["show"].get("t") != "end":
-            scenes[-1]["show"] = {"t": "end", "title": "Follow for more",
-                                   "sub": "One long story every week"}
         chapters.append({"title": ch_title, "scenes": scenes})
         prev_titles.append(ch_title)
         for sc in scenes[-2:]:
@@ -429,6 +467,8 @@ def build_script(topic: str, notes: str = "") -> dict:
                         tags_out = [str(x).strip() for x in t1["tags"] if str(x).strip()][:8] or tags_out
             except Exception:  # noqa: BLE001
                 pass
+    # One place enforces the title / part / end cards for every chapter.
+    chapters = apply_chapter_boundaries(chapters, topic)
     all_says = [str(sc.get("say") or "").strip() for ch in chapters for sc in ch["scenes"]]
     seen_says = set()
     dups = 0

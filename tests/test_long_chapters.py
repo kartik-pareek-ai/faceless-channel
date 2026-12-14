@@ -14,16 +14,21 @@ def make_scenes(count: int) -> list[dict]:
              "show": {"t": "draw", "icons": ["book"]}} for i in range(count)]
 
 
-def fake_llm(monkeypatch, scene_count: int) -> list[str]:
-    """Every provider call answers with ``scene_count`` valid scenes."""
+def fake_calls(monkeypatch, factory) -> list[str]:
+    """Every provider call answers with ``factory(call_number)`` scenes."""
     calls: list[str] = []
 
     def chat(prompt: str) -> str:
         calls.append(prompt)
-        return json.dumps({"scenes": make_scenes(scene_count)})
+        return json.dumps({"scenes": factory(len(calls))})
 
     monkeypatch.setattr(long_director.llm, "chat_any", chat)
     return calls
+
+
+def fake_llm(monkeypatch, scene_count: int) -> list[str]:
+    """Every provider call answers with ``scene_count`` valid scenes."""
+    return fake_calls(monkeypatch, lambda call: make_scenes(scene_count))
 
 
 def test_constants_match_the_long_form_requirement():
@@ -86,11 +91,53 @@ def test_both_fallbacks_fill_a_chapter(ci):
     english = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
     for chapter in (hindi, english):
         assert 12 <= len(chapter) <= 16
-        assert chapter[0]["show"]["t"] == "title"
-    # Only the last chapter ends the video; the others hand over to the next part.
-    if ci == 4:
-        assert hindi[-1]["show"]["t"] == "end"
-        assert english[-1]["show"]["t"] == "end"
-    else:
-        assert hindi[-1]["show"]["t"] == "big"
-        assert english[-1]["show"]["t"] == "big"
+        # Chapter 1 opens on the title card, chapters 2-5 on a PART card.
+        assert chapter[0]["show"]["t"] == ("title" if ci == 0 else "big")
+        # Only chapter 5 ends the video; the others hand over to the next part.
+        assert chapter[-1]["show"]["t"] == ("end" if ci == 4 else "big")
+        if ci != 4:
+            assert all(sc["show"]["t"] != "end" for sc in chapter)
+
+
+class TestLlmChapterBoundaries:
+    """Generated chapters get the same opening and closing cards."""
+
+    def test_boundary_cards_of_all_five_chapters(self, monkeypatch):
+        fake_llm(monkeypatch, 12)
+        chapters = long_director.build_script("A test topic")["chapters"]
+        assert chapters[0]["scenes"][0]["show"]["t"] == "title"
+        for chapter in chapters[1:]:
+            assert chapter["scenes"][0]["show"]["t"] == "big"
+        for chapter in chapters[:-1]:
+            assert chapter["scenes"][-1]["show"]["t"] == "big"
+        assert chapters[-1]["scenes"][-1]["show"]["t"] == "end"
+        # Only the last chapter has an end card at all.
+        assert all(sc["show"]["t"] != "end"
+                   for chapter in chapters[:-1] for sc in chapter["scenes"])
+        # The card change never touches the narration.
+        assert chapters[1]["scenes"][0]["say"] == "[NORMAL] Story line number 0 for this chapter."
+
+    def test_intermediate_end_card_becomes_a_part_card(self, monkeypatch):
+        def factory(_call: int) -> list[dict]:
+            scenes = make_scenes(12)
+            scenes[5]["show"] = {"t": "end"}
+            scenes[-1]["show"] = {"t": "end"}
+            return scenes
+
+        fake_calls(monkeypatch, factory)
+        chapters = long_director.build_script("A test topic")["chapters"]
+        assert all(sc["show"]["t"] != "end"
+                   for chapter in chapters[:-1] for sc in chapter["scenes"])
+        for chapter in chapters[:-1]:
+            assert chapter["scenes"][-1]["show"]["t"] == "big"
+
+    def test_final_chapter_part_card_becomes_an_end_card(self, monkeypatch):
+        def factory(_call: int) -> list[dict]:
+            scenes = make_scenes(12)
+            scenes[-1]["show"] = {"t": "big", "title": "the story continues"}
+            return scenes
+
+        fake_calls(monkeypatch, factory)
+        chapters = long_director.build_script("A test topic")["chapters"]
+        assert chapters[-1]["scenes"][-1]["show"]["t"] == "end"
+        assert len(chapters[-1]["scenes"]) == 12
