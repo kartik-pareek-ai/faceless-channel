@@ -34,6 +34,19 @@ def _user_id() -> str:
     return user_id
 
 
+BLOCK_HINT = (
+    "Meta ne is app ka API access band kar diya hai (code 200, subcode 5258005). "
+    "Ye token ya code ki galti nahi hai. developers.facebook.com kholo, My Apps -> "
+    "account verification complete karo (suspicious activity wala notice). "
+    "Uske baad token dobara banao aur IG_ACCESS_TOKEN update karo."
+)
+
+
+def _is_block(error: object) -> bool:
+    text = str(error).lower()
+    return "access blocked" in text or "5258005" in text
+
+
 def _check(resp: requests.Response, what: str) -> dict:
     try:
         data = resp.json()
@@ -41,8 +54,41 @@ def _check(resp: requests.Response, what: str) -> dict:
         raise InstagramError(f"{what}: unexpected reply ({resp.status_code})") from None
     if resp.status_code >= 400 or "error" in data:
         error = data.get("error", data)
+        if _is_block(error):
+            raise InstagramError(f"{what}: API access blocked -> {BLOCK_HINT}")
         raise InstagramError(f"{what}: {error}")
     return data
+
+
+def _with_retry(step, what: str, tries: int = 3, delay: float = 20.0):
+    """Block kabhi-kabhi thodi der ka hota hai. Thoda ruk kar phir try karo."""
+    for attempt in range(1, tries + 1):
+        try:
+            return step()
+        except InstagramError as exc:
+            if "API access blocked" not in str(exc) or attempt == tries:
+                raise
+            print(f"[instagram] {what} blocked (try {attempt}/{tries}), {int(delay)}s baad phir...")
+            time.sleep(delay)
+            delay *= 2
+    raise InstagramError(f"{what}: unknown failure")
+
+
+def access_ok() -> bool:
+    """Meta ne API band kiya hai ya nahi, ye pehle hi check karo."""
+    try:
+        _check(
+            requests.get(
+                f"{GRAPH}/{_version()}/{_user_id()}",
+                params={"fields": "username", "access_token": _token()},
+                timeout=30,
+            ),
+            "access check",
+        )
+        return True
+    except InstagramError as exc:
+        print(f"[instagram] {exc}")
+        return False
 
 
 def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
@@ -51,17 +97,20 @@ def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
     user_id = _user_id()
     size = video.stat().st_size
 
-    created = _check(
-        requests.post(
-            f"{GRAPH}/{version}/{user_id}/media",
-            data={
-                "media_type": "REELS",
-                "upload_type": "resumable",
-                "caption": caption[:2200],
-                "share_to_feed": "true" if share_to_feed else "false",
-                "access_token": token,
-            },
-            timeout=60,
+    created = _with_retry(
+        lambda: _check(
+            requests.post(
+                f"{GRAPH}/{version}/{user_id}/media",
+                data={
+                    "media_type": "REELS",
+                    "upload_type": "resumable",
+                    "caption": caption[:2200],
+                    "share_to_feed": "true" if share_to_feed else "false",
+                    "access_token": token,
+                },
+                timeout=60,
+            ),
+            "create container",
         ),
         "create container",
     )

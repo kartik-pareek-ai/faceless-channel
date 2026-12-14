@@ -10,10 +10,17 @@ name: Daily video
 # bhi gaya to shaam wala catchup upload kar dega. Ek din me ek hi upload hota hai
 # kyunki catchup sirf tabhi upload karta hai jab today owed ho (state last_upload_day).
 
+# SCHEDULE NOTE (14 Dec 2026): is repo par 21 run hue, sab workflow_dispatch.
+# GitHub ka cron kabhi register nahi hua (naye private repo ki jani-mai problem).
+# Fix: workflow file me change push karo, isse GitHub schedule dobara register karta hai.
+# Backup raasta: repository_dispatch se bahar se bhi trigger ho sakta hai.
 on:
   schedule:
     - cron: "23 1 * * *"   # 06:53 IST - main slot (subah)
     - cron: "43 12 * * *"  # 18:13 IST - fallback (shaam; subah drop ho to ye upload karega)
+    - cron: "17 9 * * *"   # 14:47 IST - teesra safety slot (cron drop ho jaye to bhi din na jaye)
+  repository_dispatch:
+    types: [daily]
   workflow_dispatch:
     inputs:
       mode:
@@ -152,6 +159,10 @@ jobs:
           printf '%s' "$YT_SECRET" > youtube_client_secret.json
           chmod 600 .env youtube_token.json youtube_client_secret.json
           grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
+
+      - name: Instagram access check (Meta block jaldi dikhe)
+        continue-on-error: true
+        run: python -c "from autopost import instagram; print('[instagram] access ok' if instagram.access_ok() else '[instagram] BLOCKED by Meta')"
 
       - name: Run (catchup / build)
         env:

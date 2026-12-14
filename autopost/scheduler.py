@@ -397,7 +397,7 @@ def _maybe_weekly_learn(state: dict) -> None:
     _save_state(state)
 
 
-def _upload_day(state: dict, today_key: str) -> int:
+def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None) -> int:
     """Ek din ka upload: har platform par max 1 video.
 
     - YouTube: sabse purani video jis par YouTube baaki hai.
@@ -411,7 +411,8 @@ def _upload_day(state: dict, today_key: str) -> int:
         top_up()
     posted_any = False
     last_slug = ""
-    for platform in PLATFORMS:
+    failed: list[str] = []
+    for platform in (only or PLATFORMS):
         meta = _next_for(platform)
         if not meta:
             continue
@@ -432,13 +433,42 @@ def _upload_day(state: dict, today_key: str) -> int:
             else:
                 print(f"[upload] {platform} done, doosra platform pending — video rakhi")
         else:
+            failed.append(platform)
             print(f"[upload] {platform} fail, agle run par dobara: {_post_error(result)}")
+    # Fail wala platform yaad rakho: shaam wale slot me sirf wahi dobara try hoga.
+    if failed:
+        state["fail_day"] = today_key
+        state["fail_platforms"] = failed
+    else:
+        state["fail_day"] = ""
+        state["fail_platforms"] = []
     if not posted_any:
+        _save_state(state)
         return 1
     state["last_upload_day"] = today_key
     state["last_upload_slug"] = last_slug
     _save_state(state)
     return 0
+
+
+def _retry_failed_today(state: dict, today_key: str) -> None:
+    """Aaj ek platform fail hua to agle run me SIRF wahi platform dobara try karo.
+
+    YouTube par dobara upload nahi hoga, sirf fail wala platform jayega.
+    Ek din me ek hi retry, taaki Meta block par baar-baar try na ho.
+    """
+    if state.get("fail_day") != today_key:
+        return
+    if state.get("retry_day") == today_key:
+        print("[catchup] aaj ka retry ho chuka hai, kal dobara")
+        return
+    platforms = tuple(p for p in (state.get("fail_platforms") or []) if p in PLATFORMS)
+    if not platforms:
+        return
+    print(f"[catchup] retry: {', '.join(platforms)}")
+    state["retry_day"] = today_key
+    _save_state(state)
+    _upload_day(state, today_key, only=platforms)
 
 
 def _weekly_analytics() -> None:
@@ -490,6 +520,7 @@ def catchup() -> int:
     # Ek din mein max ek upload, chahe kitne din miss hue hon
     if not owed or state.get("last_upload_day", "") == today_key:
         print("[catchup] no upload owed today")
+        _retry_failed_today(state, today_key)
         top_up()
         _maybe_weekly_long()
         return 0
