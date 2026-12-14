@@ -1324,6 +1324,14 @@ def _edge_scene(text: str, out_wav: Path, voice: str, rate: str = "+8%") -> list
         return None
 
 
+def voice_engine() -> str:
+    """Engine that ``voice_scenes()`` will really use: "edge" or "dhvani".
+
+    One source of truth, so script metadata cannot claim the other engine.
+    """
+    return "edge" if config.get("VOICE_ENGINE", "edge").lower() == "edge" else "dhvani"
+
+
 def voice_scenes(vdir: Path) -> None:
     """Voice: default edge-tts (English, free, seconds me). VOICE_ENGINE=dhvani
     + CONTENT_LANGUAGE=hindi ho tabhi Bunty clone (locked setup)."""
@@ -1367,7 +1375,7 @@ def voice_scenes(vdir: Path) -> None:
     if not jobs:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return
-    if config.get("VOICE_ENGINE", "edge").lower() == "edge":
+    if voice_engine() == "edge":
         ev = config.voice()
         for job in jobs:
             sid = job["id"]

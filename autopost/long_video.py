@@ -442,8 +442,7 @@ def build_long_script(topic: str, notes: str = "") -> dict:
         "hook": hook_out,
         "tags": tags_out,
         "style": "paper16x9",
-        "voice_engine": "dhvani",
-        "voice": "dhvani",
+        **_voice_meta(),
         "speed": 0.98,
         "music": "auto",
         "musicVolume": 0.17,
@@ -452,6 +451,18 @@ def build_long_script(topic: str, notes: str = "") -> dict:
         "chapters": chapters,
         "youtube": {"title": title_out, "hook": hook_out, "tags": tags_out},
     }
+def _voice_meta() -> dict:
+    """Engine and voice that ``voice_long()`` will really use.
+
+    ``dm_pipeline.voice_engine()`` owns the choice, so the script metadata can
+    never claim an engine that the run does not use.
+    """
+    from . import dm_pipeline
+    engine = dm_pipeline.voice_engine()
+    return {"voice_engine": engine,
+            "voice": "dhvani" if engine == "dhvani" else config.voice()}
+
+
 def _short_title(topic: str) -> str:
     words = re.sub(r"[^A-Za-z ]", " ", topic).split()[:5]
     return " ".join(words).title() or "A True Story"
@@ -713,7 +724,7 @@ def build_mp4(vdir: Path, out_name: str | None = None, max_scenes: int | None = 
     return out
 def build_demo(upload: bool = False) -> dict:
     """Chhota demo: 4 scenes, voice + video, (upload=False to sirf file)."""
-    script = DEMO_SCRIPT
+    script = {**DEMO_SCRIPT, **_voice_meta()}
     slug = "demo-long-" + time.strftime("%Y%m%d-%H%M%S")
     vdir = VIDEOS / slug
     vdir.mkdir(parents=True, exist_ok=True)
@@ -910,6 +921,7 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
     """
     blocked: set[str] = set()
     resolved: list[dict] = []
+    pending_clean: list[tuple[Path, str]] = []
     records = state.get("uploads") or {}
     changed = False
     for slug, rec in list(records.items()):
@@ -943,14 +955,17 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
             resolved.append({"youtube_id": str(vid), "title": rec.get("title"),
                              "reconciled": True})
             if rec.get("ready_dir"):
-                _clean_ready(Path(rec["ready_dir"]), str(slug))
+                pending_clean.append((Path(rec["ready_dir"]), str(slug)))
             continue
         rec["status"] = INTENT_UNKNOWN
         blocked.add(str(slug))
         changed = True
         print(f"[long] {slug} upload result unknown; it needs manual reconciliation")
+    # Save first, delete second: if the save fails, every receipt and mp4 stays.
     if changed:
         _save_long_state(state_file, state)
+    for base, slug in pending_clean:
+        _clean_ready(base, slug)
     return blocked, resolved
 
 

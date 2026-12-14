@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 from conftest import make_ready_long
@@ -175,6 +176,107 @@ def test_receipt_file_resolves_a_pending_intent(long_env, monkeypatch):
     assert calls == []
     assert result["youtube_id"] == "VID4"
     assert read_state(state_file)["last"]["youtube_id"] == "VID4"
+
+
+def _pending_with_receipt(root, slug, video_id):
+    """A pending intent whose ready folder already holds a valid receipt."""
+    meta = make_ready_long(root, slug)
+    folder = root / "ready" / "long" / slug
+    (folder / "upload_receipt.json").write_text(json.dumps({
+        "slug": slug, "youtube_id": video_id, "title": meta["title"],
+    }), encoding="utf-8")
+    state_file = root / "long_state.json"
+    long_video._save_long_state(state_file, {
+        "uploaded_days": [],
+        "uploads": {slug: {"slug": slug, "title": meta["title"],
+                           "status": "pending", "ready_dir": str(folder)}},
+    })
+    return meta, folder, state_file
+
+
+def test_reconcile_save_failure_keeps_receipt_and_mp4(long_env, monkeypatch):
+    """State first, cleanup second: a failed save must keep every file."""
+    meta, folder, state_file = _pending_with_receipt(long_env, "long-i", "VID3")
+    calls = fake_upload(monkeypatch)
+
+    def boom(path, state):
+        raise LongStateError("disk full")
+
+    monkeypatch.setattr(long_video, "_save_long_state", boom)
+    state = long_video._load_long_state(state_file)
+    with pytest.raises(LongStateError):
+        long_video._reconcile_intents(state, state_file)
+    assert calls == []
+    assert (folder / "upload_receipt.json").is_file()
+    assert (folder / "long-i.mp4").is_file()
+    # The persisted state still says pending, so nothing was lost.
+    assert read_state(state_file)["uploads"]["long-i"]["status"] == "pending"
+
+    # A full run stops with the same error and still uploads nothing.
+    with pytest.raises(LongStateError):
+        long_video.maybe_long()
+    assert calls == []
+
+
+def test_reconcile_saves_state_before_cleanup(long_env, monkeypatch):
+    """Cleanup happens only after the reconciled state is on disk."""
+    meta, folder, state_file = _pending_with_receipt(long_env, "long-j", "VID4")
+    calls = fake_upload(monkeypatch)
+    real_save = long_video._save_long_state
+    seen = {}
+
+    def watched(path, state):
+        seen["folder_at_save"] = folder.is_dir()
+        return real_save(path, state)
+
+    monkeypatch.setattr(long_video, "_save_long_state", watched)
+    blocked, resolved = long_video._reconcile_intents(
+        long_video._load_long_state(state_file), state_file)
+    assert calls == []
+    assert blocked == set()
+    assert resolved[-1]["youtube_id"] == "VID4"
+    assert seen["folder_at_save"] is True
+    assert not folder.exists()
+    saved = read_state(state_file)
+    assert saved["uploads"]["long-j"]["status"] == "uploaded"
+    assert saved["uploads"]["long-j"]["youtube_id"] == "VID4"
+    assert today() in saved["uploaded_days"]
+    assert saved["last"]["youtube_id"] == "VID4"
+
+
+def test_lookup_reconcile_persists_before_cleanup(long_env, monkeypatch):
+    """Read-only lookup resolves a pending intent without any upload."""
+    meta = make_ready_long(long_env, "long-k")
+    folder = meta["ready_dir"]
+    state_file = long_env / "long_state.json"
+    long_video._save_long_state(state_file, {
+        "uploaded_days": [],
+        "uploads": {"long-k": {"slug": "long-k", "title": meta["title"],
+                               "status": "pending", "ready_dir": str(folder)}},
+    })
+    calls = fake_upload(monkeypatch)
+    looked = []
+    monkeypatch.setattr(long_video, "_lookup_recent_upload",
+                        lambda title: looked.append(title) or "VIDL")
+    real_save = long_video._save_long_state
+    seen = {}
+
+    def watched(path, state):
+        seen["folder_at_save"] = Path(folder).is_dir()
+        return real_save(path, state)
+
+    monkeypatch.setattr(long_video, "_save_long_state", watched)
+    blocked, resolved = long_video._reconcile_intents(
+        long_video._load_long_state(state_file), state_file)
+    assert calls == []
+    assert looked and looked[0] == meta["title"]
+    assert blocked == set()
+    assert resolved[-1]["youtube_id"] == "VIDL"
+    assert seen["folder_at_save"] is True
+    assert not Path(folder).exists()
+    saved = read_state(state_file)
+    assert saved["uploads"]["long-k"]["status"] == "uploaded"
+    assert saved["uploads"]["long-k"]["youtube_id"] == "VIDL"
 
 
 def test_failed_upload_marks_unknown_and_keeps_files(long_env, monkeypatch):
