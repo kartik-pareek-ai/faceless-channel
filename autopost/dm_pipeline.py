@@ -1648,11 +1648,17 @@ def post(meta: dict, privacy: str = "public", to_youtube: bool = True, to_instag
         except Exception as exc:  # noqa: BLE001
             print(f"[dm][instagram] failed: {exc}")
             posted["instagram_error"] = str(exc)
-            fails = int(posted.get("instagram_fails", 0)) + 1
-            posted["instagram_fails"] = fails
-            if fails >= MAX_PLATFORM_ATTEMPTS:
-                posted["instagram_gave_up"] = True
-                print(f"[dm][instagram] {fails} baar fail — is video ke liye Instagram band")
+            # code 1 (Meta temporary/internal error) par video band mat karo:
+            # ye token dead nahi hai, Meta side thodi der baad theek hota hai.
+            _transient = "unknown error" in str(exc).lower()
+            if not _transient:
+                fails = int(posted.get("instagram_fails", 0)) + 1
+                posted["instagram_fails"] = fails
+                if fails >= MAX_PLATFORM_ATTEMPTS:
+                    posted["instagram_gave_up"] = True
+                    print(f"[dm][instagram] {fails} baar fail — is video ke liye Instagram band")
+            else:
+                print("[dm][instagram] transient error, video band nahi hogi — agle run me retry")
     meta["posted"] = posted
     ready_dir = Path(meta.get("ready_dir") or video.parent)
     try:
