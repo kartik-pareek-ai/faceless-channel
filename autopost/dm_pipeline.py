@@ -476,6 +476,13 @@ def resume_build(vdir) -> dict:
     }
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     READY.mkdir(parents=True, exist_ok=True)
+    # Quality report (Phase 7): read-only; failure never fails the build.
+    try:
+        from .quality_engine import evaluate_video as _q_eval
+        _q_eval(vdir, fmt="shorts", video=video)
+    except Exception as _qexc:  # noqa: BLE001
+        print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+
     dest = READY / slug
     if dest.exists():
         shutil.rmtree(dest)
@@ -688,6 +695,15 @@ def build(topic: str | None = None, style: str = "") -> dict:
     (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
     _pack_started = time.perf_counter()
+    # Quality report (Phase 7): read-only evaluation of the built folder.
+    # A report failure must never fail a good render; the gate (when on)
+    # still blocks at publish time from this file.
+    try:
+        from .quality_engine import evaluate_video as _q_eval
+        _q_eval(vdir, fmt="shorts", video=video)
+    except Exception as _qexc:  # noqa: BLE001
+        print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+
     READY.mkdir(parents=True, exist_ok=True)
     dest = READY / slug
     if dest.exists():
@@ -753,6 +769,31 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
             video = found[0]
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
+    if to_youtube or to_instagram:
+        # Quality gate (Phase 7): reads the evaluated folder, rewrites
+        # nothing. Off by default; when on, a FAIL or missing report blocks
+        # here, before any platform call. The ready folder is kept.
+        from .quality_engine import assert_publishable as _assert_q
+        from .quality_engine.gate import QualityGateError as _QGE
+        from .quality_engine.profiles import gate_enabled as _gate_on
+        _qdir = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
+        _qreport = _qdir / "quality_report.json"
+        if _qreport.is_file():
+            try:
+                _qdata = json.loads(_qreport.read_text(encoding="utf-8"))
+            except Exception as exc:  # noqa: BLE001 - broken report: only an on gate blocks
+                if _gate_on():
+                    raise _QGE(f"quality report is unreadable: {exc}") from exc
+            else:
+                try:
+                    _assert_q(_qdata)
+                except _QGE:
+                    print(f"[dm][quality] gate blocked publish for {meta.get('slug')}: "
+                          f"{_qdata.get('overall_status') if isinstance(_qdata, dict) else 'FAIL'}")
+                    raise
+        else:
+            _assert_q(None)  # raises only when the gate is enabled
+
     title = meta["title"]
     if "#shorts" not in title.lower():
         title = f"{title} #Shorts"
