@@ -5,6 +5,9 @@ copy in the Actions cache. A cache restore can therefore put an older file over
 a newer committed one. This module merges the two without ever losing progress:
 
 - an ``uploaded`` record beats ``pending`` and ``unknown`` for the same slug,
+- ``unknown`` beats ``pending``: YouTube may already have the video, so a
+  downgrade to ``pending`` could allow a duplicate upload,
+- a known ``youtube_id`` and ``day`` are never lost,
 - every uploaded day is kept (union),
 - ``last`` stays on the newest day,
 - a file that is missing or not valid JSON is ignored, not treated as empty
@@ -20,7 +23,26 @@ import json
 import sys
 from pathlib import Path
 
-STATUS_RANK = {"unknown": 1, "pending": 2, "uploaded": 3}
+# Higher wins. "unknown" outranks "pending": an unknown upload may already be on
+# YouTube, so keeping "pending" could send the same video twice.
+STATUS_RANK = {"pending": 1, "unknown": 2, "uploaded": 3}
+# A status we do not know is as uncertain as "unknown".
+UNCERTAIN_RANK = STATUS_RANK["unknown"]
+
+
+def _rank(record: dict) -> int:
+    status = str(record.get("status") or "").strip().lower()
+    if not status:
+        return 0
+    return STATUS_RANK.get(status, UNCERTAIN_RANK)
+
+
+def _keep_ids(merged: dict, other: dict) -> dict:
+    """Never drop a known video id or day from the losing record."""
+    for key in ("youtube_id", "day"):
+        if merged.get(key) in (None, "") and other.get(key) not in (None, ""):
+            merged[key] = other[key]
+    return merged
 
 
 def load_state(path) -> dict | None:
@@ -65,14 +87,17 @@ def merge_states(committed: dict, cached: dict) -> dict:
         if not isinstance(right, dict):
             uploads[slug] = left
             continue
-        left_rank = STATUS_RANK.get(str(left.get("status")), 0)
-        right_rank = STATUS_RANK.get(str(right.get("status")), 0)
+        left_rank, right_rank = _rank(left), _rank(right)
         merged = dict(left)
         if right_rank > left_rank:
-            merged.update(right)
-        elif right_rank == left_rank and not merged.get("youtube_id"):
-            # Same status, but the cache copy knows the video id: keep it.
+            # The better status wins, but its empty fields do not erase known ones.
             merged.update({k: v for k, v in right.items() if v not in (None, "")})
+            merged = _keep_ids(merged, left)
+        elif right_rank == left_rank:
+            # Same status: fill gaps from the cache copy, never overwrite.
+            merged.update({k: v for k, v in right.items()
+                           if merged.get(k) in (None, "") and v not in (None, "")})
+        merged = _keep_ids(_keep_ids(merged, left), right)
         uploads[slug] = merged
     out["uploads"] = uploads
 

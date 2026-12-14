@@ -87,3 +87,57 @@ def test_both_files_missing_changes_nothing(tmp_path):
 
 def test_cli_returns_two_without_arguments():
     assert long_state_guard.main([]) == 2
+
+
+# An unknown upload may already be on YouTube. Pending is the earlier, less
+# certain state, so it must never replace unknown: that could allow a duplicate.
+def guard(tmp_path, committed_rec, cached_rec):
+    committed = tmp_path / "committed.json"
+    current = tmp_path / "long_state.json"
+    write(committed, {"uploaded_days": [], "uploads": {"long-x": committed_rec}})
+    write(current, {"uploaded_days": [], "uploads": {"long-x": cached_rec}})
+    long_state_guard.keep_newest(committed, current)
+    return json.loads(current.read_text(encoding="utf-8"))["uploads"]["long-x"]
+
+
+def test_committed_unknown_beats_cached_pending(tmp_path):
+    rec = guard(tmp_path,
+                {"slug": "long-x", "status": "unknown", "day": "2026-12-14"},
+                {"slug": "long-x", "status": "pending", "day": "2026-12-14"})
+    assert rec["status"] == "unknown"
+
+
+def test_cached_unknown_beats_committed_pending(tmp_path):
+    rec = guard(tmp_path,
+                {"slug": "long-x", "status": "pending", "day": "2026-12-14"},
+                {"slug": "long-x", "status": "unknown", "day": "2026-12-14"})
+    assert rec["status"] == "unknown"
+
+
+def test_uploaded_beats_unknown_and_pending(tmp_path):
+    up = {"slug": "long-x", "status": "uploaded", "youtube_id": "VIDU",
+          "day": "2026-12-14"}
+    for other in ({"status": "unknown"}, {"status": "pending"}):
+        rec = guard(tmp_path, up, {"slug": "long-x", **other})
+        assert rec["status"] == "uploaded"
+        assert rec["youtube_id"] == "VIDU"
+        rec = guard(tmp_path, {"slug": "long-x", **other}, up)
+        assert rec["status"] == "uploaded"
+        assert rec["youtube_id"] == "VIDU"
+
+
+def test_unknown_win_keeps_a_known_youtube_id(tmp_path):
+    rec = guard(tmp_path,
+                {"slug": "long-x", "status": "unknown", "youtube_id": None,
+                 "day": "2026-12-14"},
+                {"slug": "long-x", "status": "pending", "youtube_id": "VIDZ",
+                 "day": "2026-12-14"})
+    assert rec["status"] == "unknown"
+    assert rec["youtube_id"] == "VIDZ"
+
+
+def test_unrecognised_status_is_not_a_downgrade(tmp_path):
+    rec = guard(tmp_path,
+                {"slug": "long-x", "status": "queued", "day": "2026-12-14"},
+                {"slug": "long-x", "status": "pending", "day": "2026-12-14"})
+    assert rec["status"] == "queued"
