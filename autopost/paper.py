@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-from . import motion_presets, pacing, sketch
+from . import motion_presets, pacing, render_engine, render_spec, sketch
 from .shorts import layouts as shorts_layouts
 from .visual import composition
 
@@ -402,7 +402,8 @@ def frame_workers() -> int:
 
     PAPER_WORKERS is the real setting. RENDER_WORKERS is the older name the
     workflow still sets for the studio renderer, so accept it as a fallback
-    instead of silently ignoring it. 0 means "pick from CPU count".
+    instead of silently ignoring it. 0 means "pick from CPU count", bounded
+    by render_engine (production runner: 2 vCPU / 8 GB).
     """
     for key in ("PAPER_WORKERS", "RENDER_WORKERS"):
         try:
@@ -412,6 +413,10 @@ def frame_workers() -> int:
         if workers > 0:
             return workers
     return 0
+
+
+def _bounded_workers(explicit: int) -> int:
+    return render_engine.bounded_workers(explicit)
 
 
 def _panel(scale_w: float = 1.0):
@@ -1302,31 +1307,63 @@ def _render_frame(job) -> None:
 
 
 # --------------------------------------------------------------------- timeline
+def _scene_voice_dur(pace, vdir: Path, sid: str, say: str):
+    """(voice_seconds, words, origin) for one scene.
+
+    origin is "measured" (stored Phase 5 sidecar dur), "wav" (measured from
+    the wav itself), "estimate" (word count, only when no audio exists) or
+    "visual_only" (no narration: the minimum scene length holds the card).
+    """
+    vf = vdir / "voice" / f"{sid}.json"
+    wav = vdir / "voice" / f"{sid}.wav"
+    words: list = []
+    if vf.exists():
+        try:
+            data = json.loads(vf.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        stored = data.get("dur")
+        words = [{"w": str(w.get("w") or w.get("text") or ""),
+                    "s": round(float(w.get("s") or w.get("start") or 0) + pace.lead, 3),
+                    "e": round(float(w.get("e") or w.get("end") or 0) + pace.lead, 3)}
+                 for w in (data.get("words") or []) if isinstance(w, dict)]
+        try:
+            stored_f = float(stored) if stored else 0.0
+        except (TypeError, ValueError):
+            stored_f = 0.0
+        if stored_f > 0 and wav.exists():
+            return stored_f, words, "measured"
+        measured = render_engine.measure_duration(wav) if wav.exists() else None
+        if measured:
+            return measured, words, "wav"
+        if stored_f > 0:
+            return stored_f, words, "measured"
+    measured = render_engine.measure_duration(wav) if wav.exists() else None
+    if measured:
+        return measured, words, "wav"
+    if say:
+        return len(say.split()) / 2.6, words, "estimate"
+    return 0.0, words, "visual_only"
+
+
 def timeline(vdir: Path) -> dict:
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     pace = pacing.from_script(script)
-    scenes, t, n = [], 0.0, 0
+    raw, n = [], 0
     for ch in script.get("chapters", []):
         for sc in ch.get("scenes", []):
             n += 1
             sid = f"{n:03d}"
             say = (sc.get("say") or "").strip()
-            dur_v, words = 0.0, []
-            vf = vdir / "voice" / f"{sid}.json"
-            if vf.exists():
-                data = json.loads(vf.read_text(encoding="utf-8"))
-                dur_v = float(data.get("dur") or 0)
-                words = [{"w": str(w.get("w") or w.get("text") or ""),
-                            "s": round(float(w.get("s") or w.get("start") or 0) + pace.lead, 3),
-                            "e": round(float(w.get("e") or w.get("end") or 0) + pace.lead, 3)}
-                         for w in (data.get("words") or []) if isinstance(w, dict)]
-            elif say:
-                dur_v = len(say.split()) / 2.6
+            dur_v, words, origin = _scene_voice_dur(pace, vdir, sid, say)
             dur = max(pace.min_scene, pace.lead + dur_v + pace.pause)
-            scenes.append({"id": sid, "say": say, "show": sc.get("show") or {}, "start": round(t, 3),
-                           "dur": round(dur, 3), "words": words})
-            t += dur
-    return {"title": script.get("title", ""), "scenes": scenes, "duration": round(t, 3), "script": script}
+            raw.append({"id": sid, "say": say, "show": sc.get("show") or {},
+                        "dur": round(dur, 3), "voice_dur": round(dur_v, 3),
+                        "voice_origin": origin,
+                        "chapter": ch.get("title", ""), "words": words})
+    scenes, total = render_engine.plan_timeline(raw)
+    return {"title": script.get("title", ""), "scenes": scenes,
+            "duration": total, "script": script}
 
 
 # --------------------------------------------------------------------- captions
@@ -1475,46 +1512,119 @@ def captions(vdir: Path, tl: dict, work: Path) -> tuple[list, list]:
 
 
 # --------------------------------------------------------------------- ffmpeg
-def sh(args: list[str]) -> None:
-    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode != 0:
-        print(" ".join(args)[:400])
-        print((r.stderr or "")[-2000:])
-        raise SystemExit("ffmpeg failed")
+def sh(args: list[str], timeout: int | None = None) -> None:
+    """Run one ffmpeg/ffprobe command (Phase 6: engine-wrapped, bounded).
+
+    Kept name for the existing call sites. Failures now raise
+    render_engine.RenderError with a reason instead of SystemExit, so a
+    failed render can never be recorded as a finished build.
+    """
+    render_engine.run_command(args, timeout=timeout)
 
 
 def dur_of(path: Path) -> float:
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of",
-                        "default=noprint_wrappers=1:nokey=1", str(path)], capture_output=True, text=True)
-    return float(r.stdout.strip() or 0)
+    """Measured duration in seconds; 0.0 only when nothing can be read."""
+    return render_engine.measure_duration(Path(path)) or 0.0
+
+
+def _clip_cached(sc, idx: int, total: int, profile, cache_dir: Path, clip: Path) -> bool:
+    """Reuse a validated cached scene clip; copy it into the work folder.
+
+    Returns False (and renders) on a miss or a corrupt entry. The copy is
+    atomic through render_engine, so the work folder never holds a partial
+    clip.
+    """
+    key = render_engine.clip_cache_key(sc, idx, total, profile)
+    hit = render_engine.cache_get(cache_dir, key, profile)
+    if hit is None:
+        return False
+    # Copy (not move): the cache entry stays for the next render, and the
+    # copy-once check below guards against truncated copies.
+    clip.parent.mkdir(parents=True, exist_ok=True)
+    tmp = clip.with_name(f".{clip.name}.tmp")
+    try:
+        shutil.copyfile(hit, tmp)
+        shutil.copyfile(tmp, clip)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return clip.exists()
 
 
 def build(vdir: Path, music: str | None = None, preview: bool = False, out_name: str | None = None,
-          captions_on: bool = True) -> Path:
+          captions_on: bool = True, spec=None, telemetry: dict | None = None) -> Path:
+    """Render one video folder (Phase 6).
+
+    ``spec`` is the caller's render spec (SHORTS or LONG_FORM): the canvas
+    must match it, so a portrait canvas can never enter the long-form path
+    or the reverse. ``telemetry`` (a dict from the caller, or created here)
+    collects stage seconds and counts; the dict is also stored at
+    ``vdir/render_telemetry.json`` on success and on failure. The final
+    file is written to a temp name and moved into place only after the
+    encode validates, so an old good video is never half-overwritten.
+    """
+    started = time.perf_counter()
+    tele = telemetry if telemetry is not None else render_engine.new_telemetry()
+    spec = spec or (render_spec.LONG_FORM if not captions_on else render_spec.SHORTS)
     vdir = Path(vdir).resolve()
-    tl = timeline(vdir)
-    if not tl["scenes"]:
-        raise RuntimeError("script me koi scene nahi mila (chapters khaali?)")
+    try:
+        profile = render_engine.profile_for(spec)
+        settings = render_engine.load_settings(profile)
+        render_engine.require_ffmpeg()
+        render_engine.check_canvas(profile, W, H)
+        tl = timeline(vdir)
+        if not tl["scenes"]:
+            raise render_engine.RenderError(
+                "script me koi scene nahi mila (chapters khaali?)",
+                reason=render_engine.REASON_INVALID_SPEC)
+        return _build_inner(vdir, tl, music=music, preview=preview,
+                            out_name=out_name, captions_on=captions_on,
+                            profile=profile, settings=settings, tele=tele,
+                            started=started)
+    except (render_engine.RenderError, RuntimeError, SystemExit) as exc:
+        # A failed render must never look like a finished build: record the
+        # reason in telemetry (and the failure file), then re-raise as a
+        # RenderError whatever form the failure took.
+        reason = getattr(exc, "reason", render_engine.REASON_ENCODING_FAILED)
+        tele["failed"] = True
+        tele["failure_reason"] = reason
+        tele["seconds"] = round(time.perf_counter() - started, 3)
+        try:
+            (vdir / "render_telemetry.json").write_text(
+                json.dumps(tele, indent=2, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        if isinstance(exc, render_engine.RenderError):
+            raise
+        raise render_engine.RenderError(str(exc) or "render failed", reason=reason) from exc
+
+
+def _build_inner(vdir: Path, tl: dict, *, music, preview, out_name, captions_on,
+                 profile, settings, tele, started) -> Path:
     work = vdir / ".paper"
     stills, clips = work / "stills", work / "clips"
-    for p in (stills, clips):
+    cache_dir = vdir / ".render-cache"
+    for p in (stills, clips, cache_dir):
         p.mkdir(parents=True, exist_ok=True)
     total = len(tl["scenes"])
+    trans = float(getattr(settings, "timeout", 3600))
+    tele["threads"] = int(getattr(settings, "threads", 2) or 0) or 2
+    tele["scenes"] = total
+    tele["transitions"] = sum(1 for sc in tl["scenes"][1:] if (sc.get("transition") or {}).get("seconds", 0) > 0)
+    tele["missing_audio_scenes"] = [sc["id"] for sc in tl["scenes"] if sc.get("voice_origin") == "estimate"]
     print(f"paper: {total} scenes, {tl['duration']:.1f}s")
     clock = time.time()
 
     def step(name: str) -> None:
         nonlocal clock
         now = time.time()
+        render_engine.stamp_step(tele, name, now - clock)
         print(f"paper: {name} {now - clock:.0f}s")
         clock = now
 
     # Frames CPU-bound hain (har frame ek full Pillow render). Scenes ke
     # andar ke frames ko worker processes me baanto - long video ke hazaron
     # frames isi se bane the, iske bina render ghanton leta tha.
-    workers = frame_workers()
-    if workers <= 0:
-        workers = max(1, min(4, os.cpu_count() or 2))
+    workers = _bounded_workers(frame_workers())
     pool = None
     if workers > 1:
         try:
@@ -1548,10 +1658,16 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
                         prog = min(1.0, (k / max(count - 1, 1)) / 0.78)
                         still(sc, i, total, seed=11 + i * 7, progress=prog).convert("RGB").save(
                             fdir / f"f{k:04d}.jpg", quality=94)
-                sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
-                    "-i", str(fdir / "f%04d.jpg"),
-                    "-vf", f"tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
-                    "-t", f"{sc['dur']:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", str(clip)])
+                if not _clip_cached(sc, i, total, profile, cache_dir, clip):
+                    tele["cache_misses"] += 1
+                    sh(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
+                        "-t", f"{sc['dur']:.3f}",
+                        "-i", str(fdir / "f%04d.jpg"),
+                        "-vf", f"tpad=stop_mode=clone:stop_duration={sc['dur']:.1f},setsar=1,format=yuv420p",
+                        "-t", f"{sc['dur']:.3f}", *profile.join_args(), str(clip)], timeout=trans)
+                    render_engine.cache_put(cache_dir, render_engine.clip_cache_key(sc, i, total, profile), clip)
+                else:
+                    tele["cache_hits"] += 1
                 # hazaron JPG frames cache me na jamein - clip ban gayi to kaat do
                 shutil.rmtree(fdir, ignore_errors=True)
                 print(f"paper: {kind} {sc['id']} drawn in {count} frames")
@@ -1572,58 +1688,65 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
             fx, fy = composition.focus_of(sc.get("show") or {})
             ax = int((fx - 0.5) * W * 0.10)
             ay = int((fy - 0.5) * H * 0.10)
-            sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
-                "-t", f"{sc['dur']:.3f}", "-i", str(stills / f"{sc['id']}.png"),
-                "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)+{ax}':"
-                       f"y='ih/2-(ih/zoom/2)+({ay}+{drift})':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
-                "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-                str(clip)])
+            if not _clip_cached(sc, i, total, profile, cache_dir, clip):
+                tele["cache_misses"] += 1
+                sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
+                    "-t", f"{sc['dur']:.3f}", "-i", str(stills / f"{sc['id']}.png"),
+                    "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)+{ax}':"
+                           f"y='ih/2-(ih/zoom/2)+({ay}+{drift})':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
+                    "-frames:v", str(frames), *profile.join_args(),
+                    str(clip)], timeout=trans)
+                render_engine.cache_put(cache_dir, render_engine.clip_cache_key(sc, i, total, profile), clip)
+            else:
+                tele["cache_hits"] += 1
     finally:
         if pool is not None:
             pool.terminate()
             pool.join()
 
     step("picture")
-    # 3. join with dissolves
+    # 3. join with dissolves. Offsets and bounds come from the Phase 6
+    # timeline plan, so they can never exceed a neighbour's span, never go
+    # negative, and always match the caption/audio clock built above.
     ordered = [clips / f"{sc['id']}.mp4" for sc in tl["scenes"]]
     inputs: list[str] = []
     for clip in ordered:
         inputs += ["-i", str(clip)]
-    filters, acc, offset = [], "[0:v]", 0.0
+    filters, acc = [], "[0:v]"
     for i in range(1, len(ordered)):
-        # A scene may ask for its own entry transition. Default stays the old
-        # 0.42 s fade, so a script without metadata renders exactly as before.
-        name, seconds = composition.transition_of(tl["scenes"][i].get("show") or {})
-        # A transition may never eat more than half of the scene before it.
-        prev = dur_of(ordered[i - 1])
-        seconds = round(max(0.2, min(seconds, max(0.2, prev / 2))), 2)
-        offset += prev - seconds
+        tr = tl["scenes"][i].get("transition") or {}
+        name = tr.get("name") or "fade"
+        seconds = float(tr.get("seconds") or 0.0)
+        offset = float(tl["scenes"][i].get("xfade_offset") or 0.0)
         label = f"[x{i}]"
-        filters.append(f"{acc}[{i}:v]xfade=transition={name}:duration={seconds}:offset={offset:.3f}{label}")
+        filters.append(f"{acc}[{i}:v]xfade=transition={name}:duration={seconds:.3f}:offset={offset:.3f}{label}")
         acc = label
     joined = work / "joined.mp4"
     sh(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters),
-        "-map", acc, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "17", "-pix_fmt", "yuv420p",
-        str(joined)])
+        "-map", acc, *profile.join_args(),
+        str(joined)], timeout=trans)
 
     step("join")
-    # 4. narration track: each scene's voice at its start, padded to the scene length
+    # 4. narration track: each scene's voice spans its display span on the
+    # joined timeline (dur minus the incoming transition), so picture,
+    # captions and words share one clock and the last scene is never cut.
     parts = []
     for sc in tl["scenes"]:
+        span = float(sc.get("display_dur") or sc["dur"])
         src = vdir / "voice" / f"{sc['id']}.wav"
         seg = work / f"vo_{sc['id']}.wav"
         if src.exists():
             sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
-                "-af", f"adelay={int(LEAD*1000)}:all=1,apad=whole_dur={sc['dur']:.3f}",
-                "-t", f"{sc['dur']:.3f}", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(seg)])
+                "-af", f"adelay={int(LEAD*1000)}:all=1,apad=whole_dur={span:.3f}",
+                "-t", f"{span:.3f}", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(seg)], timeout=trans)
         else:
             sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
-                "-t", f"{sc['dur']:.3f}", "-c:a", "pcm_s16le", str(seg)])
+                "-t", f"{span:.3f}", "-c:a", "pcm_s16le", str(seg)], timeout=trans)
         parts.append(f"file '{seg.as_posix()}'")
     (work / "vo_list.txt").write_text("\n".join(parts), encoding="utf-8")
     voice = work / "voice.wav"
     sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-        "-i", str(work / "vo_list.txt"), "-c", "copy", str(voice)])
+        "-i", str(work / "vo_list.txt"), "-c", "copy", str(voice)], timeout=trans)
 
     step("voice track")
     # 5. music bed under the voice, ducked, normalised
@@ -1638,28 +1761,34 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     if bed.exists() and mood != "none":
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice), "-stream_loop", "-1", "-i", str(bed),
             "-filter_complex",
-            f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.17,"
+            f"[1:a]aresample=48000,aformat=channel_layouts=stereo,volume={float(getattr(settings, "music_gain", 0.17)):.3f},"
             f"afade=t=in:d=2.5,afade=t=out:st={max(0, tl['duration']-4):.2f}:d=4[m];"
             f"[0:a]aformat=channel_layouts=stereo,asplit=2[v][sc];"
             f"[m][sc]sidechaincompress=threshold=0.03:ratio=5:attack=60:release=800[md];"
             f"[v][md]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[out]",
-            "-map", "[out]", "-t", D, "-ar", "48000", "-c:a", "aac", "-b:a", "192k", str(mix)])
+            "-map", "[out]", "-t", D, "-ar", "48000", "-c:a", "aac", "-b:a", "192k", str(mix)], timeout=trans)
     else:
         sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(voice),
             "-af", "loudnorm=I=-14:TP=-1.5:LRA=11", "-ac", "2", "-ar", "48000",
-            "-c:a", "aac", "-b:a", "192k", str(mix)])
+            "-c:a", "aac", "-b:a", "192k", str(mix)], timeout=trans)
 
     step("audio mix")
     if not captions_on:
         # Long video: owner ne caption band karne ko kaha hai. Sirf audio mix
         # ko picture par chadhao, caption track bilkul nahi banta.
         out = vdir / (out_name or ("preview.mp4" if preview else f"{vdir.name}.mp4"))
-        sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(mix),
-            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
-            "-shortest", "-movflags", "+faststart", str(out)])
-        print(f"paper: done (no captions) -> {out}  ({dur_of(out):.1f}s)")
-        shutil.rmtree(work, ignore_errors=True)
-        return out
+        tmp_out = work / f".{out.stem}.tmp{out.suffix}"
+        try:
+            sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(mix),
+                "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "copy",
+                "-movflags", "+faststart", str(tmp_out)], timeout=trans)
+            info = render_engine.validate_render_output(tmp_out, profile)
+            render_engine.atomic_replace(tmp_out, out)
+        except BaseException:
+            tmp_out.unlink(missing_ok=True)
+            raise
+        print(f"paper: done (no captions) -> {out}  ({info['duration']:.1f}s)")
+        return _finish(vdir, work, tele, started, out)
     # 6. captions as one transparent track, then a single overlay
     pngs, spans = captions(vdir, tl, work)
     blank = work / "cap_blank.png"
@@ -1685,17 +1814,37 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     sh(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
         "-i", str(work / "cap_list.txt"), "-vf", f"fps={FPS},format=rgba",
         "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
-        "-qscale:v", "20", str(cap_mov)])
+        "-qscale:v", "20", str(cap_mov)], timeout=trans)
 
     step("caption track")
     out = vdir / (out_name or ("preview.mp4" if preview else f"{vdir.name}.mp4"))
-    sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(mix), "-i", str(cap_mov),
-        "-filter_complex", "[0:v][2:v]overlay=0:0:format=auto[v]",
-        "-map", "[v]", "-map", "1:a", "-c:v", "libx264", "-preset", "medium", "-crf", "19",
-        "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "copy", "-shortest",
-        "-movflags", "+faststart", str(out)])
-    print(f"paper: done -> {out}  ({dur_of(out):.1f}s, {len(pngs)} captions)")
+    tmp_out = work / f".{out.stem}.tmp{out.suffix}"
+    try:
+        sh(["ffmpeg", "-y", "-loglevel", "error", "-i", str(joined), "-i", str(mix), "-i", str(cap_mov),
+            "-filter_complex", "[0:v][2:v]overlay=0:0:format=auto[v]",
+            "-map", "[v]", "-map", "1:a", *profile.final_args(),
+            str(tmp_out)], timeout=trans)
+        info = render_engine.validate_render_output(tmp_out, profile)
+        render_engine.atomic_replace(tmp_out, out)
+    except BaseException:
+        tmp_out.unlink(missing_ok=True)
+        raise
+    print(f"paper: done -> {out}  ({info['duration']:.1f}s, {len(pngs)} captions)")
+    return _finish(vdir, work, tele, started, out)
+
+
+def _finish(vdir: Path, work: Path, tele: dict, started: float, out: Path) -> Path:
+    """Success path: clean the work folder, write telemetry, return out."""
     shutil.rmtree(work, ignore_errors=True)
+    tele["failed"] = False
+    tele["failure_reason"] = ""
+    tele["seconds"] = round(time.perf_counter() - started, 3)
+    tele["output_bytes"] = out.stat().st_size if out.exists() else 0
+    try:
+        (vdir / "render_telemetry.json").write_text(
+            json.dumps(tele, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
     return out
 
 

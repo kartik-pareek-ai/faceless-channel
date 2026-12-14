@@ -150,6 +150,8 @@ python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
 
 ## Tests
 
+Rendering (Phase 6) uses one shared engine for Shorts 1080x1920 and long-form 1920x1080: measured voice durations drive scene timing, transitions are clamped to half a neighbour, the final file is validated and saved atomically, and `render_telemetry.json` records stage times, cache hits/misses and failure reasons. Defaults: Shorts medium/crf19, long-form veryfast/crf18; tune with `RENDER_*` / `MUSIC_VOLUME` in `.env.example`. Voice stays free Edge TTS (English). Details: docs/ARCHITECTURE.md, "Rendering engine (Phase 6)".
+
 Tests network band karke chalte hain (koi LLM, TTS, YouTube ya Instagram call nahi),
 aura koi API key ya `.env` nahi chahiye.
 
