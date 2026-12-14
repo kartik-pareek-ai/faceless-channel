@@ -1,11 +1,14 @@
 name: Instagram retry (one-shot, manual)
 
 # One controlled Instagram-only retry of ONE existing video.
-# Safeguards: exact slug required, same concurrency group as the daily
-# workflow (never runs at the same time), YouTube is never touched,
-# the video is never regenerated, and the attempt happens exactly once.
-# State guards inside the script stop the run if the video is already
-# posted on Instagram, already gave up, missing, or not the exact slug.
+# Safeguards: exact slug required, pre-check first (no publish attempt
+# when Meta access is still blocked), same concurrency group as the
+# daily workflow (never runs at the same time), YouTube is never
+# touched, the video is never regenerated, and the attempt happens
+# exactly once. State guards inside the script stop the run if the
+# video is already posted on Instagram, already gave up, missing, or
+# not the exact slug. A result of code 200 / subcode 5258005 stops the
+# attempt at the pre-check below and is never bypassed.
 
 on:
   workflow_dispatch:
@@ -104,12 +107,32 @@ jobs:
           if not video.exists() or video.stat().st_size == 0:
               print(f"::error::video file missing/empty for {slug}: {video}"); sys.exit(2)
           print(f"[retry] exactly one Instagram attempt for {slug} (youtube already done: {posted.get('youtube')})")
+          # Pre-check Meta access without publishing anything. If the
+          # account/app is still blocked (200/5258005) stop here instead
+          # of burning the single authorized attempt.
+          from autopost import instagram as _ig
+          if not _ig.access_ok():
+              print("[retry] Meta access is still blocked; stopping before any publish attempt")
+              sys.exit(1)
           from autopost import dm_pipeline
           result = dm_pipeline.post(meta, None, to_youtube=False, to_instagram=True)
           new_posted = result.get("posted") or {}
           if new_posted.get("instagram"):
               scheduler._record_posted(result)
               print(f"[retry] INSTAGRAM OK media_id={new_posted['instagram']}")
+              # Safe, read-only fetch of the permalink for the receipt.
+              try:
+                  import requests
+                  version = _ig._version()
+                  resp = requests.get(
+                      f"{_ig.GRAPH}/{version}/{new_posted['instagram']}",
+                      params={"fields": "permalink,media_url,id", "access_token": _ig._token()},
+                      timeout=30,
+                  )
+                  data = resp.json() if resp.status_code == 200 else {}
+                  print(f"[retry] INSTAGRAM PERMALINK: {data.get('permalink')}")
+              except Exception as exc:  # noqa: BLE001 - read-only detail never undoes a publish
+                  print(f"[retry] permalink fetch failed ({type(exc).__name__}); media_id above is the receipt")
           else:
               print(f"[retry] INSTAGRAM FAILED: {new_posted.get('instagram_error')}")
               sys.exit(1)
