@@ -861,16 +861,17 @@ def _read_receipt(ready_dir) -> dict | None:
     return None
 
 
-def _lookup_recent_upload(title: str) -> str | None:
-    """Read-only: is a video with exactly this title on our own channel?
+def _lookup_recent_upload(title: str, day: str = "") -> str | None:
+    """Read-only: an upload with this exact title and this day on our channel.
 
     This only lists recent uploads of the authenticated channel. It never
-    uploads, edits or deletes anything.
+    uploads, edits or deletes anything. A title without a day is not enough,
+    so nothing is returned for it.
     """
     from . import youtube
-    if not title:
+    if not title or not day:
         return None
-    return youtube.find_recent_upload(title)
+    return youtube.find_recent_upload(title, day=day)
 
 
 def _apply_upload(state: dict, rec: dict, timings=None) -> None:
@@ -936,31 +937,43 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
         if status not in (INTENT_PENDING, INTENT_UNKNOWN):
             continue
         receipt = _read_receipt(rec.get("ready_dir")) or {}
-        vid = receipt.get("youtube_id")
-        if not vid:
-            try:
-                vid = _lookup_recent_upload(str(rec.get("title") or ""))
-            except Exception as exc:  # noqa: BLE001
-                print(f"[long] upload lookup failed for {slug} "
-                      f"({type(exc).__name__}); manual reconciliation needed")
-                vid = None
+        vid = str(receipt.get("youtube_id") or "")
         if vid:
-            rec.update({"status": INTENT_UPLOADED, "youtube_id": str(vid),
+            # A local receipt is proof: our own run wrote it after YouTube
+            # accepted the video. It is safe to clean up after the state save.
+            rec.update({"status": INTENT_UPLOADED, "youtube_id": vid,
                         "receipt_at": receipt.get("receipt_at") or _now_str(),
-                        "reconciled": True})
+                        "reconciled": True, "reconciled_by": "receipt"})
+            if not rec.get("day") and receipt.get("day"):
+                rec["day"] = str(receipt["day"])[:10]
             rec.pop("error", None)
             _apply_upload(state, rec)
             changed = True
-            print(f"[long] reconciled {slug} with {vid} (no new upload)")
-            resolved.append({"youtube_id": str(vid), "title": rec.get("title"),
+            print(f"[long] reconciled {slug} with {vid} (receipt, no new upload)")
+            resolved.append({"youtube_id": vid, "title": rec.get("title"),
                              "reconciled": True})
             if rec.get("ready_dir"):
                 pending_clean.append((Path(rec["ready_dir"]), str(slug)))
             continue
+        # A matching title is not proof: the same title can exist from an
+        # older run. Record the candidate for a person and keep every file.
+        try:
+            match = _lookup_recent_upload(str(rec.get("title") or ""),
+                                          str(rec.get("day") or ""))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[long] upload lookup failed for {slug} "
+                  f"({type(exc).__name__}); manual reconciliation needed")
+            match = None
         rec["status"] = INTENT_UNKNOWN
         blocked.add(str(slug))
         changed = True
-        print(f"[long] {slug} upload result unknown; it needs manual reconciliation")
+        if match:
+            rec["title_match"] = str(match)
+            print(f"[long] {slug} has a same-day upload with this title ({match}); "
+                  "a title match is not proof, so the ready files are kept and "
+                  "a person must set the state")
+        else:
+            print(f"[long] {slug} upload result unknown; it needs manual reconciliation")
     # Save first, delete second: if the save fails, every receipt and mp4 stays.
     if changed:
         _save_long_state(state_file, state)
@@ -988,8 +1001,6 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
     if not title:
         raise LongVideoError(
             f"long meta has no title (stage=upload_preparation, slug={slug})")
-    video = _ready_video(meta, base, slug)
-
     timings = timings or telemetry.PipelineTimings()
     build_timings = meta.get("timings")
     if isinstance(build_timings, dict):
@@ -1007,12 +1018,36 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
         print(f"[long] already uploaded: {rec['youtube_id']} (no second upload)")
         _clean_ready(base, slug)
         return {"youtube_id": rec["youtube_id"], "title": title, "reconciled": True}
+    # A receipt from an earlier run is proof that this folder was uploaded.
+    # Reconcile it instead of sending the video a second time, even when the
+    # state file lost the record.
+    receipt = _read_receipt(base)
+    if receipt and receipt.get("youtube_id"):
+        vid = str(receipt["youtube_id"])
+        record = dict(rec) if isinstance(rec, dict) else {}
+        record.update({"slug": slug, "title": title, "status": INTENT_UPLOADED,
+                       "youtube_id": vid,
+                       "receipt_at": receipt.get("receipt_at") or _now_str(),
+                       "reconciled": True, "reconciled_by": "receipt"})
+        if not record.get("day") and receipt.get("day"):
+            record["day"] = str(receipt["day"])[:10]
+        record.pop("error", None)
+        record.setdefault("ready_dir", str(base))
+        state.setdefault("uploads", {})[slug] = record
+        _apply_upload(state, record, timings)
+        # State first: a failed write must leave the mp4 and receipt in place.
+        _save_long_state(state_file, state)
+        _write_meta_timings(base, timings)
+        print(f"[long] receipt found for {slug}: {vid} (no new upload)")
+        _clean_ready(base, slug)
+        return {"youtube_id": vid, "title": title, "reconciled": True}
     if rec and rec.get("status") in (INTENT_PENDING, INTENT_UNKNOWN):
         raise UploadUnknownError(
             f"long video {slug} has an unresolved upload intent "
             f"(status={rec.get('status')}). No new upload. Check the channel and the "
             f"receipt, then set uploads[{slug}].status to uploaded in {state_file.name}.")
 
+    video = _ready_video(meta, base, slug)
     now = datetime.now()
     intent = {"slug": slug, "title": title, "video": str(video),
               "ready_dir": str(base), "status": INTENT_PENDING,

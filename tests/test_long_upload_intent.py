@@ -149,7 +149,8 @@ def test_repeated_runs_do_not_bypass_unknown_intent(long_env, monkeypatch):
             "ready_dir": str(meta["ready_dir"]),
         }},
     })
-    monkeypatch.setattr(long_video, "_lookup_recent_upload", lambda title: None)
+    monkeypatch.setattr(long_video, "_lookup_recent_upload",
+                        lambda title, day="": None)
     calls = fake_upload(monkeypatch)
     for _ in range(3):
         assert long_video.maybe_long() is None
@@ -244,39 +245,126 @@ def test_reconcile_saves_state_before_cleanup(long_env, monkeypatch):
     assert saved["last"]["youtube_id"] == "VID4"
 
 
-def test_lookup_reconcile_persists_before_cleanup(long_env, monkeypatch):
-    """Read-only lookup resolves a pending intent without any upload."""
+def test_lookup_title_match_alone_is_not_proof(long_env, monkeypatch):
+    """A same-title video is a hint, not proof: keep files, do not upload."""
     meta = make_ready_long(long_env, "long-k")
-    folder = meta["ready_dir"]
+    folder = Path(meta["ready_dir"])
     state_file = long_env / "long_state.json"
     long_video._save_long_state(state_file, {
         "uploaded_days": [],
         "uploads": {"long-k": {"slug": "long-k", "title": meta["title"],
-                               "status": "pending", "ready_dir": str(folder)}},
+                               "status": "pending", "day": today(),
+                               "ready_dir": str(folder)}},
     })
     calls = fake_upload(monkeypatch)
-    looked = []
     monkeypatch.setattr(long_video, "_lookup_recent_upload",
-                        lambda title: looked.append(title) or "VIDL")
-    real_save = long_video._save_long_state
-    seen = {}
-
-    def watched(path, state):
-        seen["folder_at_save"] = Path(folder).is_dir()
-        return real_save(path, state)
-
-    monkeypatch.setattr(long_video, "_save_long_state", watched)
+                        lambda title, day="": "VIDOLD")
     blocked, resolved = long_video._reconcile_intents(
         long_video._load_long_state(state_file), state_file)
     assert calls == []
-    assert looked and looked[0] == meta["title"]
-    assert blocked == set()
-    assert resolved[-1]["youtube_id"] == "VIDL"
-    assert seen["folder_at_save"] is True
-    assert not Path(folder).exists()
-    saved = read_state(state_file)
-    assert saved["uploads"]["long-k"]["status"] == "uploaded"
-    assert saved["uploads"]["long-k"]["youtube_id"] == "VIDL"
+    assert blocked == {"long-k"}
+    assert resolved == []
+    assert folder.is_dir()
+    assert (folder / "long-k.mp4").is_file()
+    assert not (folder / "upload_receipt.json").exists()
+    saved = read_state(state_file)["uploads"]["long-k"]
+    assert saved["status"] == "unknown"
+    assert saved["title_match"] == "VIDOLD"
+
+
+def test_receipt_reconciles_when_state_lost_the_record(long_env, monkeypatch):
+    """Orphan ready folder with a receipt: reconcile it, never upload again."""
+    meta = make_ready_long(long_env, "long-r")
+    folder = Path(meta["ready_dir"])
+    (folder / "upload_receipt.json").write_text(json.dumps({
+        "slug": "long-r", "youtube_id": "VIDR", "title": meta["title"],
+        "day": today(), "receipt_at": "2026-12-14 10:00:00",
+    }), encoding="utf-8")
+    state_file = long_env / "long_state.json"  # no record at all
+    calls = fake_upload(monkeypatch)
+    result = long_video._upload_long_meta(meta, state_file)
+    assert calls == []
+    assert result["youtube_id"] == "VIDR"
+    assert result["reconciled"] is True
+    state = read_state(state_file)
+    assert state["uploads"]["long-r"]["status"] == "uploaded"
+    assert state["uploads"]["long-r"]["reconciled_by"] == "receipt"
+    assert state["last"]["youtube_id"] == "VIDR"
+    assert today() in state["uploaded_days"]
+    assert not folder.exists()
+
+
+def test_orphan_receipt_is_reconciled_by_maybe_long(long_env, monkeypatch):
+    """Full run: a cached ready folder with a receipt is not uploaded twice."""
+    meta = make_ready_long(long_env, "long-s")
+    folder = Path(meta["ready_dir"])
+    (folder / "upload_receipt.json").write_text(json.dumps({
+        "slug": "long-s", "youtube_id": "VIDS", "title": meta["title"],
+        "day": today(),
+    }), encoding="utf-8")
+    calls = fake_upload(monkeypatch)
+    result = long_video.maybe_long()
+    assert calls == []
+    assert result["youtube_id"] == "VIDS"
+    assert not folder.exists()
+
+
+def test_receipt_reconciles_even_when_the_mp4_is_gone(long_env, monkeypatch):
+    """Cleanup must not be the reason a proven upload is uploaded again."""
+    meta = make_ready_long(long_env, "long-u")
+    folder = Path(meta["ready_dir"])
+    (folder / "long-u.mp4").unlink()
+    (folder / "upload_receipt.json").write_text(json.dumps({
+        "slug": "long-u", "youtube_id": "VIDU", "title": meta["title"],
+        "day": today(),
+    }), encoding="utf-8")
+    state_file = long_env / "long_state.json"
+    calls = fake_upload(monkeypatch)
+    result = long_video._upload_long_meta(meta, state_file)
+    assert calls == []
+    assert result["youtube_id"] == "VIDU"
+    assert read_state(state_file)["uploads"]["long-u"]["status"] == "uploaded"
+
+
+def test_receipt_wins_over_an_unknown_record(long_env, monkeypatch):
+    """Receipt proof resolves an unknown intent without a new upload."""
+    meta = make_ready_long(long_env, "long-t")
+    folder = Path(meta["ready_dir"])
+    (folder / "upload_receipt.json").write_text(json.dumps({
+        "slug": "long-t", "youtube_id": "VIDT", "title": meta["title"],
+        "day": today(),
+    }), encoding="utf-8")
+    state_file = long_env / "long_state.json"
+    long_video._save_long_state(state_file, {
+        "uploaded_days": [],
+        "uploads": {"long-t": {"slug": "long-t", "title": meta["title"],
+                               "status": "unknown", "ready_dir": str(folder),
+                               "error": "network down"}},
+    })
+    calls = fake_upload(monkeypatch)
+    result = long_video._upload_long_meta(meta, state_file)
+    assert calls == []
+    assert result["youtube_id"] == "VIDT"
+    saved = read_state(state_file)["uploads"]["long-t"]
+    assert saved["status"] == "uploaded"
+    assert "error" not in saved
+
+
+def test_lookup_requires_a_matching_day(monkeypatch):
+    """Same title on another day is rejected; same day is accepted."""
+    monkeypatch.setattr(youtube, "recent_uploads", lambda limit=25: [
+        {"title": "Same Title", "video_id": "OLD", "published": "2026-12-01"},
+        {"title": "Same Title", "video_id": "NEW", "published": "2026-12-14"},
+    ])
+    assert youtube.find_recent_upload("Same Title", day="2026-12-14") == "NEW"
+    assert youtube.find_recent_upload("Same Title", day="2026-12-13") == "NEW"
+    assert youtube.find_recent_upload("Same Title", day="2026-12-10") is None
+    assert youtube.find_recent_upload("Same Title", day="") is None
+    assert youtube.find_recent_upload("Other Title", day="2026-12-14") is None
+    monkeypatch.setattr(youtube, "recent_uploads", lambda limit=25: [
+        {"title": "Same Title", "video_id": "OLD", "published": "2026-12-01"},
+    ])
+    assert youtube.find_recent_upload("Same Title", day="2026-12-14") is None
 
 
 def test_failed_upload_marks_unknown_and_keeps_files(long_env, monkeypatch):

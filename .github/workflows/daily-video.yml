@@ -63,12 +63,24 @@ jobs:
         with:
           fetch-depth: 1
 
+      # The cache holds the previous long-video state. Keep the committed copy
+      # first, so a stale cache cannot hide a newer upload record.
+      - name: Remember the committed long state
+        shell: bash
+        run: |
+          if [ -f long_state.json ]; then
+            cp long_state.json .long_state.checkout.json
+          else
+            rm -f .long_state.checkout.json
+          fi
+
       - name: Restore buffer state (uploaded videos aur state agle din ke liye)
         id: buffer-cache
         uses: actions/cache/restore@v4
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
@@ -86,6 +98,7 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
@@ -99,11 +112,21 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
           key: faceless-buffer-${{ github.run_id }}
           restore-keys: |
             faceless-buffer-
+
+      # Merge the committed copy with the restored cache copy: an uploaded
+      # record always wins over pending/unknown, and days are never lost.
+      - name: Keep the newest long state
+        shell: bash
+        run: |
+          if [ -f .long_state.checkout.json ] || [ -f long_state.json ]; then
+            python -m autopost.long_state_guard .long_state.checkout.json long_state.json
+          fi
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -187,6 +210,7 @@ jobs:
         with:
           path: |
             ready
+            long_state.json
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
