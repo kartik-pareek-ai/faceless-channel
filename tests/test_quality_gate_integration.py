@@ -44,7 +44,7 @@ def _write_report(folder, data):
 
 
 
-def _full(profile, slug, overall, fingerprint):
+def _full(profile, slug, overall, fingerprint, generation="gen1"):
     crit = {"check_id": "script.title", "category": "script", "status": "fail",
             "severity": "critical", "message": "m"}
     ok = {"check_id": "script.title", "category": "script", "status": "pass",
@@ -54,7 +54,7 @@ def _full(profile, slug, overall, fingerprint):
         "evaluated_at": "2026-12-14T00:00:00+00:00", "overall_status": overall,
         "checks": [crit] if overall == "FAIL" else [ok],
         "critical_failures": [crit] if overall == "FAIL" else [],
-        "metadata": {"artifact_fingerprint": fingerprint},
+        "metadata": {"artifact_fingerprint": fingerprint, "build_generation": generation},
     }
 
 
@@ -107,6 +107,7 @@ def test_shorts_post_gate_on_allows_pass_report(post_env, monkeypatch):
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
     _write_report(post_env / "ready" / "vid", _full("shorts", "vid", "PASS", _fp(post_env / "ready" / "vid", "vid")))
+    (post_env / "ready" / "vid" / ".quality_generation").write_text("gen1", encoding="utf-8")
     monkeypatch.setenv("QUALITY_GATE", "1")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
@@ -172,6 +173,7 @@ def test_long_gate_off_uploads_despite_fail_report(long_env, monkeypatch):
 def test_long_gate_on_allows_pass_report(long_env, monkeypatch):
     meta = make_ready_long(long_env, "long-q3")
     _write_report(long_env / "ready" / "long" / "long-q3", _full("longform", "long-q3", "PASS", _fp(long_env / "ready" / "long" / "long-q3", "long-q3")))
+    (long_env / "ready" / "long" / "long-q3" / ".quality_generation").write_text("gen1", encoding="utf-8")
     monkeypatch.setenv("QUALITY_GATE", "1")
     calls = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "VIDP")

@@ -479,8 +479,8 @@ def resume_build(vdir) -> dict:
     # Quality report (Phase 7): read-only; failure never fails the build.
     try:
         from .quality_engine import evaluate_video as _q_eval
-        from .quality_engine.evaluator import invalidate_old_report as _q_inval
-        _q_inval(vdir)  # a stale report must never authorize this rebuild
+        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        _q_begin(vdir)  # fresh generation token; stale report removed
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -702,8 +702,8 @@ def build(topic: str | None = None, style: str = "") -> dict:
     # still blocks at publish time from this file.
     try:
         from .quality_engine import evaluate_video as _q_eval
-        from .quality_engine.evaluator import invalidate_old_report as _q_inval
-        _q_inval(vdir)  # a stale report must never authorize this rebuild
+        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        _q_begin(vdir)  # fresh generation token; stale report removed
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -779,16 +779,23 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
         # and this exact file (fingerprint). Anything else blocks here,
         # before any platform call; the ready folder is kept.
         from .quality_engine.gate import check_report_file as _q_check
+        from .quality_engine.profiles import gate_enabled as _q_gate_on
         from .quality_engine.evaluator import artifact_fingerprint as _q_fp
+        from .quality_engine.evaluator import read_generation as _q_gen
+        from .quality_engine.gate import QualityGateError as _QGE
         _qdir = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
         try:
             _qfp = _q_fp(video)
-        except OSError:
+        except OSError as _qexc:
+            if _q_gate_on():
+                raise _QGE(f"could not fingerprint the file being published: {_qexc}") from _qexc
             _qfp = None
+        _qgen = _q_gen(_qdir)
         _q_check(_qdir / "quality_report.json",
                  expected_profile="shorts",
                  expected_video_id=str(meta.get("slug") or video.stem),
-                 expected_fingerprint=_qfp)
+                 expected_fingerprint=_qfp,
+                 expected_generation=_qgen if _qgen is not None else "<missing>")
 
     title = meta["title"]
     if "#shorts" not in title.lower():

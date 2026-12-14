@@ -16,8 +16,10 @@ from autopost import long_video, youtube
 from autopost.quality_engine import (
     artifact_fingerprint,
     assert_publishable,
+    begin_quality_build,
     check_report_file,
     invalidate_old_report,
+    read_generation,
 )
 from autopost.quality_engine.gate import QualityGateError
 from autopost.quality_engine.models import CheckResult, QualityReport
@@ -29,7 +31,7 @@ def _check(status="pass", severity="informational", cid="script.title"):
 
 
 def valid_report(profile="shorts", video_id="vid", overall="PASS", checks=None,
-                 critical=None, fingerprint=None):
+                 critical=None, fingerprint="fp", generation="gen"):
     if checks is None:
         checks = [_check()]
     if critical is None:
@@ -42,7 +44,7 @@ def valid_report(profile="shorts", video_id="vid", overall="PASS", checks=None,
         "overall_status": overall,
         "checks": checks,
         "critical_failures": critical,
-        "metadata": {"artifact_fingerprint": fingerprint},
+        "metadata": {"artifact_fingerprint": fingerprint, "build_generation": generation},
     }
 
 
@@ -122,23 +124,30 @@ def test_contradictory_reports_block():
 
 
 def test_valid_reports_pass_gate():
-    assert assert_publishable(valid_report(), env=ON) is None
+    assert assert_publishable(valid_report(), env=ON, expected_fingerprint="fp",
+                              expected_generation="gen") is None
     warn = valid_report(overall="PASS_WITH_WARNINGS",
                         checks=[_check(status="warning", severity="minor")])
-    assert assert_publishable(warn, env=ON) is None
+    assert assert_publishable(warn, env=ON, expected_fingerprint="fp",
+                              expected_generation="gen") is None
     crit = _check(status="fail", severity="critical")
     bad = valid_report(overall="FAIL", checks=[crit], critical=[crit])
     with pytest.raises(QualityGateError):
-        assert_publishable(bad, env=ON)  # honest FAIL still blocks
+        assert_publishable(bad, env=ON, expected_fingerprint="fp",
+                           expected_generation="gen")  # honest FAIL still blocks
 
 
 def test_quality_report_object_validates_via_to_dict():
     good = QualityReport("vid", "shorts", [CheckResult("x", "script", "pass", "informational", "ok")])
+    good.metadata["artifact_fingerprint"] = "fp"
+    good.metadata["build_generation"] = "gen"
     assert assert_publishable(good, env=ON, expected_profile="shorts",
-                              expected_video_id="vid") is None
+                              expected_video_id="vid", expected_fingerprint="fp",
+                              expected_generation="gen") is None
     bad = QualityReport("vid", "shorts", [CheckResult("x", "script", "fail", "critical", "boom")])
     with pytest.raises(QualityGateError):
-        assert_publishable(bad, env=ON, expected_profile="shorts", expected_video_id="vid")
+        assert_publishable(bad, env=ON, expected_profile="shorts", expected_video_id="vid",
+                           expected_fingerprint="fp", expected_generation="gen")
 
 
 def test_check_report_file(tmp_path):
@@ -196,7 +205,8 @@ def _shorts_report(post_env, slug="vid", **kw):
     kw.setdefault("video_id", slug)
     kw.setdefault("fingerprint", artifact_fingerprint(folder / f"{slug}.mp4"))
     (folder / "quality_report.json").write_text(json.dumps(valid_report(**kw)), encoding="utf-8")
-    return folder
+    if "generation" not in kw:
+        (folder / ".quality_generation").write_text("gen", encoding="utf-8")
 
 
 def test_shorts_empty_report_blocks_before_upload(post_env, monkeypatch):
@@ -265,7 +275,7 @@ def _long_report(long_env, slug, **kw):
     kw.setdefault("video_id", slug)
     kw.setdefault("fingerprint", artifact_fingerprint(folder / f"{slug}.mp4"))
     (folder / "quality_report.json").write_text(json.dumps(valid_report(**kw)), encoding="utf-8")
-    return folder
+    (folder / ".quality_generation").write_text(str(kw.get("generation", "gen")), encoding="utf-8")
 
 
 def test_long_empty_or_wrong_report_blocks_before_intent(long_env, monkeypatch):
@@ -342,5 +352,138 @@ def test_dm_build_invalidates_before_evaluating(monkeypatch):
 
     for fn in (dm_pipeline.build, dm_pipeline.resume_build):
         src = inspect.getsource(fn)
-        assert "invalidate_old_report" in src
-        assert src.index("invalidate_old_report") < src.index("_q_eval(vdir")
+        assert "begin_quality_build" in src
+        assert src.index("begin_quality_build") < src.index("_q_eval(vdir")
+
+
+# ------------------------- fail-closed generation + fingerprint --------
+def test_invalidate_old_report_returns_false_when_removal_fails(tmp_path, monkeypatch):
+    """Deletion failure is visible to the caller, never silently OK."""
+    (tmp_path / "quality_report.json").write_text("{}", encoding="utf-8")
+
+    def boom(*a, **k):
+        raise OSError("locked")
+
+    monkeypatch.setattr(type(tmp_path / "quality_report.json"), "unlink", boom)
+    assert invalidate_old_report(tmp_path) is False
+    assert (tmp_path / "quality_report.json").exists()
+
+
+def test_begin_quality_build_raises_when_removal_fails(tmp_path, monkeypatch):
+    """Unproven freshness raises; the new generation token is already written."""
+    (tmp_path / "quality_report.json").write_text("{}", encoding="utf-8")
+    from autopost.quality_engine import evaluator
+    monkeypatch.setattr(evaluator, "invalidate_old_report", lambda *a, **k: False)
+    with pytest.raises(OSError):
+        begin_quality_build(tmp_path)
+    token = read_generation(tmp_path)
+    assert token
+
+
+def test_begin_quality_build_removes_report_and_rotates_generation(tmp_path):
+    first = begin_quality_build(tmp_path)
+    (tmp_path / "quality_report.json").write_text("{}", encoding="utf-8")
+    second = begin_quality_build(tmp_path)
+    assert second != first
+    assert read_generation(tmp_path) == second
+    assert not (tmp_path / "quality_report.json").exists()
+
+
+def test_stale_pass_cannot_authorize_rebuilt_artifact_shorts(post_env, monkeypatch):
+    """Old PASS + rebuilt file + new generation token -> gate blocks, no upload."""
+    meta = _shorts_meta(post_env)
+    folder = post_env / "ready" / "vid"
+    _shorts_report(post_env)  # valid PASS for the old file and token gen
+    (folder / "vid.mp4").write_bytes(b"rebuilt bytes" * 64)
+    begin_quality_build(folder)  # rebuild: token rotates, old report removed
+    # Even if a stale PASS file somehow survives in the folder, it must not pass.
+    _shorts_report(post_env, generation="gen")  # old token, folder token is new
+    monkeypatch.setenv("QUALITY_GATE", "1")
+    called = []
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT")
+    with pytest.raises(QualityGateError):
+        dm.post(meta, "private", True, False)
+    assert called == []
+
+
+def test_missing_expected_fingerprint_blocks():
+    """Callers can never skip the fingerprint check by passing None."""
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON)
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env=ON, expected_fingerprint=None,
+                           expected_generation="gen")
+
+
+def test_missing_report_fingerprint_blocks():
+    report = valid_report(fingerprint=None)
+    with pytest.raises(QualityGateError):
+        assert_publishable(report, env=ON, expected_fingerprint="fp",
+                           expected_generation="gen")
+
+
+def test_missing_generation_token_blocks_shorts(post_env, monkeypatch):
+    """No .quality_generation file in the ready folder -> gate blocks."""
+    meta = _shorts_meta(post_env)
+    _shorts_report(post_env)
+    (post_env / "ready" / "vid" / ".quality_generation").unlink()
+    monkeypatch.setenv("QUALITY_GATE", "1")
+    called = []
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT")
+    with pytest.raises(QualityGateError):
+        dm.post(meta, "private", True, False)
+    assert called == []
+
+
+def test_fingerprint_failure_blocks_shorts(post_env, monkeypatch):
+    """An OSError while hashing the ready file blocks when the gate is on."""
+    meta = _shorts_meta(post_env)
+    _shorts_report(post_env)
+    monkeypatch.setenv("QUALITY_GATE", "1")
+    called = []
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT")
+    from autopost.quality_engine import evaluator
+    def boom(*a, **k):
+        raise OSError("unreadable")
+    monkeypatch.setattr(evaluator, "artifact_fingerprint", boom)
+    with pytest.raises(QualityGateError):
+        dm.post(meta, "private", True, False)
+    assert called == []
+
+
+def test_intermediate_fingerprint_mismatch_blocks_long(long_env, monkeypatch):
+    """Report stamped on the build file must not authorize a different ready file."""
+    monkeypatch.setenv("QUALITY_GATE", "1")
+    calls = []
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "V")
+    meta = make_ready_long(long_env, "long-fp")
+    _long_report(long_env, "long-fp")  # fingerprint of the current ready file
+    folder = long_env / "ready" / "long" / "long-fp"
+    (folder / "long-fp.mp4").write_bytes(b"different ready bytes" * 32)
+    with pytest.raises(QualityGateError):
+        long_video._upload_long_meta(meta, long_env / "long_state.json")
+    assert calls == []
+    state_file = long_env / "long_state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
+    assert "long-fp" not in (state.get("uploads") or {})
+
+
+def test_missing_generation_token_blocks_long_without_intent(long_env, monkeypatch):
+    monkeypatch.setenv("QUALITY_GATE", "1")
+    calls = []
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "V")
+    meta = make_ready_long(long_env, "long-gen")
+    _long_report(long_env, "long-gen")
+    (long_env / "ready" / "long" / "long-gen" / ".quality_generation").unlink()
+    with pytest.raises(QualityGateError):
+        long_video._upload_long_meta(meta, long_env / "long_state.json")
+    assert calls == []
+    state_file = long_env / "long_state.json"
+    state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.exists() else {}
+    assert "long-gen" not in (state.get("uploads") or {})
+
+
+def test_generation_mismatch_blocks():
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(generation="old"), env=ON,
+                           expected_fingerprint="fp", expected_generation="new")

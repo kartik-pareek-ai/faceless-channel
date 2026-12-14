@@ -332,9 +332,17 @@ validated before it can allow anything. Required fields (`video_id`,
 must be PASS, PASS_WITH_WARNINGS or FAIL; profile, slug and an
 artifact fingerprint must match the file being published. PASS with a
 non-pass check, or any critical failure under a non-FAIL status, blocks.
-Each build removes the previous report before evaluating, so a failed
-evaluation leaves no stale PASS behind. The fingerprint streams the
-file in 64 KiB chunks (content hash plus size), never loading it whole.
+Each build starts a fresh quality generation: `begin_quality_build`
+writes a new random token to `.quality_generation` first, then removes
+the old report and checks that it is gone. If removal cannot be proved,
+evaluation is skipped and the gate blocks. The evaluator stamps the
+report with `build_generation` and `artifact_fingerprint`; the gate
+requires both, so a stale PASS from an earlier build can never authorize
+a rebuilt file. The fingerprint is mandatory when the gate is on: a
+missing, unreadable or mismatched file blocks before any platform call
+(missing readiness file, hashing error, missing or mismatched token,
+or mismatched fingerprint). The fingerprint streams the file in 64 KiB
+chunks (content hash plus size), never loading it whole.
 
 Limitations: no frame sampling, so visual QA is metadata-only; loudness
 is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene

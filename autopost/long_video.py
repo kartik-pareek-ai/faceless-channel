@@ -273,8 +273,8 @@ def build_weekly_long() -> dict | None:
         # Quality report (Phase 7): read-only; failure never fails the build.
         try:
             from .quality_engine import evaluate_video as _q_eval
-            from .quality_engine.evaluator import invalidate_old_report as _q_inval
-            _q_inval(vdir)  # a stale report must never authorize this rebuild
+            from .quality_engine.evaluator import begin_quality_build as _q_begin
+            _q_begin(vdir)  # fresh generation token; stale report removed
             _q_eval(vdir, fmt="longform", video=out)
         except Exception as _qexc:  # noqa: BLE001
             print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
@@ -283,8 +283,11 @@ def build_weekly_long() -> dict | None:
             dest.mkdir(parents=True, exist_ok=True)
             shutil.copy(out, dest / out.name)
             _qrep = vdir / "quality_report.json"
+            _qgen = vdir / ".quality_generation"
             if _qrep.is_file():
                 shutil.copy(_qrep, dest / "quality_report.json")
+            if _qgen.is_file():
+                shutil.copy(_qgen, dest / ".quality_generation")
         # Timings go in after the copy stage closes, so they include it.
         meta = {
             "topic": topic, "slug": slug, "title": script["title"],
@@ -469,18 +472,29 @@ def _assert_quality_gate(base, slug) -> None:
     anything else blocks before any intent is written. Report files are
     read as-is; nothing is rewritten.
     """
-    from .quality_engine.evaluator import artifact_fingerprint
-    from .quality_engine.gate import check_report_file
+    from .quality_engine.evaluator import artifact_fingerprint, read_generation
+    from .quality_engine.gate import QualityGateError, check_report_file
+    from .quality_engine.profiles import gate_enabled
 
     video = _ready_video_or_none(base, slug)
+    if video is None:
+        if gate_enabled():
+            raise QualityGateError(
+                "quality gate is on but the ready video file was not found")
+        return
     try:
-        fp = artifact_fingerprint(video) if video is not None else None
-    except OSError:
-        fp = None
+        fp = artifact_fingerprint(video)
+    except OSError as exc:
+        if gate_enabled():
+            raise QualityGateError(
+                f"could not fingerprint the file being published: {exc}") from exc
+        return
+    _gen = read_generation(Path(base))
     check_report_file(Path(base) / "quality_report.json",
                       expected_profile="longform",
                       expected_video_id=str(slug),
-                      expected_fingerprint=fp)
+                      expected_fingerprint=fp,
+                      expected_generation=_gen if _gen is not None else "<missing>")
 
 
 def _ready_video_or_none(base, slug):

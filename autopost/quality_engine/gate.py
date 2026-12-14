@@ -51,7 +51,7 @@ def _report_dict(report) -> dict:
 
 
 def validate_report(report, *, expected_profile=None, expected_video_id=None,
-                    expected_fingerprint=None) -> str:
+                    expected_fingerprint=None, expected_generation="<missing>") -> str:
     """Validate report structure and identity. Return overall status.
 
     Raises QualityGateError on any problem. This runs only when the gate
@@ -120,17 +120,36 @@ def validate_report(report, *, expected_profile=None, expected_video_id=None,
     if overall == OVERALL_FAIL and not critical_ids:
         _fail("report claims FAIL but contains no critical failures")
 
-    if expected_fingerprint is not None:
-        meta = data.get("metadata")
-        actual = meta.get("artifact_fingerprint") if isinstance(meta, dict) else None
-        if actual != expected_fingerprint:
-            _fail("report artifact fingerprint does not match the file being published")
+    meta = data.get("metadata")
+    if not isinstance(meta, dict):
+        _fail("report metadata is missing or invalid")
+    # Fingerprint is mandatory when the gate is on: a missing expected
+    # value is a failure, never a skip.
+    if not isinstance(expected_fingerprint, str) or not expected_fingerprint.strip():
+        _fail("no fingerprint could be established for the file being published")
+    actual = meta.get("artifact_fingerprint")
+    if not isinstance(actual, str) or not actual.strip():
+        _fail("report has no artifact fingerprint")
+    if actual != expected_fingerprint:
+        _fail("report artifact fingerprint does not match the file being published")
+
+    # Build generation: the caller must supply the folder's current
+    # token, and the report must carry that exact token. The default
+    # "<missing>" sentinel fails closed; only an explicit None disables
+    # this check (unit-test convenience; the pipelines always pass the
+    # token they read, or "<missing>" when no token file exists).
+    if expected_generation == "<missing>":
+        _fail("no build generation could be established for this folder")
+    if expected_generation is not None:
+        if meta.get("build_generation") != expected_generation:
+            _fail("report does not belong to the current build generation")
 
     return overall
 
 
 def assert_publishable(report, env=None, *, expected_profile=None,
-                       expected_video_id=None, expected_fingerprint=None) -> None:
+                       expected_video_id=None, expected_fingerprint=None,
+                       expected_generation="<missing>") -> None:
     """Block publishing when the gate is enabled and the report cannot pass.
 
     Disabled gate (default): returns None and changes nothing, whatever
@@ -146,7 +165,8 @@ def assert_publishable(report, env=None, *, expected_profile=None,
     overall = validate_report(
         report, expected_profile=expected_profile,
         expected_video_id=expected_video_id,
-        expected_fingerprint=expected_fingerprint)
+        expected_fingerprint=expected_fingerprint,
+        expected_generation=expected_generation)
     if overall == OVERALL_FAIL:
         data = report.to_dict() if isinstance(report, QualityReport) else report
         ids = [c.get("check_id", "?") for c in data.get("critical_failures") or []]
@@ -156,7 +176,8 @@ def assert_publishable(report, env=None, *, expected_profile=None,
 
 
 def check_report_file(path, env=None, *, expected_profile=None,
-                      expected_video_id=None, expected_fingerprint=None) -> None:
+                      expected_video_id=None, expected_fingerprint=None,
+                      expected_generation="<missing>") -> None:
     """Gate-check one report file. Missing/unreadable blocks when on."""
     from .profiles import gate_enabled
 
@@ -173,5 +194,6 @@ def check_report_file(path, env=None, *, expected_profile=None,
         raise QualityGateError(f"quality report {p} is not a JSON object")
     assert_publishable(data, env=env, expected_profile=expected_profile,
                        expected_video_id=expected_video_id,
-                       expected_fingerprint=expected_fingerprint)
+                       expected_fingerprint=expected_fingerprint,
+                       expected_generation=expected_generation)
     return None

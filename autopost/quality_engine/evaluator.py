@@ -61,18 +61,54 @@ def artifact_fingerprint(video) -> str:
     return h.hexdigest()[:32]
 
 
-def invalidate_old_report(vdir, report_name: str = "quality_report.json") -> Path | None:
+GENERATION_NAME = ".quality_generation"
+
+
+def read_generation(vdir, token_name: str = GENERATION_NAME) -> str | None:
+    """Current build-generation token for ``vdir``, or None if absent."""
+    try:
+        token = (Path(vdir) / token_name).read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return token or None
+
+
+def invalidate_old_report(vdir, report_name: str = "quality_report.json") -> bool:
     """Remove any previous report in ``vdir`` before a new evaluation.
 
-    A stale report must never authorize a rebuilt artifact. Only the one
-    report file for this folder is touched. Returns the removed path.
+    Returns True only when no report remains. A False result is explicit:
+    callers must not treat a following evaluation as fresh. Only the one
+    report file for this folder is touched.
     """
     target = Path(vdir) / report_name
     try:
         target.unlink(missing_ok=True)
     except OSError:
-        pass
-    return target if not target.exists() else None
+        return False
+    return not target.exists()
+
+
+def begin_quality_build(vdir, report_name: str = "quality_report.json",
+                        token_name: str = GENERATION_NAME) -> str:
+    """Start a fresh quality generation for a newly built artifact.
+
+    Writes a new random token first, so any stale report immediately
+    stops matching this folder's generation. Then removes the old
+    report and verifies it is gone. Raises OSError when freshness cannot
+    be established; callers must then skip evaluation (the render itself
+    still stands, and the publishing gate blocks on the missing or
+    mismatched report). Returns the new token.
+    """
+    import uuid
+
+    vdir = Path(vdir)
+    vdir.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().hex
+    (vdir / token_name).write_text(token + chr(10), encoding="utf-8")
+
+    if not invalidate_old_report(vdir, report_name):
+        raise OSError(f"could not remove stale quality report in {vdir}")
+    return token
 
 
 
@@ -120,6 +156,7 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
             "video": str(video) if video else None,
             "canvas_checked": list(canvas) if canvas else None,
             "artifact_fingerprint": artifact_fingerprint(video) if video and Path(video).is_file() else None,
+            "build_generation": read_generation(vdir) if vdir is not None else None,
             "script_error": script_error or None,
             "phases": {},
         },

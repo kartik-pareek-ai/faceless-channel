@@ -468,8 +468,11 @@ def test_gate_blocks_and_allows():
     # enabled: critical failures block
     with pytest.raises(QualityGateError):
         assert_publishable(bad, env={"QUALITY_GATE": "1"})
+    good.metadata["artifact_fingerprint"] = "fp"
+    good.metadata["build_generation"] = "gen"
     assert assert_publishable(good, env={"QUALITY_GATE": "1"},
-                              expected_profile="shorts", expected_video_id="v") is None
+                              expected_profile="shorts", expected_video_id="v",
+                              expected_fingerprint="fp", expected_generation="gen") is None
     with pytest.raises(QualityGateError):
         assert_publishable(None, env={"QUALITY_GATE": "1"})
 
