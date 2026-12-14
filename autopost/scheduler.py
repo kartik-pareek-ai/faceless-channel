@@ -451,12 +451,36 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
     return 0
 
 
+def _derive_failed_today(state: dict, today_key: str) -> None:
+    """posted_log se aaj ka partial upload dhundho aur fail_platforms banao.
+
+    Purane code ke run me `fail_day` save nahi hua hota. Log me aaj ki entry
+    sirf ek platform par hai to doosra platform retry list me daal do.
+    """
+    if state.get("fail_day") == today_key:
+        return
+    log = _posted_log()
+    for entry in reversed(log):
+        posted = entry.get("posted") or {}
+        gave_up = set(entry.get("gave_up") or [])
+        missing = [p for p in PLATFORMS if not posted.get(p) and p not in gave_up]
+        if missing and posted:
+            uploaded_at = str(entry.get("uploaded_at") or "")
+            if uploaded_at[:10] == today_key:
+                state["fail_day"] = today_key
+                state["fail_platforms"] = missing
+                _save_state(state)
+                print(f"[catchup] log se partial upload mila, retry platform: {missing}")
+            return
+
+
 def _retry_failed_today(state: dict, today_key: str) -> None:
     """Aaj ek platform fail hua to agle run me SIRF wahi platform dobara try karo.
 
     YouTube par dobara upload nahi hoga, sirf fail wala platform jayega.
     Ek din me ek hi retry, taaki Meta block par baar-baar try na ho.
     """
+    _derive_failed_today(state, today_key)
     if state.get("fail_day") != today_key:
         return
     if state.get("retry_day") == today_key:
