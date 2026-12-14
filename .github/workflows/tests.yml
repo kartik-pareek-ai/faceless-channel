@@ -1,0 +1,52 @@
+name: Tests
+
+# Lightweight check only. It never publishes a video, never uploads and never
+# gets repository secrets, so it is safe to run on pull-request code.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - "chore/**"
+      - "fix/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            cloud/requirements-edge.txt
+            requirements-dev.txt
+
+      # Only the light edge-tts stack: no torch, no Playwright, no Node,
+      # no rendering. Tests block all network access.
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r cloud/requirements-edge.txt
+          pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Compile check
+        run: python -m compileall -q autopost tests

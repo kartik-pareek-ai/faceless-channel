@@ -595,7 +595,7 @@ def _maybe_weekly_long() -> None:
         from . import long_video
         long_video.maybe_long()
     except Exception as exc:  # noqa: BLE001
-        print(f"[long] weekly long skip ({exc})")
+        print(f"[long] weekly long FAILED: {type(exc).__name__}: {exc}")
 
 
 

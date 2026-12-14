@@ -83,6 +83,43 @@ def get_service(interactive: bool = True):
     return build("youtube", "v3", credentials=creds)
 
 
+def recent_upload_ids(limit: int = 25) -> dict[str, str]:
+    """Read-only map of title -> video id for our own last ``limit`` uploads.
+
+    Uses the channel's own uploads playlist (1 quota unit, no search call).
+    This only reads: it never uploads, edits or deletes anything.
+    """
+    if limit <= 0:
+        return {}
+    limit = min(int(limit), 50)
+    service = get_service(interactive=False)
+    channels = service.channels().list(part="contentDetails", mine=True).execute()
+    items = channels.get("items") or []
+    if not items:
+        raise YouTubeError("channel lookup returned no channel")
+    playlists = (items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}
+    uploads = playlists.get("uploads")
+    if not uploads:
+        raise YouTubeError("channel has no uploads playlist")
+    resp = service.playlistItems().list(
+        playlistId=uploads, part="snippet", maxResults=limit).execute()
+    out: dict[str, str] = {}
+    for item in resp.get("items") or []:
+        snip = item.get("snippet") or {}
+        title = str(snip.get("title") or "")
+        vid = str((snip.get("resourceId") or {}).get("videoId") or "")
+        if title and vid:
+            out.setdefault(title, vid)
+    return out
+
+
+def find_recent_upload(title: str, limit: int = 25) -> str | None:
+    """Read-only: exact title match in our own recent uploads. Never uploads."""
+    if not title:
+        return None
+    return recent_upload_ids(limit).get(title)
+
+
 def upload(video: Path, title: str, description: str, tags: list[str],
            privacy: str | None = None) -> str:
     """Upload one video. ``privacy=None`` means "use YT_PRIVACY" (default private)."""
