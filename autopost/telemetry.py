@@ -6,6 +6,13 @@ Every stage name is fixed, so the numbers stay comparable between runs:
   voice_generation, video_render, packaging, upload_preparation,
   upload_youtube, upload_instagram
 
+The long-video pipeline uses the same class with its own fixed names
+(``LONG_STAGES``), so one module owns all timing code:
+
+  long_topic_selection, long_research, long_script_generation,
+  long_visual_director, long_voice_generation, long_render,
+  long_ready_copy, long_upload
+
 ``video_render`` covers the whole paper renderer call (frames, encoding and
 burned-in captions) because the renderer is a single function in this phase.
 
@@ -35,6 +42,18 @@ STAGES = (
     "upload_preparation",
     "upload_youtube",
     "upload_instagram",
+)
+
+# Long-video stages. Same fixed-name rule as STAGES.
+LONG_STAGES = (
+    "long_topic_selection",
+    "long_research",
+    "long_script_generation",
+    "long_visual_director",
+    "long_voice_generation",
+    "long_render",
+    "long_ready_copy",
+    "long_upload",
 )
 
 

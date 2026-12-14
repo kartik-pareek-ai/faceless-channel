@@ -51,6 +51,41 @@ def make_ready_video(root: Path, slug: str, posted: dict | None = None,
     return meta
 
 
+def make_ready_long(root: Path, slug: str = "long-one", title: str = "A Long Story") -> dict:
+    """Create ready/long/<slug>/ with meta.json and a small fake mp4."""
+    folder = root / "ready" / "long" / slug
+    folder.mkdir(parents=True, exist_ok=True)
+    video = folder / f"{slug}.mp4"
+    video.write_bytes(b"\x00" * 128)
+    meta = {
+        "slug": slug,
+        "title": title,
+        "hook": "hook line",
+        "tags": [],
+        "video": str(video),
+        "ready_dir": str(folder),
+        "posted": {},
+    }
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    return meta
+
+
+@pytest.fixture
+def long_env(tmp_path, monkeypatch):
+    """Isolated long-video folders. Uploads must always be faked in a test."""
+    from autopost import long_video
+
+    videos = tmp_path / "videos"
+    ready = tmp_path / "ready"
+    videos.mkdir()
+    ready.mkdir()
+    monkeypatch.setattr(long_video, "ROOT", tmp_path)
+    monkeypatch.setattr(long_video, "VIDEOS", videos)
+    monkeypatch.setattr(long_video, "READY", ready)
+    monkeypatch.setenv("YT_PRIVACY", "private")
+    return tmp_path
+
+
 @pytest.fixture
 def buffer(tmp_path, monkeypatch):
     """Isolated ready folder, videos folder, state file and posted log."""

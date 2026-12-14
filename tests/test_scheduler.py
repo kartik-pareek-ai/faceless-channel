@@ -160,7 +160,7 @@ def test_weekly_learn_success_advances_the_date(buffer, monkeypatch):
 def test_catchup_reports_buffer_failure(buffer, monkeypatch):
     monkeypatch.setattr(scheduler, "_maybe_weekly_learn", lambda state: None)
     monkeypatch.setattr(scheduler, "_weekly_analytics", lambda: None)
-    monkeypatch.setattr(scheduler, "_maybe_weekly_long", lambda: None)
+    monkeypatch.setattr(scheduler, "_maybe_weekly_long", lambda: True)
     monkeypatch.setattr(scheduler, "_retry_failed_today", lambda state, key: None)
 
     def boom():
@@ -170,3 +170,56 @@ def test_catchup_reports_buffer_failure(buffer, monkeypatch):
     monkeypatch.setattr(scheduler, "_owed_upload_days", lambda state, now=None: [])
     scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
     assert scheduler.catchup() == 1
+
+
+def test_weekly_long_state_failure_is_visible(buffer, monkeypatch):
+    from autopost import long_video
+
+    def boom():
+        raise long_video.LongStateError("long state is invalid")
+
+    monkeypatch.setattr(long_video, "maybe_long", boom)
+    assert scheduler._maybe_weekly_long() is False
+
+
+def test_weekly_long_other_failure_is_visible(buffer, monkeypatch):
+    from autopost import long_video
+
+    def boom():
+        raise RuntimeError("upload exploded")
+
+    monkeypatch.setattr(long_video, "maybe_long", boom)
+    assert scheduler._maybe_weekly_long() is False
+
+
+def test_weekly_long_success_returns_true(buffer, monkeypatch):
+    from autopost import long_video
+
+    monkeypatch.setattr(long_video, "maybe_long", lambda: None)
+    assert scheduler._maybe_weekly_long() is True
+
+
+def test_catchup_reports_long_failure_after_shorts(buffer, monkeypatch):
+    """Shorts still top up, but the run fails so the long error is visible."""
+    calls: list[str] = []
+    monkeypatch.setattr(scheduler, "_maybe_weekly_learn", lambda state: None)
+    monkeypatch.setattr(scheduler, "_weekly_analytics", lambda: None)
+    monkeypatch.setattr(scheduler, "_retry_failed_today", lambda state, key: None)
+    monkeypatch.setattr(scheduler, "_owed_upload_days", lambda state, now=None: [])
+    monkeypatch.setattr(scheduler, "top_up", lambda: calls.append("top_up") or 0)
+    monkeypatch.setattr(scheduler, "_maybe_weekly_long",
+                        lambda: calls.append("long") or False)
+    scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
+    assert scheduler.catchup() == 1
+    assert calls == ["top_up", "long"]
+
+
+def test_catchup_is_green_when_long_succeeds(buffer, monkeypatch):
+    monkeypatch.setattr(scheduler, "_maybe_weekly_learn", lambda state: None)
+    monkeypatch.setattr(scheduler, "_weekly_analytics", lambda: None)
+    monkeypatch.setattr(scheduler, "_retry_failed_today", lambda state, key: None)
+    monkeypatch.setattr(scheduler, "_owed_upload_days", lambda state, now=None: [])
+    monkeypatch.setattr(scheduler, "top_up", lambda: 0)
+    monkeypatch.setattr(scheduler, "_maybe_weekly_long", lambda: True)
+    scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
+    assert scheduler.catchup() == 0

@@ -584,18 +584,25 @@ def _weekly_analytics() -> None:
         print(f"[analytics] skip ({exc})")
 
 
-def _maybe_weekly_long() -> None:
+def _maybe_weekly_long() -> bool:
     """Hafta me 2 baar long video (Wed + Sun IST default, LONG_DAYS env).
 
-    Shorts/upload flow se alag hai. Fail ho to catchup kabhi nahi rukta.
-    Alag workflow nahi hai - yehi daily run ke andar chalta hai, isliye
-    extra GitHub minutes nahi lagte.
+    Shorts/upload flow se alag hai: iska fail hona Shorts ko nahi rokta, lekin
+    chupaya bhi nahi jaata. False return par catchup run ko fail dikhata hai,
+    taaki state ki galti green run ke peeche na chhupe.
     """
+    from . import long_video
     try:
-        from . import long_video
         long_video.maybe_long()
-    except Exception as exc:  # noqa: BLE001
-        print(f"[long] weekly long skip ({exc})")
+    except long_video.LongStateError as exc:
+        print(f"[long] weekly long FAILED (state): {type(exc).__name__}: {exc}")
+        print(f"::error title=Long video state::state error: {exc}")
+        return False
+    except Exception as exc:  # noqa: BLE001 - long fail ho to Shorts chalta rahe
+        print(f"[long] weekly long FAILED: {type(exc).__name__}: {exc}")
+        print(f"::error title=Long video::build or upload failed: {type(exc).__name__}: {exc}")
+        return False
+    return True
 
 
 
@@ -628,12 +635,12 @@ def catchup() -> int:
         print("[catchup] no upload owed today")
         _retry_failed_today(state, today_key)
         ok = _top_up_safe()
-        _maybe_weekly_long()
-        return 0 if ok else 1
+        long_ok = _maybe_weekly_long()
+        return 0 if (ok and long_ok) else 1
     code = _upload_day(state, today_key)
     ok = _top_up_safe()
-    _maybe_weekly_long()
-    return code or (0 if ok else 1)
+    long_ok = _maybe_weekly_long()
+    return code or (0 if (ok and long_ok) else 1)
 
 
 def tick(force: bool = False) -> int:
