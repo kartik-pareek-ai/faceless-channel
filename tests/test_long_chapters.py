@@ -85,6 +85,94 @@ def test_every_chapter_stays_inside_the_range(monkeypatch):
     assert script["chapters"][-1]["scenes"][-1]["show"]["t"] == "end"
 
 
+def chapter_script() -> dict:
+    """Five 12-scene chapters with the correct boundary cards."""
+    chapters = [
+        {"title": f"chapter {i + 1}", "scenes": [
+            {"say": f"Line {i}-{j} about the long journey.",
+             "show": {"t": "draw", "icons": ["book"], "labels": ["the story"]}}
+            for j in range(12)]}
+        for i in range(5)
+    ]
+    long_director.apply_chapter_boundaries(chapters, "A test topic")
+    return {"title": "A test topic", "hook": "h", "tags": [], "chapters": chapters}
+
+
+def assert_boundary_cards(chapters: list[dict]) -> None:
+    assert chapters[0]["scenes"][0]["show"]["t"] == "title"
+    for chapter in chapters[1:]:
+        assert chapter["scenes"][0]["show"]["t"] == "big"
+    for chapter in chapters[:-1]:
+        assert chapter["scenes"][-1]["show"]["t"] == "big"
+    assert chapters[-1]["scenes"][-1]["show"]["t"] == "end"
+    assert all(sc["show"]["t"] != "end"
+               for chapter in chapters[:-1] for sc in chapter["scenes"])
+
+
+class TestVisualStagesKeepTheBoundaries:
+    """The stages after build_script may only change interior scenes."""
+
+    def test_visual_director_keeps_the_first_and_last_cards(self, monkeypatch):
+        script = chapter_script()
+
+        def chat(_prompt):
+            return {"scenes": [{"say": f"Line {j}",
+                                "show": {"t": "points", "title": "the point",
+                                         "items": [{"text": "one"}]}}
+                               for j in range(12)]}
+
+        monkeypatch.setattr(long_director.llm, "chat_json", chat)
+        long_director.direct_visuals(script, "A test topic")
+        assert_boundary_cards(script["chapters"])
+        # Interior scenes still get the director's plan and keep their narration.
+        assert script["chapters"][0]["scenes"][1]["show"]["t"] == "points"
+        assert script["chapters"][0]["scenes"][1]["say"] == "Line 0-1 about the long journey."
+
+    def test_ensure_draw_never_converts_a_boundary_card(self):
+        scenes = [{"say": "The ship left the port at dawn.",
+                   "show": {"t": "big", "n": n, "title": "PART"}}
+                  for n in range(1, 5)]
+        scenes.append({"say": "The ship left the port at dawn.",
+                       "show": {"t": "draw", "icons": ["ship"], "labels": ["ship"]}})
+        script = {"chapters": [{"title": "c", "scenes": scenes}]}
+        long_director.ensure_draw_scenes(script, "A test topic")
+        assert [sc["show"]["t"] for sc in scenes] == ["big", "big", "big", "big", "draw"]
+
+    def test_build_weekly_long_restores_boundaries_after_visual_stages(
+            self, long_env, monkeypatch):
+        from autopost import long_video, research
+
+        script = chapter_script()
+        monkeypatch.setattr(research, "pick_long_topic", lambda: "A test topic")
+        monkeypatch.setattr(research, "fetch_trends", lambda limit=8: [])
+        monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="": script)
+
+        def bad_director(draft, _topic):
+            for chapter in draft["chapters"]:
+                chapter["scenes"][0]["show"] = {"t": "draw", "icons": ["book"],
+                                                 "labels": ["x"]}
+                chapter["scenes"][-1]["show"] = {"t": "draw", "icons": ["book"],
+                                                  "labels": ["x"]}
+            return draft
+
+        monkeypatch.setattr(long_video, "_direct_long_visuals", bad_director)
+        monkeypatch.setattr(long_video, "_ensure_long_draw_scenes", lambda s, t: s)
+        monkeypatch.setattr(long_video, "voice_long", lambda vdir: None)
+
+        def render(vdir, out_name=None, max_scenes=None):
+            out = vdir / (out_name or "out.mp4")
+            out.write_bytes(b"\x00" * 16)
+            return out
+
+        monkeypatch.setattr(long_video, "build_mp4", render)
+        meta = long_video.build_weekly_long()
+        saved = json.loads((long_video.VIDEOS / meta["slug"] / "script.json")
+                           .read_text(encoding="utf-8"))
+        chapters = saved["chapters"]
+        assert [len(chapter["scenes"]) for chapter in chapters] == [12] * 5
+        assert_boundary_cards(chapters)
+
+
 @pytest.mark.parametrize("ci", range(5))
 def test_both_fallbacks_fill_a_chapter(ci):
     hindi = long_director.fallback_chapter_scenes("A test topic", ci, 5)

@@ -525,7 +525,8 @@ def ensure_draw_scenes(script: dict, topic: str) -> dict:
             guard += 1
             best_i, best_n = -1, 0
             for i, sc in enumerate(scenes):
-                if (sc.get("show") or {}).get("t") in ("draw", "title", "end"):
+                # Boundary cards are structure, never drawing material.
+                if (sc.get("show") or {}).get("t") in ("draw", "title", "big", "end"):
                     continue
                 icons = sketch.icons_for((sc.get("say") or "") + " "
                                          + str((sc.get("show") or {}).get("title", "")))
@@ -582,13 +583,15 @@ def direct_visuals(script: dict, topic: str) -> dict:
             cleaned = normalise_scenes(raw, topic)
             if len(cleaned) != len(scenes):
                 continue
+            # The chapter's opening and closing cards are structure. The
+            # visual director may only change the scenes in between.
             first = dict(scenes[0].get("show") or {})
             last = dict(scenes[-1].get("show") or {})
             for old, new in zip(scenes, cleaned):
                 old["show"] = new.get("show") or {}
             if first.get("t") in ("title", "big"):
                 scenes[0]["show"] = first
-            if last.get("t") == "end":
+            if last.get("t") in ("big", "end"):
                 scenes[-1]["show"] = last
             print(f"[long-director] '{ch.get('title')}' plan applied ({len(scenes)} scenes)")
             applied = True

@@ -244,6 +244,10 @@ def build_weekly_long() -> dict | None:
         with timings.stage("long_visual_director"):
             script = _direct_long_visuals(script, topic)
             script = _ensure_long_draw_scenes(script, topic)
+            # Final guard before script.json: no visual stage may change a
+            # chapter's opening or closing card.
+            script["chapters"] = long_director.apply_chapter_boundaries(
+                script.get("chapters") or [], topic)
         slug = _slug(script["title"]) + "-" + time.strftime("%Y%m%d-%H%M%S")
         vdir = VIDEOS / slug
         vdir.mkdir(parents=True, exist_ok=True)
