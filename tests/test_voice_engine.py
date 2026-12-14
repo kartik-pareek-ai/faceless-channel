@@ -10,13 +10,35 @@ import pytest
 from autopost import voice, voice_engine
 from autopost.voice_engine import VoiceError, VoiceSettings
 
+_real_run = subprocess.run
 
-def sine_mp3(path: Path, seconds: float = 1.0, freq: int = 440) -> None:
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi",
-         "-i", f"sine=frequency={freq}:duration={seconds}",
-         "-c:a", "libmp3lame", str(path)],
-        check=True, capture_output=True)
+
+def sine_wav(path: Path, seconds: float = 1.0, freq: int = 440) -> None:
+    """Tiny valid PCM wav written with the stdlib only.
+
+    CI has no ffmpeg (see test_ffmpeg_smoke.py, which skips there), so the
+    fake transport must not shell out to it. The engine decodes the fake
+    mp3 with ffmpeg in production; in tests _mp3_to_wav is stubbed to a
+    copy, and ffprobe still measures this wav exactly.
+    """
+    import math
+    import struct
+    import wave
+
+    rate = 24000
+    frames = int(rate * seconds)
+    pcm = b"".join(
+        struct.pack("<h", int(12000 * math.sin(2 * math.pi * freq * i / rate)))
+        for i in range(frames))
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(pcm)
+
+
+# Kept name for older references in this file.
+sine_mp3 = sine_wav
 
 
 def fake_transport(calls, *, seconds=3.0, fail_times=0, empty=False):
@@ -34,6 +56,19 @@ def fake_transport(calls, *, seconds=3.0, fail_times=0, empty=False):
         return words
 
     return _fake
+
+
+@pytest.fixture(autouse=True)
+def _no_ffmpeg_decode(monkeypatch):
+    """Synthesis tests fake the decode step (copy) so CI needs no ffmpeg."""
+    def _copy(mp3, wav):
+        Path(wav).write_bytes(Path(mp3).read_bytes())
+
+    monkeypatch.setattr(voice_engine, "_mp3_to_wav", _copy)
+    # CI has no ffprobe either: make probes fail the same way so the stdlib
+    # wave measurement is the path under test everywhere.
+    monkeypatch.setattr(voice_engine.subprocess, "run",
+                        lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("ffprobe")) if a and a[0] and a[0][0] == "ffprobe" else _real_run(*a, **k))
 
 
 @pytest.fixture
@@ -206,12 +241,8 @@ def test_cache_corrupt_entry_is_dropped_and_regenerated(tmp_path, monkeypatch, f
 def test_cache_concurrent_put_is_atomic(tmp_path, fake_settings):
     cache = voice_engine.VoiceCache(fake_settings.cache_dir)
     a = tmp_path / "a.wav"; b = tmp_path / "b.wav"
-    sine_mp3(a.with_suffix(".mp3"), seconds=0.6)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(a.with_suffix(".mp3")),
-                    "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(a)], check=True, capture_output=True)
-    sine_mp3(b.with_suffix(".mp3"), seconds=0.6, freq=880)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(b.with_suffix(".mp3")),
-                    "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(b)], check=True, capture_output=True)
+    sine_wav(a, seconds=0.6, freq=440)
+    sine_wav(b, seconds=0.6, freq=880)
     text = "Concurrent writers test sentence for cache safety checks."
     p1 = cache.put(fake_settings, voice_engine.prepare_text(text), a)
     p2 = cache.put(fake_settings, voice_engine.prepare_text(text), b)

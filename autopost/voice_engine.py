@@ -323,16 +323,35 @@ def _hard_split(sent: str, max_chars: int) -> list[str]:
 
 # ---------------------------------------------------------------- audio probe
 def probe_duration(path: Path) -> float | None:
-    """Real duration in seconds, or None. Never fabricates a number."""
+    """Real duration in seconds, or None. Never fabricates a number.
+
+    ffprobe first (any format). When ffprobe is missing or cannot read the
+    file and the file is a wav, the stdlib ``wave`` module measures the
+    real frame count instead — still a measurement, never an estimate.
+    """
     try:
         probe = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration",
              "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
             capture_output=True, text=True,
         )
-        return float((probe.stdout or "").strip())
+        dur = float((probe.stdout or "").strip())
+        if dur > 0:
+            return dur
+    except Exception:  # noqa: BLE001 - fall through to the wav measurement
+        pass
+    # Try the stdlib wav reader regardless of suffix: cache temp files use
+    # ".tmp" while holding wav data, and wave.open rejects non-wav files.
+    try:
+        import wave
+
+        with wave.open(str(path), "rb") as wf:
+            rate = wf.getframerate()
+            if rate:
+                return wf.getnframes() / float(rate)
     except Exception:  # noqa: BLE001
         return None
+    return None
 
 
 def validate_wav(path: Path, *, min_bytes: int = MIN_WAV_BYTES) -> tuple[bool, str]:
