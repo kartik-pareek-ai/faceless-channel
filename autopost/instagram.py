@@ -47,6 +47,12 @@ def _is_block(error: object) -> bool:
     return "access blocked" in text or "5258005" in text
 
 
+def _is_unknown(error: object) -> bool:
+    """code 1 = Meta-side temporary error. Naya container bana kar retry karo."""
+    text = str(error).lower()
+    return "unknown error" in text
+
+
 def _check(resp: requests.Response, what: str) -> dict:
     try:
         data = resp.json()
@@ -60,17 +66,24 @@ def _check(resp: requests.Response, what: str) -> dict:
     return data
 
 
-def _with_retry(step, what: str, tries: int = 3, delay: float = 20.0):
-    """Block kabhi-kabhi thodi der ka hota hai. Thoda ruk kar phir try karo."""
+def _with_retry(step, what: str, tries: int = 5, delay: float = 20.0):
+    """Block aur code 1 (Meta temporary error) par thoda ruk kar phir try karo."""
     for attempt in range(1, tries + 1):
         try:
             return step()
         except InstagramError as exc:
-            if "API access blocked" not in str(exc) or attempt == tries:
+            text = str(exc)
+            if attempt == tries:
                 raise
-            print(f"[instagram] {what} blocked (try {attempt}/{tries}), {int(delay)}s baad phir...")
+            if "API access blocked" in text:
+                reason = "blocked"
+            elif "unknown error" in text:
+                reason = "unknown error (Meta side, code 1)"
+            else:
+                raise
+            print(f"[instagram] {what} {reason} (try {attempt}/{tries}), {int(delay)}s baad phir...")
             time.sleep(delay)
-            delay *= 2
+            delay = min(delay * 2, 120.0)
     raise InstagramError(f"{what}: unknown failure")
 
 
@@ -113,6 +126,7 @@ def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
             "create container",
         ),
         "create container",
+        tries=5,
     )
     container_id = created["id"]
     upload_uri = created.get("uri") or f"{RUPLOAD}/ig-api-upload/{version}/{container_id}"
