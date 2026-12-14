@@ -31,6 +31,8 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from . import motion_presets, pacing, sketch
+from .shorts import layouts as shorts_layouts
+from .visual import composition
 
 W, H = 1080, 1920
 FPS = 30
@@ -1252,21 +1254,16 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     img = paper_bg(seed).convert("RGBA")
     d = ImageDraw.Draw(img, "RGBA")
     show = scene.get("show") or {}
-    kind = show.get("t", "big")
-    if kind in ("map", "pin"):
-        scene_map(img, d, show, idx, total, progress)
-    elif kind in ("journey", "route"):
-        scene_journey(img, d, show, idx, total, progress)
-    elif kind == "year":
-        scene_year(img, d, show, idx, total, progress)
-    elif kind == "draw":
-        scene_draw(img, d, show, idx, total, progress)
-    elif kind == "title":
-        scene_title(img, d, show, idx, total, progress)
-    elif kind in ("big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
-        SCENES.get(kind, scene_big)(img, d, show, idx, total, progress)
+    if W > H:
+        # Landscape long video: native 16:9 compositions, not a stretched page.
+        from .longform import landscape
+        landscape.draw_scene(img, d, scene, idx, total, progress)
     else:
-        SCENES.get(kind, scene_big)(img, d, show, idx, total, progress)
+        # Vertical Short: the layout table picks the composition, so a scene
+        # may ask for a different vertical-safe layout and unknown layouts
+        # fall back to the plain part card.
+        layout = shorts_layouts.choose(show)
+        _SHORTS_BY_LAYOUT.get(layout, scene_big)(img, d, show, idx, total, progress)
     key = seed + 41 + W * 100000 + H
     if key not in _GRAIN_CACHE:
         g = _noise(W, H, key).convert("L").point(lambda v: int(128 + (v - 128) * 1.2))
@@ -1274,6 +1271,22 @@ def still(scene: dict, idx: int, total: int, seed: int, progress: float = 1.0) -
     out = ImageChops.overlay(img.convert("RGB"), _GRAIN_CACHE[key])
     out = motion_presets.apply_pop(out, _pop)
     return out.convert("RGBA")
+
+
+# One composition per vertical layout. The table is the Shorts layout table.
+_SHORTS_BY_LAYOUT = {
+    "title": scene_title,
+    "part": scene_big,
+    "cards": scene_points,
+    "timeline": scene_timeline,
+    "stat": scene_fact,
+    "quote": scene_quote,
+    "map": scene_map,
+    "journey": scene_journey,
+    "draw": scene_draw,
+    "year": scene_year,
+    "end": scene_end,
+}
 
 
 def _frame_init(w: int, h: int) -> None:
@@ -1518,7 +1531,8 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
             kind = (sc["show"] or {}).get("t")
             clip = clips / f"{sc['id']}.mp4"
             if kind in ("map", "pin", "draw", "journey", "route", "year", "title",
-                        "big", "chapter", "fact", "stat", "timeline", "points", "quote", "end"):
+                        "big", "chapter", "fact", "stat", "timeline", "points", "quote",
+                        "end", "compare", "chart"):
                 fdir = work / f"frames_{sc['id']}"
                 fdir.mkdir(parents=True, exist_ok=True)
                 # 30 fps: har frame par pen thoda aage badhta hai, atak-atak nahi lagta
@@ -1544,12 +1558,24 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
                 continue
             still(sc, i, total, seed=11 + i * 7).convert("RGB").save(stills / f"{sc['id']}.png")
             zin = i % 2 == 0
-            z = (f"min(1+0.10*on/{frames},1.10)" if zin else f"max(1.10-0.10*on/{frames},1.0)")
+            motion = composition.motion_of(sc.get("show") or {})
+            if motion == "zoom":
+                z = (f"min(1+0.08*on/{frames},1.08)" if zin
+                     else f"max(1.08-0.08*on/{frames},1.0)")
+            elif motion == "still":
+                z = "1.0"
+            else:
+                z = (f"min(1+0.10*on/{frames},1.10)" if zin else f"max(1.10-0.10*on/{frames},1.0)")
             drift = f"(on-{frames})*1.4" if i % 4 == 1 else "0"
+            # Focal point from the scene plan, clamped small: the page may drift,
+            # it must not swim. Default focus is the centre, so old scripts match.
+            fx, fy = composition.focus_of(sc.get("show") or {})
+            ax = int((fx - 0.5) * W * 0.10)
+            ay = int((fy - 0.5) * H * 0.10)
             sh(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", str(FPS),
                 "-t", f"{sc['dur']:.3f}", "-i", str(stills / f"{sc['id']}.png"),
-                "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':"
-                       f"y='ih/2-(ih/zoom/2)+{drift}':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
+                "-vf", f"scale={W*2}:{H*2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)+{ax}':"
+                       f"y='ih/2-(ih/zoom/2)+({ay}+{drift})':d=1:s={W}x{H}:fps={FPS},setsar=1,format=yuv420p",
                 "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                 str(clip)])
     finally:
@@ -1563,12 +1589,17 @@ def build(vdir: Path, music: str | None = None, preview: bool = False, out_name:
     inputs: list[str] = []
     for clip in ordered:
         inputs += ["-i", str(clip)]
-    XF = 0.42
     filters, acc, offset = [], "[0:v]", 0.0
     for i in range(1, len(ordered)):
-        offset += dur_of(ordered[i - 1]) - XF
+        # A scene may ask for its own entry transition. Default stays the old
+        # 0.42 s fade, so a script without metadata renders exactly as before.
+        name, seconds = composition.transition_of(tl["scenes"][i].get("show") or {})
+        # A transition may never eat more than half of the scene before it.
+        prev = dur_of(ordered[i - 1])
+        seconds = round(max(0.2, min(seconds, max(0.2, prev / 2))), 2)
+        offset += prev - seconds
         label = f"[x{i}]"
-        filters.append(f"{acc}[{i}:v]xfade=transition=fade:duration={XF}:offset={offset:.3f}{label}")
+        filters.append(f"{acc}[{i}:v]xfade=transition={name}:duration={seconds}:offset={offset:.3f}{label}")
         acc = label
     joined = work / "joined.mp4"
     sh(["ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", ";".join(filters),

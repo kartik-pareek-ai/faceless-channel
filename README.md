@@ -46,10 +46,19 @@ ownership: `docs/ARCHITECTURE.md`.
   Fix karna ho to script me `"music": "epic"` likh do.
 - **Photos:** paper style me photos nahi lagti (sab code se banta hai). `atlas9x16`
   par photos Wikimedia/Openverse se aati hain.
+- **Do format, do layout (Phase 3):** Short vertical 1080x1920 me banta hai, long video
+  landscape 1920x1080 me. Short ka layout `autopost/shorts/layouts.py` chunta hai, long
+  video ka `autopost/longform/landscape.py` — wide frame ke liye asli 16:9 composition
+  (text column + visual column, horizontal timeline, side-by-side comparison, bar chart,
+  map plate). Short ka layout long video me stretch nahi hota.
+- **Optional visual intent:** scene ke `show` me `layout`, `focus`, `motion` aur
+  `transition` de sakte ho. Galat value chup-chaap default par chali jati hai, render
+  kabhi fail nahi hota. Rules `autopost/visual/composition.py` me hain.
 - **Other styles:** `atlas9x16` (purana map wala browser render) aur `cartoon9x16`
   backup ke liye rakhe hain. Default `paper9x16` hai.
 - **Speed:** ek 30-55s video ka render is PC par ~3 minute, GitHub runner par ~4 minute.
-  Map aur drawing frames 15 fps par bante hain, baaki scenes still + slow zoom.
+  Map aur drawing frames 15 fps par bante hain, baaki scenes still + slow zoom
+  (max 1.10 zoom, 6% tak camera drift). Naya dependency, GPU ya extra render pass nahi.
 
 ## Rules the robot follows
 
