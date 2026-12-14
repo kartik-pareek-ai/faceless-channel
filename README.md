@@ -27,6 +27,8 @@ topic (research / topics.txt)
 
 Before either script, the research engine (`autopost/research_engine/`) searches for the topic, reads a bounded number of pages, extracts claims with their source evidence, and passes a brief to the director: verified facts may be stated, single-source facts must be softened, disputed facts must stay disputed. Default provider is free `rss` (Wikipedia + Google News RSS); no key needed. Settings are the `RESEARCH_*` env vars in `.env.example` (`RESEARCH_STRICT=1` stops a build when research finds nothing usable). Details: `docs/ARCHITECTURE.md`, "Research engine (Phase 4)".
 
+Voice (Phase 5) always uses free Edge TTS with the English voice (`en-IN-PrabhatNeural` by default). `autopost/voice_engine.py` prepares the spoken text (numbers, years, abbreviations), splits long lines at sentence boundaries, retries transient failures with backoff, validates every wav before use, and caches audio by voice settings + text. Tune it with `TTS_RATE`, `TTS_PITCH`, `TTS_VOLUME`, `TTS_TIMEOUT`, `TTS_RETRIES`, `VOICE_CACHE_DIR` in `.env.example`. Details: `docs/ARCHITECTURE.md`, "Voice engine (Phase 5)".
+
 The long video is a second, separate line: `autopost/longform/` makes a
 1920x1080 five-chapter video (6-9 minutes) with its own script, visual plan,
 pacing and render check. It never reuses the Short director. Module map and
