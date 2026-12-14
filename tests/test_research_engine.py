@@ -395,7 +395,7 @@ def test_long_build_records_research_failure_not_fatal(long_env, monkeypatch):
         raise RuntimeError("no network")
 
     monkeypatch.setattr("autopost.research_engine.gather_research", boom)
-    monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="": {
+    monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="", **kw: {
         "title": "T", "hook": "h", "tags": [], "chapters": [{"title": "c", "scenes": []}]})
     monkeypatch.setattr(long_video, "_direct_long_visuals", lambda s, t: s)
     monkeypatch.setattr(long_video, "_ensure_long_draw_scenes", lambda s, t: s)

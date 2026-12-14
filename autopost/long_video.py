@@ -250,8 +250,10 @@ def build_weekly_long() -> dict | None:
             if _load_research().strict:
                 raise
             print(f"[long] research fail ({type(exc).__name__}), aage badh rahe hain")
+        _ckpt = VIDEOS / "long-checkpoint" / "current.json"
+        _ckpt.parent.mkdir(parents=True, exist_ok=True)
         with timings.stage("long_script_generation"):
-            script = build_long_script(topic, notes=notes)
+            script = build_long_script(topic, notes=notes, checkpoint_path=_ckpt)
         if brief is not None:
             script["research"] = brief.to_dict()
         with timings.stage("long_visual_director"):
@@ -293,6 +295,12 @@ def build_weekly_long() -> dict | None:
                 shutil.copy(_qrep, dest / "quality_report.json")
             if _qgen.is_file():
                 shutil.copy(_qgen, dest / ".quality_generation")
+        # Checkpoint served its purpose; a finished build leaves nothing
+        # behind that a later, different-topic run could resume from.
+        try:
+            _ckpt.unlink(missing_ok=True)
+        except OSError:
+            pass
         # Timings go in after the copy stage closes, so they include it.
         meta = {
             "topic": topic, "slug": slug, "title": script["title"],
@@ -640,7 +648,7 @@ def _pending_ready_longs() -> list[Path]:
     return sorted(base.glob("*/meta.json"))
 
 def maybe_long(state_path: Path | None = None) -> dict | None:
-    """Scheduler catchup se: aaj LONG_DAYS me hai aur is hafte 2 se kam hue hain to ek long upload karo."""
+    """Scheduler catchup se: aaj Wednesday hai aur is hafte ek bhi long nahi hua to ek long upload karo."""
     state_file = state_path_resolved(state_path)
     # Corrupt state stops here, before any build or upload.
     state = _load_long_state(state_file)
@@ -683,7 +691,7 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
     hist = [datetime.strptime(d[:10], "%Y-%m-%d").date()
             for d in (state.get("uploaded_days") or [])]
     this_week = [d for d in hist if monday <= d <= today]
-    if len(this_week) >= 2 or today.isoformat() in state.get("uploaded_days", []):
+    if len(this_week) >= 1 or today.isoformat() in state.get("uploaded_days", []):
         return None
     print("[long] aaj long video ka din hai, ban raha hai...")
     meta = build_weekly_long()

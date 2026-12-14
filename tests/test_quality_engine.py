@@ -55,7 +55,7 @@ def shorts_script(n=3, title="A short") -> dict:
             "chapters": [{"title": "Part 1", "scenes": [_say(i) for i in range(n)]}]}
 
 
-def long_script(chapters=5, per=12, titles=True) -> dict:
+def long_script(chapters=5, per=4, titles=True) -> dict:
     out = []
     for ci in range(chapters):
         scenes = [_say(ci * 100 + j) for j in range(per)]
@@ -107,7 +107,7 @@ def test_profiles_are_format_specific_and_reuse_existing_specs():
     assert (SHORTS_PROFILE.spec.width, SHORTS_PROFILE.spec.height) == (1080, 1920)
     assert (LONG_PROFILE.spec.width, LONG_PROFILE.spec.height) == (1920, 1080)
     assert LONG_PROFILE.chapters == 5
-    assert (LONG_PROFILE.min_scenes_per_chapter, LONG_PROFILE.max_scenes_per_chapter) == (12, 16)
+    assert (LONG_PROFILE.min_scenes_per_chapter, LONG_PROFILE.max_scenes_per_chapter) == (4, 5)
     assert from_render_spec(render_spec.SHORTS) is SHORTS_PROFILE
     assert from_render_spec(render_spec.LONG_FORM) is LONG_PROFILE
     with pytest.raises(ValueError):
@@ -211,7 +211,7 @@ def test_missing_opening_and_closing_cards_fail():
 
 def test_stray_end_card_in_early_chapter_fails():
     script = long_script()
-    script["chapters"][0]["scenes"][5]["show"] = {"t": "end"}
+    script["chapters"][0]["scenes"][1]["show"] = {"t": "end"}
     report = evaluate_script(script, "longform")
     assert _by_id(report, "long.stray_end_cards")[0].status == FAIL
 

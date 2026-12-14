@@ -204,11 +204,20 @@ def check_audio(script, profile, vdir=None, timeline_data=None) -> list:
     if total is not None:
         spec = profile.spec
         if not (spec.min_seconds <= total <= spec.max_seconds):
-            out.append(warn("audio.duration_window", CATEGORY,
-                            "planned duration is outside the format window",
-                            expected=[spec.min_seconds, spec.max_seconds],
-                            actual=round(float(total), 3), ref="timeline",
-                            action="Adjust pacing or narration length for this format."))
+            if spec.name == "longform":
+                from .checks import CRITICAL
+                out.append(fail("audio.duration_window", CATEGORY,
+                                "planned long-form duration is outside strict 120-300s",
+                                expected=[spec.min_seconds, spec.max_seconds],
+                                actual=round(float(total), 3), ref="timeline",
+                                severity=CRITICAL,
+                                action="Adjust narration/pacing to 2-5 minutes; do not publish outside it."))
+            else:
+                out.append(warn("audio.duration_window", CATEGORY,
+                                "planned duration is outside the format window",
+                                expected=[spec.min_seconds, spec.max_seconds],
+                                actual=round(float(total), 3), ref="timeline",
+                                action="Adjust pacing or narration length for this format."))
         else:
             out.append(ok("audio.duration_window", CATEGORY,
                           "planned duration is inside the format window",

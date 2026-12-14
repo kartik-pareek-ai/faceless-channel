@@ -107,7 +107,7 @@ def _structure(script, profile) -> list:
         # duration is checked in audio checks from measured timing.
         return out
 
-    # Long-form: exactly five chapters, 12-16 scenes each, boundary cards.
+    # Long-form: exactly five chapters, 4-5 scenes each, boundary cards.
     if len(chapters) != profile.chapters:
         out.append(fail("long.chapter_count", "script",
                         "long-form must have exactly five chapters",
@@ -141,10 +141,10 @@ def _structure(script, profile) -> list:
                             expected=[profile.min_scenes_per_chapter,
                                       profile.max_scenes_per_chapter],
                             actual=count, ref=ref, severity=CRITICAL,
-                            action="Repair the chapter scene plan (12-16 scenes)."))
+                            action="Repair the chapter scene plan."))
         else:
             out.append(ok("long.chapter_scene_count", "script",
-                          f"chapter scene count is {count}", expected="12-16",
+                          f"chapter scene count is {count}", expected=f"{profile.min_scenes_per_chapter}-{profile.max_scenes_per_chapter}",
                           actual=count, ref=ref))
         out.extend(_boundary_checks(chapter, ci, profile))
     return out

@@ -157,10 +157,16 @@ def speak_scenes(vdir: Path) -> None:
         clean = re.sub(r"\s+", " ", re.sub(r"\[(NORMAL|EXCITED|SAD|ANGRY|SURPRISE|WHISPER|FIRM|WARM|QUESTION|SHOUT)\]", "", say)).strip()
         return {"id": f"{i:03d}", "emotion": emotion, "text": clean}
     jobs = []
+    resumed_n = 0
     for i, sc in enumerate(scenes, 1):
         sid = f"{i:03d}"
-        if not ((vout / f"{sid}.wav").exists() and (vout / f"{sid}.json").exists()):
+        if (vout / f"{sid}.wav").exists() and (vout / f"{sid}.json").exists():
+            resumed_n += 1  # resume: completed voice is never regenerated
+        else:
             jobs.append(_job_for(i, sc))
+    if resumed_n:
+        print(f"[voice][stage=voice_generation] resume: {resumed_n}/{len(scenes)} scenes "
+              f"reused, {len(jobs)} to generate", flush=True)
     if not jobs:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return

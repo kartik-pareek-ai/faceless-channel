@@ -103,7 +103,23 @@ def check_video(video_path, profile, planned_duration=None, probe_fn=None) -> li
     else:
         out.append(ok("video.duration", CATEGORY, "video duration measured",
                       expected=">0 seconds", actual=round(duration, 3), ref=ref))
-        if not (spec.min_seconds * 0.5 <= duration <= spec.max_seconds * 2):
+        if spec.name == "longform":
+            # Strict 2-5 minute publication rule: final encoded duration
+            # outside 120-300s is a critical failure and blocks publish.
+            from .checks import CRITICAL
+            if not (spec.min_seconds <= duration <= spec.max_seconds):
+                out.append(fail("video.duration_window", CATEGORY,
+                                "long-form duration is outside the strict 120-300s window",
+                                expected=[spec.min_seconds, spec.max_seconds],
+                                actual=round(duration, 3), ref=ref, severity=CRITICAL,
+                                action="Do not publish: rebuild to 2-5 minutes and re-render."))
+            else:
+                out.append(ok("video.duration_window", CATEGORY,
+                              "long-form duration is inside the strict 120-300s window",
+                              expected=[spec.min_seconds, spec.max_seconds],
+                              actual=round(duration, 3), ref=ref,
+                              severity=CRITICAL))
+        elif not (spec.min_seconds * 0.5 <= duration <= spec.max_seconds * 2):
             out.append(warn("video.duration_window", CATEGORY,
                             "video duration is far outside the format window",
                             expected=[spec.min_seconds, spec.max_seconds],

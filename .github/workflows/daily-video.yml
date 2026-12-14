@@ -2,23 +2,21 @@ name: Daily video
 
 # FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes per ACCOUNT (per repo nahi, sab repos share karte hain).
 # Is workflow ka ~8 min/day hisaab hai (1 upload + 1 buffer video). Bot workflow alag se ~2-3 min/run leta hai.
-# Schedule runs in UTC. 01:23 UTC = 06:53 IST. Buffer is top
-# up so a late/dropped run never means a missed upload day. Runs only from the default branch.
-# GitHub fires schedules in waves and can run them hours late or drop them, so there
-# are 2 slots a day: subah (06:53 IST) aur shaam ko fallback. Minutes bachane ke liye
-# 4 slots hata kar 2 kar diye hain (owner ki maang). Agar subah wala run drop/late ho
-# bhi gaya to shaam wala catchup upload kar dega. Ek din me ek hi upload hota hai
-# kyunki catchup sirf tabhi upload karta hai jab today owed ho (state last_upload_day).
+# Schedule runs in UTC. ONE slot per day: 11:30 UTC = 17:00 IST (5 PM).
+# Buffer top up so a late/dropped run never means a missed upload day. Runs only from the default branch.
+# GitHub fires schedules in waves and can run them hours late or drop them, so the run
+# may start late, but there is exactly one scheduled trigger per day.
+# One day = one upload because catchup only uploads when today is owed (state last_upload_day).
+# Long-form piggybacks on this same trigger on Wednesdays only (LONG_DAYS, clamped
+# in code to Wednesday), so 5 PM IST is also the weekly Long-form slot.
 
 # SCHEDULE NOTE (14 Dec 2026): is repo par 21 run hue, sab workflow_dispatch.
 # GitHub ka cron kabhi register nahi hua (naye private repo ki jani-mai problem).
 # Fix: workflow file me change push karo, isse GitHub schedule dobara register karta hai.
 # Backup raasta: repository_dispatch se bahar se bhi trigger ho sakta hai.
-# 14 Dec 2026: 14:47 IST wala teesra slot hata diya (owner ki maang) - ab sirf 2 slot.
 on:
   schedule:
-    - cron: "23 1 * * *"   # 06:53 IST - main slot (subah)
-    - cron: "43 12 * * *"  # 18:13 IST - fallback (shaam; subah drop ho to ye upload karega)
+    - cron: "30 11 * * *"   # 17:00 IST - the one daily slot (Shorts daily; Long-form Wednesdays)
   repository_dispatch:
     types: [daily]
   workflow_dispatch:

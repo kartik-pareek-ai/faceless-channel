@@ -1,4 +1,4 @@
-"""Every long chapter holds 12-16 scenes, from the LLM or from the fallback."""
+"""Every long chapter holds 4-5 scenes (strict 2-5 min), from the LLM or fallback."""
 from __future__ import annotations
 
 import json
@@ -32,10 +32,14 @@ def fake_llm(monkeypatch, scene_count: int) -> list[str]:
 
 
 def test_constants_match_the_long_form_requirement():
-    assert long_director.MIN_SCENES_PER_CHAPTER == 12
-    assert long_director.MAX_SCENES_PER_CHAPTER == 16
-    assert long_pacing.MIN_SCENES_PER_CHAPTER == 12
-    assert long_pacing.MAX_SCENES_PER_CHAPTER == 16
+    assert long_director.MIN_SCENES_PER_CHAPTER == 4
+    assert long_director.MAX_SCENES_PER_CHAPTER == 5
+    assert long_pacing.MIN_SCENES_PER_CHAPTER == 4
+    assert long_pacing.MAX_SCENES_PER_CHAPTER == 5
+    assert long_pacing.TARGET_SECONDS == (180, 240)
+    assert long_pacing.MIN_SECONDS == 120.0
+    assert long_pacing.MAX_SECONDS == 300.0
+    assert long_director.long_days() == {2}  # Wednesday only, no Sunday
 
 
 def test_chapter_prompt_asks_for_the_real_range():
@@ -44,31 +48,31 @@ def test_chapter_prompt_asks_for_the_real_range():
     prompt = long_director.CHAPTER_PROMPT.format(
         topic="t", notes="n", num=1, total=5, chapter_title="c",
         prev_titles="none", story_so_far="none", draw_icons="book",
-        lessons="none", min_scenes=12, max_scenes=16)
-    assert "12 to 16 scenes" in prompt
+        lessons="none", min_scenes=4, max_scenes=5)
+    assert "4 to 5 scenes" in prompt
 
 
-def test_twelve_scenes_are_all_kept(monkeypatch):
-    fake_llm(monkeypatch, 12)
+def test_four_scenes_are_all_kept(monkeypatch):
+    fake_llm(monkeypatch, 4)
     script = long_director.build_script("A test topic")
     chapter = script["chapters"][0]
-    assert len(chapter["scenes"]) == 12
+    assert len(chapter["scenes"]) == 4
     # The narration is kept exactly as the LLM wrote it.
     assert chapter["scenes"][0]["say"] == "[NORMAL] Story line number 0 for this chapter."
     assert all(sc["say"].startswith("[NORMAL] Story line") for sc in chapter["scenes"])
 
 
 def test_a_short_chapter_is_retried(monkeypatch):
-    calls = fake_llm(monkeypatch, 9)
+    calls = fake_llm(monkeypatch, 2)
     script = long_director.build_script("A test topic")
     # 3 attempts per chapter, plus one title call after chapter 1.
     assert len(calls) == 3 * long_pacing.CHAPTERS + 1
     for chapter in script["chapters"]:
-        assert len(chapter["scenes"]) == 12       # the fallback chapter
+        assert len(chapter["scenes"]) == 4       # the fallback chapter
 
 
 def test_a_long_chapter_is_bounded(monkeypatch):
-    fake_llm(monkeypatch, 20)
+    fake_llm(monkeypatch, 9)
     script = long_director.build_script("A test topic")
     for chapter in script["chapters"]:
         assert len(chapter["scenes"]) == long_pacing.MAX_SCENES_PER_CHAPTER
@@ -77,21 +81,21 @@ def test_a_long_chapter_is_bounded(monkeypatch):
 
 
 def test_every_chapter_stays_inside_the_range(monkeypatch):
-    fake_llm(monkeypatch, 14)
+    fake_llm(monkeypatch, 5)
     script = long_director.build_script("A test topic")
     assert len(script["chapters"]) == long_pacing.CHAPTERS
     for chapter in script["chapters"]:
-        assert 12 <= len(chapter["scenes"]) <= 16
+        assert 4 <= len(chapter["scenes"]) <= 5
     assert script["chapters"][-1]["scenes"][-1]["show"]["t"] == "end"
 
 
 def chapter_script() -> dict:
-    """Five 12-scene chapters with the correct boundary cards."""
+    """Five 4-scene chapters with the correct boundary cards."""
     chapters = [
         {"title": f"chapter {i + 1}", "scenes": [
             {"say": f"Line {i}-{j} about the long journey.",
              "show": {"t": "draw", "icons": ["book"], "labels": ["the story"]}}
-            for j in range(12)]}
+            for j in range(4)]}
         for i in range(5)
     ]
     long_director.apply_chapter_boundaries(chapters, "A test topic")
@@ -152,7 +156,7 @@ class TestVisualStagesKeepTheBoundaries:
             return {"scenes": [{"say": f"Line {j}",
                                 "show": {"t": "points", "title": "the point",
                                          "items": [{"text": "one"}]}}
-                               for j in range(12)]}
+                               for j in range(4)]}
 
         monkeypatch.setattr(long_director.llm, "chat_json", chat)
         long_director.direct_visuals(script, "A test topic")
@@ -181,7 +185,7 @@ class TestVisualStagesKeepTheBoundaries:
         monkeypatch.setattr("autopost.research_engine.gather_research",
                             lambda topic, fmt: re_models.ResearchBrief(
                                 topic=topic, fmt=fmt or "long", status="failed"))
-        monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="": script)
+        monkeypatch.setattr(long_video, "build_long_script", lambda topic, notes="", **kw: script)
 
         def bad_director(draft, _topic):
             for chapter in draft["chapters"]:
@@ -205,7 +209,7 @@ class TestVisualStagesKeepTheBoundaries:
         saved = json.loads((long_video.VIDEOS / meta["slug"] / "script.json")
                            .read_text(encoding="utf-8"))
         chapters = saved["chapters"]
-        assert [len(chapter["scenes"]) for chapter in chapters] == [12] * 5
+        assert [len(chapter["scenes"]) for chapter in chapters] == [4] * 5
         assert_boundary_cards(chapters)
 
 
@@ -215,7 +219,7 @@ def test_english_fallback_fills_a_chapter(ci):
     # English chapter fallback remains.
     chapter = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
     for chapter in (chapter,):
-        assert 12 <= len(chapter) <= 16
+        assert 4 <= len(chapter) <= 5
         # Chapter 1 opens on the title card, chapters 2-5 on a PART card.
         assert chapter[0]["show"]["t"] == ("title" if ci == 0 else "big")
         # Only chapter 5 ends the video; the others hand over to the next part.
@@ -258,7 +262,7 @@ class TestLlmChapterBoundaries:
 
     def test_intermediate_end_card_becomes_a_part_card(self, monkeypatch):
         def factory(_call: int) -> list[dict]:
-            scenes = make_scenes(12)
+            scenes = make_scenes(4)
             scenes[5]["show"] = {"t": "end"}
             scenes[-1]["show"] = {"t": "end"}
             return scenes
@@ -272,11 +276,11 @@ class TestLlmChapterBoundaries:
 
     def test_final_chapter_part_card_becomes_an_end_card(self, monkeypatch):
         def factory(_call: int) -> list[dict]:
-            scenes = make_scenes(12)
+            scenes = make_scenes(4)
             scenes[-1]["show"] = {"t": "big", "title": "the story continues"}
             return scenes
 
         fake_calls(monkeypatch, factory)
         chapters = long_director.build_script("A test topic")["chapters"]
         assert chapters[-1]["scenes"][-1]["show"]["t"] == "end"
-        assert len(chapters[-1]["scenes"]) == 12
+        assert len(chapters[-1]["scenes"]) == long_pacing.MIN_SCENES_PER_CHAPTER
