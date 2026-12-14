@@ -452,10 +452,11 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
 
 
 def _derive_failed_today(state: dict, today_key: str) -> None:
-    """posted_log se aaj ka partial upload dhundho aur fail_platforms banao.
+    """posted_log se partial upload dhundho aur fail_platforms banao.
 
-    Purane code ke run me `fail_day` save nahi hua hota. Log me aaj ki entry
+    Purane code ke run me `fail_day` save nahi hua hota. Log ki aakhri entry
     sirf ek platform par hai to doosra platform retry list me daal do.
+    Entry kal ki ho tab bhi retry karo — warna partial video hamesha atki rahegi.
     """
     if state.get("fail_day") == today_key:
         return
@@ -465,12 +466,10 @@ def _derive_failed_today(state: dict, today_key: str) -> None:
         gave_up = set(entry.get("gave_up") or [])
         missing = [p for p in PLATFORMS if not posted.get(p) and p not in gave_up]
         if missing and posted:
-            uploaded_at = str(entry.get("uploaded_at") or "")
-            if uploaded_at[:10] == today_key:
-                state["fail_day"] = today_key
-                state["fail_platforms"] = missing
-                _save_state(state)
-                print(f"[catchup] log se partial upload mila, retry platform: {missing}")
+            state["fail_day"] = today_key
+            state["fail_platforms"] = missing
+            _save_state(state)
+            print(f"[catchup] log se partial upload mila, retry platform: {missing}")
             return
 
 
@@ -478,13 +477,11 @@ def _retry_failed_today(state: dict, today_key: str) -> None:
     """Aaj ek platform fail hua to agle run me SIRF wahi platform dobara try karo.
 
     YouTube par dobara upload nahi hoga, sirf fail wala platform jayega.
-    Ek din me ek hi retry, taaki Meta block par baar-baar try na ho.
+    Har run me ek retry hota hai (andar 5 tries). Din baad bhi retry hota hai,
+    taaki ek baar fail hua platform hamesha atka na rahe.
     """
     _derive_failed_today(state, today_key)
     if state.get("fail_day") != today_key:
-        return
-    if state.get("retry_day") == today_key:
-        print("[catchup] aaj ka retry ho chuka hai, kal dobara")
         return
     platforms = tuple(p for p in (state.get("fail_platforms") or []) if p in PLATFORMS)
     if not platforms:
