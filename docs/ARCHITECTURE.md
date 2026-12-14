@@ -27,6 +27,7 @@ autopost/
   paper.py                paper renderer (drawing, map, scenes, ffmpeg)
   llm.py                  provider clients (chat_any, chat_json)
   research.py             topic pool, trends, used-topic files
+  research_engine/        Phase 4: source-backed research briefs (see below)
   telemetry.py            stage timings
 ```
 
@@ -46,6 +47,8 @@ autopost/
 | Visual metadata rules (focus, motion, transition) | `visual/composition.py` |
 | Landscape/portrait frame size | `paper.set_canvas` (one caller each) |
 | Voiceover and word timings | `voice.py` |
+| Research questions, sources, claims, brief | `research_engine/` |
+| Topic pool and used-topic files | `research.py` (unchanged) |
 | Scene field cleaning | `scene_schema.py` |
 | Upload and duplicate protection | `dm_pipeline.post`, `long_video` |
 | Schedules | GitHub Actions workflows (unchanged) |
@@ -120,3 +123,76 @@ dependency, no GPU, no extra pass over the frames.
 `build_long_script`, `build_mp4` and the rest) as aliases, so the scheduler,
 the workflows, the tests and older scripts keep working. New code should
 import from the owning module.
+
+## Research engine (Phase 4)
+
+`autopost/research_engine/` runs **before** script generation in both
+pipelines. `dm_pipeline.build` (stage `research`) and
+`long_video.build_weekly_long` (stage `long_research`) call
+`gather_research(topic, format)`; the resulting brief text is passed to the
+director as `notes`, and the structured brief is stored on the script as
+`script["research"]` for traceability. Neither format imports the other
+format's director; the engine is shared low-level code, like `scene_schema`.
+
+Pipeline: normalized topic + format -> deterministic research questions ->
+provider search (bounded) -> sequential page retrieval (timeout, capped
+size) -> claim extraction -> classification -> validated brief -> director.
+
+### Provider interface
+
+`providers.SearchProvider` has two methods: `search(queries, limit, timeout)`
+(discovery only; it never decides what is true) and
+`fetch(url, timeout, max_chars)` (clean plain text, or `FetchError`).
+Implementations: `rss` (default, free: Wikipedia search + Google News RSS),
+`tavily` and `brave` (optional APIs; without a key, or when they return
+nothing, both fall back to the free RSS/Wikipedia search). Add a provider by
+subclassing `SearchProvider`, adding its name to `PROVIDERS` in
+`research_engine/config.py`, and returning it from `make_provider`.
+
+### Evidence and verification semantics
+
+`Claim.status` is **recomputed from attached evidence**, never trusted from
+an LLM or a provider flag: `verified` = 2+ independent supporting sources
+(duplicate content fingerprints count once), `single` = exactly one,
+`disputed` = contradicting evidence or conflicting numbers for the same
+subject, `unsupported` = no usable evidence (dropped from the brief).
+`primary` is metadata (known institutional hosts), not proof. No numeric
+confidence score is produced. LLM extraction is verified mechanically:
+every excerpt must occur verbatim in the cited page; otherwise the claim is
+dropped. When no LLM is available, a deterministic sentence extractor runs
+instead; snippet-only fallback claims always classify as `single`.
+
+### Depth, cache, retries, failure
+
+Shorts default: 3 queries / 5 sources / 6 claims. Long-form default:
+8 / 15 / 25, claims tagged to chapters 1-5, missing chapters listed. All
+limits are env-configurable and clamped in `research_engine/config.py`
+(`RESEARCH_PROVIDER`, `RESEARCH_*_DEPTH`, `*_QUERIES`, `*_SOURCES`,
+`*_CLAIMS`, `TIMEOUT`, `RETRIES`, `RETRY_DELAY`, `CACHE_SECONDS`,
+`CACHE_DIR`, `STRICT`, `MIN_EVIDENCE`; see `.env.example`).
+
+Cache: one JSON file per hash of (normalized topic, format, provider, depth,
+limits) under `research_cache/` (or `RESEARCH_CACHE_DIR`), atomic write,
+expiry from `created_at`, corrupt/expired/wrong-topic files discarded and
+re-fetched. Only validated briefs are stored.
+
+Retries: transient provider/fetch errors retry with bounded backoff
+(`RETRIES`, `RETRY_DELAY`, capped at 10s); non-transient errors fail fast.
+Fetch is sequential with a per-request timeout — no crawling, no parallel
+hammering, sized for the 2 vCPU / 8 GB runner.
+
+Failure: no usable evidence -> brief `status="failed"` with no claims, and
+the brief text tells the director to keep narration general. With
+`RESEARCH_STRICT=1` the build stops (stage recorded `failed`); otherwise the
+failure is recorded in telemetry and the build continues — it never looks
+successful. Telemetry lives on `brief.telemetry` (provider, queries,
+discovered/retrieved/failed retrievals, claims, claims-with-evidence,
+contradictions, retries, cache reason, seconds, failure stages). Secrets are
+never logged; `ResearchSettings` keeps API keys out of `repr`.
+
+Limitations: Wikipedia/Google News RSS and plain-HTTP fetching miss paywalled
+or JS-only pages (recorded as failed retrievals, never invented); primary-vs
+-secondary is a host list, not editorial judgement; chapter assignment is
+round-robin bookkeeping, not semantic placement; contradiction detection is
+a conservative numeric-overlap heuristic; Tavily/Brave paths are implemented
+but unexercised without keys.

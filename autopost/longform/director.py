@@ -14,7 +14,8 @@ from ..scene_schema import LONG_TEMPLATES
 from .pacing import LONG_PACING, MAX_SCENES_PER_CHAPTER, MIN_SCENES_PER_CHAPTER
 
 LONG_PROMPT = """Topic: {topic}
-Research notes (trending headlines, may be empty): {notes}
+Research notes: {notes}
+Research rules: use facts only from the research brief in the notes above. Do not invent unsupported dates, numbers, names, places or quotes. Keep disputed facts disputed or leave them out.
 Write a 6 to 9 minute LONG DOCUMENTARY in PAPER COLLAGE style (aged cream paper,
 torn cards, tape, halftone dots, ink wash, one crimson accent, big condensed type).
 Calm and premium, not loud. Landscape YouTube video.
@@ -63,6 +64,7 @@ Lessons (pehle ke videos se seekha, follow karo):
 
 CHAPTER_PROMPT = """Topic: {topic}
 Research notes: {notes}
+Use facts only from this chapter's supported evidence in the research brief. Do not repeat facts used in earlier chapters and do not invent unsupported dates, numbers, names, places or quotes.
 Chapter {num} of {total}: "{chapter_title}"
 Previous chapters (do NOT repeat): {prev_titles}
 Story so far (last lines): {story_so_far}

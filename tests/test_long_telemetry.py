@@ -28,9 +28,13 @@ class _BrokenTimings:
         raise RuntimeError("timing broke")
 
 
-def fake_build_deps(monkeypatch, fail=None):
+def fake_build_deps(monkeypatch, fail=None, tmp=None):
+    from autopost.research_engine import models as re_models
     monkeypatch.setattr(research, "pick_long_topic", lambda: "A topic")
-    monkeypatch.setattr(research, "fetch_trends", lambda limit=8: ["t1"])
+    # Phase 4: build_weekly_long now gathers a research brief before scripting.
+    def _brief(topic, fmt):
+        return re_models.ResearchBrief(topic=topic, fmt=fmt or "long", status="ok")
+    monkeypatch.setattr("autopost.research_engine.gather_research", _brief)
     monkeypatch.setattr(long_video, "build_long_script",
                         lambda topic, notes="": dict(SCRIPT))
     monkeypatch.setattr(long_video, "_direct_long_visuals", lambda s, t: s)
@@ -68,10 +72,10 @@ def test_build_records_every_stage(long_env, monkeypatch):
 def test_research_failure_is_recorded_but_not_fatal(long_env, monkeypatch):
     fake_build_deps(monkeypatch)
 
-    def no_net(limit=8):
+    def no_net(topic, fmt):
         raise RuntimeError("no network")
 
-    monkeypatch.setattr(research, "fetch_trends", no_net)
+    monkeypatch.setattr("autopost.research_engine.gather_research", no_net)
     meta = long_video.build_weekly_long()
     assert meta["timings"]["long_research"]["status"] == "failed"
     assert "no network" in meta["timings"]["long_research"]["error"]

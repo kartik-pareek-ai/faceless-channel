@@ -16,7 +16,8 @@ from ..scene_schema import normalise_scenes
 from .pacing import MAX_SCENES as SCENE_LIMIT, SHORTS_PACING
 
 PAPER_PROMPT = """Topic: {topic}
-Research notes (trending headlines, may be empty): {notes}
+Research notes: {notes}
+Research rules: use facts only from the research brief in the notes above. Do not invent unsupported dates, numbers, names, places or quotes to fill a scene. If the brief is thin, keep the narration general.
 
 Write a 35-55 second vertical short (YouTube Shorts + Reels) in PAPER COLLAGE style:
 aged cream paper, torn paper cards, tape, halftone dots, ink wash, one crimson accent,
