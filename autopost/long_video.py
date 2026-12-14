@@ -702,8 +702,27 @@ def maybe_long(state_path: Path | None = None) -> dict | None:
 
 # ------------------------------------------------------------------ wrappers
 # Kept as module names: the scheduler, older scripts and the tests call them.
+# All of these stay above main()/__main__: when this file runs as a script,
+# __main__ executes main() and the names below it are never defined.
 build_long_script = long_director.build_script
 _direct_long_visuals = long_director.direct_visuals
+_ensure_long_draw_scenes = long_director.ensure_draw_scenes
+_voice_meta = long_director.voice_meta
+_long_days = long_director.long_days
+_slug = long_director.slug
+_hindi_mode = config.hindi_mode
+DEMO_SCRIPT = long_director.DEMO_SCRIPT
+
+
+def voice_long(vdir: Path) -> None:
+    """Long videos use the same shared scene voiceover as the Shorts."""
+    voice.speak_scenes(Path(vdir))
+
+
+def build_mp4(vdir: Path, out_name: str | None = None,
+              max_scenes: int | None = None) -> Path:
+    """Landscape 1920x1080 render with no burned-in captions."""
+    return long_render.render_long(vdir, out_name=out_name, max_scenes=max_scenes)
 
 
 def main(argv=None) -> int:
@@ -727,23 +746,7 @@ def main(argv=None) -> int:
         return 0
     print(f"unknown command: {cmd}")
     return 2
-_ensure_long_draw_scenes = long_director.ensure_draw_scenes
-_voice_meta = long_director.voice_meta
-_long_days = long_director.long_days
-_slug = long_director.slug
-_hindi_mode = config.hindi_mode
-DEMO_SCRIPT = long_director.DEMO_SCRIPT
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-def voice_long(vdir: Path) -> None:
-    """Long videos use the same shared scene voiceover as the Shorts."""
-    voice.speak_scenes(Path(vdir))
-
-
-def build_mp4(vdir: Path, out_name: str | None = None,
-              max_scenes: int | None = None) -> Path:
-    """Landscape 1920x1080 render with no burned-in captions."""
-    return long_render.render_long(vdir, out_name=out_name, max_scenes=max_scenes)

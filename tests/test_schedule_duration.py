@@ -149,3 +149,38 @@ def test_no_second_weekly_long_form_publish(tmp_path, monkeypatch):
         assert long_video._long_days() == {2}
     finally:
         del os.environ["LONG_DAYS"]
+
+
+def test_script_entry_point_defines_all_build_names():
+    # Regression (runs 49348893829 / 49349438254 / 49352738455): names defined
+    # below the __main__ guard do not exist when the file runs as a script,
+    # and every import-style test still passes. So check source order:
+    # every build-path name must be defined before the __main__ guard.
+    import ast
+    tree = ast.parse((ROOT / "autopost" / "long_video.py").read_text(encoding="utf-8"))
+    defined = {}
+    guard_line = None
+    for node in tree.body:
+        if isinstance(node, ast.If):
+            test = node.test
+            if (isinstance(test, ast.Compare) and len(test.ops) == 1
+                    and isinstance(test.ops[0], ast.Eq)
+                    and isinstance(test.left, ast.Name) and test.left.id == "__name__"):
+                guard_line = node.lineno
+                continue
+        names = []
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, ast.Assign):
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names = [node.target.id]
+        for name in names:
+            defined.setdefault(name, node.lineno)
+    assert guard_line is not None
+    for name in ("build_long_script", "_direct_long_visuals",
+                 "_ensure_long_draw_scenes", "_voice_meta", "_long_days",
+                 "_slug", "_hindi_mode", "DEMO_SCRIPT", "voice_long",
+                 "build_mp4", "build_weekly_long", "main"):
+        assert name in defined, name
+        assert defined[name] < guard_line, f"{name} is defined after __main__"
