@@ -7,6 +7,7 @@ import pytest
 from conftest import make_ready_long
 
 from autopost import long_video, research, telemetry, youtube
+from autopost.longform import director
 from autopost.youtube import YouTubeError
 
 SCRIPT = {"title": "Paper Story", "hook": "hook", "tags": [],
@@ -125,3 +126,28 @@ def test_telemetry_failure_keeps_a_successful_upload(long_env, monkeypatch):
     assert result["youtube_id"] == "VID5"
     saved = json.loads(state_file.read_text(encoding="utf-8"))
     assert saved["uploads"]["long-w"]["status"] == "uploaded"
+
+
+def test_stage_failure_is_structured_and_redacts_secrets(capsys):
+    timings = telemetry.PipelineTimings()
+    with pytest.raises(RuntimeError, match="API_KEY"):
+        with timings.stage("long_render"):
+            raise RuntimeError("API_KEY=private-value")
+
+    record = json.loads(capsys.readouterr().out)
+    assert record["event"] == "pipeline_stage_failed"
+    assert record["stage"] == "long_render"
+    assert record["status"] == "failed"
+    assert record["reason"] == "stage_error"
+    assert "private-value" not in json.dumps(record)
+    assert "[redacted]" in record["message"]
+
+
+@pytest.mark.parametrize(("exc", "reason", "classification"), [
+    (RuntimeError("429 rate limit"), "provider_rate_limit", "rate_limited"),
+    (TimeoutError("request timed out"), "provider_unavailable", "transient"),
+])
+def test_retry_diagnostics_classify_provider_failures(exc, reason, classification):
+    assert director._retry_classification(exc) == (classification, reason)
+    assert director._retry_classification(reason="too_few_scenes") == (
+        "invalid_response", "too_few_scenes")

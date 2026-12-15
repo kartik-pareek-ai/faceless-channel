@@ -6,9 +6,15 @@ skipped or a manual-review warning, never as a fabricated pass.
 """
 from __future__ import annotations
 
+import math
+import shutil
+import subprocess
 from pathlib import Path
 
 from ..sketch import ICONS as SKETCH_ICONS
+from .. import render_engine
+from ..longform import layouts as long_layouts
+from ..shorts import layouts as short_layouts
 from ..visual import composition
 from .checks import CRITICAL, MAJOR, MINOR, fail, ok, scenes_of, show_of, skip, template_of, warn
 
@@ -16,7 +22,182 @@ CATEGORY = "visual"
 MAX_REPEAT_RATIO = 0.8
 
 
-def check_visual(script, profile, vdir=None, canvas=None) -> list:
+FRAME_WIDTH = 160
+FRAME_HEIGHT = 90
+FRAME_SAMPLE_SECONDS = 5
+MAX_FRAME_SAMPLES = 60
+BLACK_MEAN_LUMA = 12.0
+BLACK_PIXEL_FRACTION = 0.99
+UNIFORM_STDDEV = 1.0
+
+
+def _sample_frame_metrics(video_path: Path, duration: float) -> list[dict]:
+    if shutil.which("ffmpeg") is None:
+        raise FileNotFoundError("ffmpeg is not installed")
+    frame_count = min(MAX_FRAME_SAMPLES,
+                      max(1, math.ceil(duration / FRAME_SAMPLE_SECONDS)))
+    result = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(video_path),
+         "-vf", f"fps=1/{FRAME_SAMPLE_SECONDS},"
+                f"scale={FRAME_WIDTH}:{FRAME_HEIGHT}:flags=area",
+         "-frames:v", str(frame_count), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, timeout=120, check=False,
+    )
+    if result.returncode:
+        detail = result.stderr.decode("utf-8", "replace").splitlines()[-1:] or ["decode failed"]
+        raise RuntimeError(f"ffmpeg frame decode failed: {detail[0][:240]}")
+    frame_bytes = FRAME_WIDTH * FRAME_HEIGHT * 3
+    if not result.stdout or len(result.stdout) % frame_bytes:
+        raise RuntimeError("ffmpeg returned an incomplete frame sample")
+
+    metrics = []
+    for index in range(len(result.stdout) // frame_bytes):
+        frame = result.stdout[index * frame_bytes:(index + 1) * frame_bytes]
+        luminance = []
+        dark = 0
+        for offset in range(0, frame_bytes, 3):
+            red, green, blue = frame[offset:offset + 3]
+            value = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+            luminance.append(value)
+            dark += value < BLACK_MEAN_LUMA
+        mean = sum(luminance) / len(luminance)
+        variance = sum((value - mean) ** 2 for value in luminance) / len(luminance)
+        metrics.append({
+            "time_seconds": index * FRAME_SAMPLE_SECONDS,
+            "mean_luma": round(mean, 2),
+            "stddev_luma": round(math.sqrt(variance), 2),
+            "dark_pixel_fraction": round(dark / len(luminance), 4),
+        })
+    return metrics
+
+
+def _frame_checks(video_path, profile, probe_fn=None) -> list:
+    if video_path is None:
+        reason = "no rendered video supplied"
+        return [
+            skip("visual.text_safe_area", CATEGORY, reason),
+            skip("visual.text_overflow", CATEGORY, reason),
+            skip("visual.blank_scenes", CATEGORY, reason),
+            skip("visual.pixel_qa", CATEGORY, reason),
+        ]
+    path = Path(video_path)
+    if not path.is_file():
+        return [
+            fail("visual.frame_decode", CATEGORY,
+                 "rendered video is missing; frame QA cannot run",
+                 expected="readable video", actual=path.name, ref=path.name,
+                 action="Regenerate the video before evaluating its frames."),
+            skip("visual.text_safe_area", CATEGORY, "rendered video is missing"),
+            skip("visual.text_overflow", CATEGORY, "rendered video is missing"),
+            skip("visual.blank_scenes", CATEGORY, "rendered video is missing"),
+            skip("visual.pixel_qa", CATEGORY, "rendered video is missing"),
+        ]
+    probe = probe_fn or render_engine.probe_media
+    info = probe(path)
+    if not info or float(info.get("duration") or 0) <= 0:
+        return [
+            skip("visual.text_safe_area", CATEGORY, "video duration is unavailable"),
+            skip("visual.text_overflow", CATEGORY, "video duration is unavailable"),
+            skip("visual.blank_scenes", CATEGORY, "video duration is unavailable"),
+            skip("visual.pixel_qa", CATEGORY, "video duration is unavailable"),
+        ]
+    try:
+        metrics = _sample_frame_metrics(path, float(info["duration"]))
+    except FileNotFoundError as exc:
+        reason = f"frame decoder unavailable: {exc}"
+        return [
+            skip("visual.text_safe_area", CATEGORY,
+                 "text bounds require OCR; no OCR engine is configured"),
+            skip("visual.text_overflow", CATEGORY,
+                 "text overflow requires OCR or renderer text geometry"),
+            skip("visual.blank_scenes", CATEGORY, reason),
+            skip("visual.pixel_qa", CATEGORY, reason),
+        ]
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        reason = f"frame sample could not be decoded: {type(exc).__name__}"
+        return [
+            skip("visual.text_safe_area", CATEGORY,
+                 "text bounds require OCR; no OCR engine is configured"),
+            skip("visual.text_overflow", CATEGORY,
+                 "text overflow requires OCR or renderer text geometry"),
+            fail("visual.frame_decode", CATEGORY, reason,
+                 expected="sampled frames decode", actual=str(exc)[:160],
+                 ref=path.name, action="Check the final video with ffmpeg."),
+            skip("visual.blank_scenes", CATEGORY, reason),
+            skip("visual.pixel_qa", CATEGORY, reason),
+        ]
+    except RuntimeError as exc:
+        return [
+            skip("visual.text_safe_area", CATEGORY,
+                 "text bounds require OCR; no OCR engine is configured"),
+            skip("visual.text_overflow", CATEGORY,
+                 "text overflow requires OCR or renderer text geometry"),
+            fail("visual.frame_decode", CATEGORY, str(exc),
+                 expected="sampled frames decode", actual=path.name,
+                 ref=path.name, action="Check the final video with ffmpeg."),
+            skip("visual.blank_scenes", CATEGORY, str(exc)),
+            skip("visual.pixel_qa", CATEGORY, str(exc)),
+        ]
+
+    if not metrics:
+        return [
+            fail("visual.frame_decode", CATEGORY,
+                 "no frames were decoded from the rendered video",
+                 expected="at least one sampled frame", actual=0,
+                 ref=path.name, action="Check the final video with ffmpeg."),
+            skip("visual.text_safe_area", CATEGORY, "no sampled frames were decoded"),
+            skip("visual.text_overflow", CATEGORY, "no sampled frames were decoded"),
+            skip("visual.blank_scenes", CATEGORY, "no sampled frames were decoded"),
+            skip("visual.pixel_qa", CATEGORY, "no sampled frames were decoded"),
+        ]
+    black_frames = [row for row in metrics
+                    if row["dark_pixel_fraction"] >= BLACK_PIXEL_FRACTION]
+    blank_frames = [row for row in metrics
+                    if row["stddev_luma"] < UNIFORM_STDDEV]
+    if black_frames:
+        out = [fail("visual.black_frames", CATEGORY,
+                    "near-black frame(s) found in the sampled video",
+                    expected=f"no frame with >= {BLACK_PIXEL_FRACTION:.0%} near-black pixels",
+                    actual=black_frames, ref=path.name,
+                    severity=CRITICAL,
+                    action="Inspect the listed timestamps and repair the render.")]
+    else:
+        out = [ok("visual.black_frames", CATEGORY,
+                  "no near-black frames found in sampled video",
+                  expected=0, actual=0, ref=path.name)]
+    if blank_frames:
+        out.append(warn("visual.blank_scenes", CATEGORY,
+                        "uniform frame(s) found; verify they are intentional",
+                        expected="no unintended uniform frames", actual=blank_frames,
+                        ref=path.name,
+                        action="Review the listed timestamps for blank scenes."))
+    else:
+        out.append(ok("visual.blank_scenes", CATEGORY,
+                      "sampled frames contain visible image variation",
+                      expected="non-uniform sampled frames",
+                      actual=len(metrics), ref=path.name))
+    out.extend([
+        ok("visual.pixel_qa", CATEGORY,
+           "sampled frame decode and pixel metrics completed",
+           expected={"width": FRAME_WIDTH, "height": FRAME_HEIGHT,
+                     "max_samples": MAX_FRAME_SAMPLES},
+           actual={"frames": len(metrics),
+                   "minimum_mean_luma": min(x["mean_luma"] for x in metrics),
+                   "minimum_luma_stddev": min(x["stddev_luma"] for x in metrics)},
+           ref=path.name),
+        skip("visual.text_safe_area", CATEGORY,
+             "text bounds require OCR or layout-specific text geometry; "
+             "pixel sampling cannot distinguish text from decorative art",
+             expected=composing_safe(profile.spec), ref="all scenes"),
+        skip("visual.text_overflow", CATEGORY,
+             "text overflow requires OCR or renderer text geometry; "
+             "no OCR engine is configured"),
+    ])
+    return out
+
+
+def check_visual(script, profile, vdir=None, canvas=None,
+                 video_path=None, probe_fn=None) -> list:
     out = []
     spec = profile.spec
     if canvas is not None:
@@ -64,16 +245,20 @@ def check_visual(script, profile, vdir=None, canvas=None) -> list:
     bad_layouts = bad_focus = bad_motion = bad_transition = 0
     bad_icons: list[str] = []
     for pos, scene in enumerate(scenes):
-        ref = f"scene {pos + 1}"
+        chapter = scene.get("_chapter", 0) + 1
+        scene_in_chapter = scene.get("_pos", pos) + 1
+        ref = f"chapter {chapter}, scene {scene_in_chapter} (scene {pos + 1})"
         show = show_of(scene)
-        layout = str(show.get("layout") or template_of(scene) or "").strip().lower()
+        requested = str(show.get("layout") or "").strip().lower().replace(" ", "_")
+        layouts = long_layouts if profile.name == "longform" else short_layouts
+        layout = layouts.choose(show)
         if layout:
             layout_counts[layout] = layout_counts.get(layout, 0) + 1
-        if layout and layout not in profile.layouts:
+        if requested and requested not in profile.layouts:
             bad_layouts += 1
             out.append(warn("visual.unsupported_layout", CATEGORY,
-                            "scene layout is not supported for this format",
-                            expected=sorted(profile.layouts), actual=layout, ref=ref,
+                            "explicit layout hint is unsupported; renderer fallback is checked",
+                            expected=sorted(profile.layouts), actual=requested, ref=ref,
                             action="Use a layout supported by this format."))
         raw_focus = show.get("focus")
         if raw_focus is not None:
@@ -152,17 +337,7 @@ def check_visual(script, profile, vdir=None, canvas=None) -> list:
                           expected=f"top layout share <= {MAX_REPEAT_RATIO}",
                           actual=round(ratio, 3) if scenes else 0, ref="scenes"))
 
-    # Text-safe margins: metadata cannot prove real overflow.
-    out.append(warn("visual.text_safe_area", CATEGORY,
-                    "text-safe margins need manual review (no frame inspection was done)",
-                    expected=composing_safe(spec), actual="not measured", ref="all scenes",
-                    action="Check titles and captions stay inside the safe margins."))
-    out.append(skip("visual.text_overflow", CATEGORY,
-                    "text overflow cannot be measured reliably without frame inspection"))
-    out.append(skip("visual.blank_scenes", CATEGORY,
-                    "blank-looking frames cannot be detected without frame inspection"))
-    out.append(skip("visual.pixel_qa", CATEGORY,
-                    "pixel-perfect visual QA was not performed (no frame inspection)"))
+    out.extend(_frame_checks(video_path, profile, probe_fn=probe_fn))
 
     # Optional referenced image assets next to the script.
     if vdir is not None:

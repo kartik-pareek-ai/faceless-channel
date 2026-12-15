@@ -298,17 +298,21 @@ from evidence, so a label cannot be inflated), missing citations and
 strict mode (RESEARCH_STRICT); visual metadata from Phase 3
 (layouts per format, focus, motion, transitions, icons, repeated
 layouts); audio from Phase 5 sidecars plus measured wav frames
-(duration, silence, clipping risk, words-per-second, sidecar
-agreement); post-render facts from Phase 6 ffprobe (size, dimensions,
-aspect, H.264, fps, duration plan alignment, audio stream). Checks that
-need frame inspection (true text overflow, blank-looking frames,
-pixel-level QA, per-scene LUFS) are reported as skipped or as
-manual-review warnings, never as passes.
+(duration, clipping risk, words-per-second, sidecar agreement and
+in-scene silence gaps); post-render facts from Phase 6 ffprobe (size,
+dimensions, aspect, H.264, fps, duration plan alignment, audio stream).
+With a rendered MP4, FFmpeg samples up to 60 frames at five-second
+intervals, reports pixel metrics, fails near-black sampled frames, and
+warns on uniform frames for review. The final mix is also measured for
+integrated LUFS and true peak. Text-safe margins and text overflow remain
+SKIPPED: pixel sampling cannot distinguish text from decorative art, and
+no OCR or renderer text geometry is configured. These checks require later
+visual review; a skipped check is never represented as a pass.
 
-Status model: PASS (no critical failures, all required checks pass),
-PASS_WITH_WARNINGS (no critical failures, but warnings/skips/major
-fails remain), FAIL (one or more critical failures). There is no
-numeric score; counts per category are in the report. Every result
+Status model: PASS (no failed checks and no warnings/skips),
+PASS_WITH_WARNINGS (no failed checks, but warnings or skipped checks
+remain), FAIL (one or more failed checks, regardless of severity). There
+is no numeric score; counts per category are in the report. Every result
 carries expected/actual values, a scene/chapter/file reference and a
 repair suggestion.
 
@@ -334,19 +338,25 @@ artifact fingerprint must match the file being published. PASS with a
 non-pass check, or any critical failure under a non-FAIL status, blocks.
 Each build starts a fresh quality generation: `begin_quality_build`
 writes a new random token to `.quality_generation` first, then removes
-the old report and checks that it is gone. If removal cannot be proved,
-evaluation is skipped and the gate blocks. The evaluator stamps the
-report with `build_generation` and `artifact_fingerprint`; the gate
-requires both, so a stale PASS from an earlier build can never authorize
-a rebuilt file. The fingerprint, profile, video ID and build generation
-are all mandatory when the gate is on: no identity value may be omitted
-or empty, and there is no bypass. A missing, unreadable or mismatched
-file blocks before any platform call (missing readiness file, hashing
-error, missing or mismatched token, or mismatched fingerprint). The
-fingerprint streams the file in 64 KiB chunks (content hash plus size),
-never loading it whole.
+the old report and identity manifest and checks that both are gone. If
+freshness cannot be proved, evaluation is skipped and the gate blocks.
+The report stores the generation token's SHA-256 digest and the complete
+MP4 SHA-256 fingerprint. `quality_identity.json` binds those values to
+the report's SHA-256, video ID and profile; it contains no raw generation
+token or credential. The gate checks this manifest against the report,
+expected build identity and actual upload artifact, so a stale or
+mismatched PASS cannot authorize a different file. The raw generation
+token remains local to the build/ready directories and is excluded from
+the GitHub Actions artifact allowlist.
 
-Limitations: no frame sampling, so visual QA is metadata-only; loudness
-is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene
-measurement; ffprobe-less runs skip post-render measurements instead
-of inventing them.
+The LUFS range (-24 to -14 LUFS) and true-peak ceiling (-1 dBFS) are
+recommendations and currently produce warnings when exceeded; an
+integrated `-inf` mix is a critical failure. Narration silence is measured
+per WAV in 100 ms windows at or below -50 dBFS: gaps from 1.5 seconds warn
+and gaps of at least four seconds fail. These thresholds do not replace
+listening review. OCR/text-safe-margin review and human judgement of
+visual composition still require later local Desktop AI review. No
+2-vCPU/8-GB benchmark is claimed; that resource-constrained run remains
+for local hardware testing. When FFmpeg/ffprobe measurements are
+unavailable, affected checks report SKIPPED with a reason rather than
+inventing a pass.

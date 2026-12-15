@@ -14,6 +14,13 @@ from pathlib import Path
 from .. import paper as paper_module
 from . import profiles as profile_mod
 from .audio_checks import check_audio
+from .identity import (
+    GENERATION_NAME,
+    IDENTITY_NAME,
+    generation_digest,
+    sha256_file,
+    write_identity_manifest,
+)
 from .models import QualityReport
 from .report import report_path_for, write_report
 from .research_checks import check_research
@@ -37,31 +44,8 @@ def _canvas_of(profile) -> tuple[int, int]:
 
 
 def artifact_fingerprint(video) -> str:
-    """Deterministic fingerprint of the rendered file.
-
-    Streams the file in 64 KiB chunks (never loads it whole) and hashes
-    the bytes with ``size``. A rebuilt or replaced file
-    gets a different fingerprint, so an old report cannot authorize it.
-    """
-    import hashlib
-
-    path = Path(video)
-    st = path.stat()
-    h = hashlib.sha256()
-    h.update(str(st.st_size).encode())
-    h.update(b"|")
-    h.update(b"content-only")
-    h.update(b"|")
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(65536)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()[:32]
-
-
-GENERATION_NAME = ".quality_generation"
+    """Return a full SHA-256 digest of the rendered file."""
+    return sha256_file(Path(video))
 
 
 def read_generation(vdir, token_name: str = GENERATION_NAME) -> str | None:
@@ -74,18 +58,19 @@ def read_generation(vdir, token_name: str = GENERATION_NAME) -> str | None:
 
 
 def invalidate_old_report(vdir, report_name: str = "quality_report.json") -> bool:
-    """Remove any previous report in ``vdir`` before a new evaluation.
+    """Remove stale report and public identity evidence before evaluation.
 
     Returns True only when no report remains. A False result is explicit:
     callers must not treat a following evaluation as fresh. Only the one
-    report file for this folder is touched.
+    report and its identity manifest for this folder are touched.
     """
-    target = Path(vdir) / report_name
+    targets = (Path(vdir) / report_name, Path(vdir) / IDENTITY_NAME)
     try:
-        target.unlink(missing_ok=True)
+        for target in targets:
+            target.unlink(missing_ok=True)
     except OSError:
         return False
-    return not target.exists()
+    return not any(target.exists() for target in targets)
 
 
 def begin_quality_build(vdir, report_name: str = "quality_report.json",
@@ -156,7 +141,10 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
             "video": str(video) if video else None,
             "canvas_checked": list(canvas) if canvas else None,
             "artifact_fingerprint": artifact_fingerprint(video) if video and Path(video).is_file() else None,
-            "build_generation": read_generation(vdir) if vdir is not None else None,
+            "video_id": vdir.name if vdir is not None else None,
+            "build_generation_sha256": (
+                generation_digest(vdir) if vdir is not None
+                and read_generation(vdir) is not None else None),
             "script_error": script_error or None,
             "phases": {},
         },
@@ -185,9 +173,11 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
     else:
         run("script", lambda: check_script(script, profile))
     run("research", lambda: check_research(script, profile, strict=strict))
-    run("visual", lambda: check_visual(script, profile, vdir=vdir,
-                                        canvas=canvas or _canvas_of(profile)))
-    run("audio", lambda: check_audio(script, profile, vdir=vdir, timeline_data=timeline_data))
+    run("visual", lambda: check_visual(
+        script, profile, vdir=vdir, canvas=canvas or _canvas_of(profile),
+        video_path=video, probe_fn=probe_fn))
+    run("audio", lambda: check_audio(
+        script, profile, vdir=vdir, timeline_data=timeline_data, video_path=video))
     planned = None
     if timeline_data is not None:
         try:
@@ -200,7 +190,10 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
     report.metadata["overall"] = report.overall
     report.metadata["critical_failures"] = [c.check_id for c in report.critical_failures]
     if write and vdir is not None:
-        write_report(report, report_path_for(vdir, report_name))
+        target = write_report(report, report_path_for(vdir, report_name))
+        if video is not None and Path(video).is_file() \
+                and report.metadata.get("build_generation_sha256"):
+            write_identity_manifest(vdir, Path(video), target)
     return report
 
 

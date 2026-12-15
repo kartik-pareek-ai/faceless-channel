@@ -290,9 +290,12 @@ def build_weekly_long() -> dict | None:
             dest.mkdir(parents=True, exist_ok=True)
             shutil.copy(out, dest / out.name)
             _qrep = vdir / "quality_report.json"
+            _qidentity = vdir / "quality_identity.json"
             _qgen = vdir / ".quality_generation"
             if _qrep.is_file():
                 shutil.copy(_qrep, dest / "quality_report.json")
+            if _qidentity.is_file():
+                shutil.copy(_qidentity, dest / "quality_identity.json")
             if _qgen.is_file():
                 shutil.copy(_qgen, dest / ".quality_generation")
         # Checkpoint served its purpose; a finished build leaves nothing
