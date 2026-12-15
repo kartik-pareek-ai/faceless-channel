@@ -23,6 +23,7 @@ on:
         default: false
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -44,6 +45,16 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Find latest faceless-buffer cache key
+        id: bufkey
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-"))] | sort_by(.created_at) | last | .key // empty')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "latest faceless-buffer cache: ${key:-none}"
+
       - name: Restore buffer state (same cache as daily workflow)
         uses: actions/cache/restore@v4
         with:
@@ -53,7 +64,7 @@ jobs:
             topics_used.txt
             topics_used_long.txt
             docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: ${{ steps.bufkey.outputs.key || format('faceless-buffer-{0}', github.run_id) }}
           restore-keys: |
             faceless-buffer-
 
