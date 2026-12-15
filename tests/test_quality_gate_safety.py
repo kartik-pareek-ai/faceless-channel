@@ -6,6 +6,7 @@ where a failure must be forced.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 
 import pytest
@@ -20,6 +21,7 @@ from autopost.quality_engine import (
     check_report_file,
     invalidate_old_report,
     read_generation,
+    write_identity_manifest,
 )
 from autopost.quality_engine.gate import QualityGateError
 from autopost.quality_engine.models import CheckResult, QualityReport
@@ -44,7 +46,12 @@ def valid_report(profile="shorts", video_id="vid", overall="PASS", checks=None,
         "overall_status": overall,
         "checks": checks,
         "critical_failures": critical,
-        "metadata": {"artifact_fingerprint": fingerprint, "build_generation": generation},
+        "metadata": {
+            "artifact_fingerprint": fingerprint,
+            "video_id": video_id,
+            "build_generation_sha256": hashlib.sha256(
+                str(generation).encode("utf-8")).hexdigest(),
+        },
     }
 
 
@@ -141,7 +148,7 @@ def test_valid_reports_pass_gate():
 def test_quality_report_object_validates_via_to_dict():
     good = QualityReport("vid", "shorts", [CheckResult("x", "script", "pass", "informational", "ok")])
     good.metadata["artifact_fingerprint"] = "fp"
-    good.metadata["build_generation"] = "gen"
+    good.metadata["build_generation_sha256"] = hashlib.sha256(b"gen").hexdigest()
     assert assert_publishable(good, env=ON, expected_profile="shorts",
                               expected_video_id="vid", expected_fingerprint="fp",
                               expected_generation="gen") is None
@@ -173,6 +180,32 @@ def test_fingerprint_is_deterministic_and_content_bound(tmp_path):
     assert fp1 == artifact_fingerprint(f)
     f.write_bytes(b"y" * 4096)
     assert artifact_fingerprint(f) != fp1
+
+
+def test_identity_manifest_binds_full_report_video_and_hashed_generation(tmp_path):
+    folder = tmp_path / "vid"
+    folder.mkdir()
+    video = folder / "vid.mp4"
+    video.write_bytes(b"finished video bytes")
+    (folder / ".quality_generation").write_text("private-build-token", encoding="utf-8")
+    report = valid_report(
+        video_id="vid", fingerprint=artifact_fingerprint(video),
+        generation="private-build-token")
+    report["metadata"]["video_id"] = "vid"
+    (folder / "quality_report.json").write_text(json.dumps(report), encoding="utf-8")
+
+    manifest_path = write_identity_manifest(folder, video)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["quality_report_sha256"] == hashlib.sha256(
+        (folder / "quality_report.json").read_bytes()).hexdigest()
+    assert manifest["artifact_fingerprint"] == artifact_fingerprint(video)
+    assert manifest["build_generation_sha256"] == hashlib.sha256(
+        b"private-build-token").hexdigest()
+    assert "private-build-token" not in manifest_path.read_text(encoding="utf-8")
+
+    video.write_bytes(b"replaced video bytes")
+    with pytest.raises(ValueError, match="fingerprint"):
+        write_identity_manifest(folder, video)
 
 
 def test_invalidate_old_report_removes_only_the_report(tmp_path):
@@ -208,6 +241,21 @@ def _shorts_report(post_env, slug="vid", **kw):
     (folder / "quality_report.json").write_text(json.dumps(valid_report(**kw)), encoding="utf-8")
     if "generation" not in kw:
         (folder / ".quality_generation").write_text("gen", encoding="utf-8")
+    _write_identity_fixture(folder)
+
+
+def _write_identity_fixture(folder):
+    report_bytes = (folder / "quality_report.json").read_bytes()
+    report = json.loads(report_bytes)
+    token = (folder / ".quality_generation").read_text(encoding="utf-8").strip()
+    (folder / "quality_identity.json").write_text(json.dumps({
+        "schema_version": 1,
+        "video_id": report["video_id"],
+        "profile": report["profile"],
+        "artifact_fingerprint": report["metadata"]["artifact_fingerprint"],
+        "build_generation_sha256": hashlib.sha256(token.encode()).hexdigest(),
+        "quality_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+    }), encoding="utf-8")
 
 
 def test_shorts_empty_report_blocks_before_upload(post_env, monkeypatch):
@@ -277,6 +325,7 @@ def _long_report(long_env, slug, **kw):
     kw.setdefault("fingerprint", artifact_fingerprint(folder / f"{slug}.mp4"))
     (folder / "quality_report.json").write_text(json.dumps(valid_report(**kw)), encoding="utf-8")
     (folder / ".quality_generation").write_text(str(kw.get("generation", "gen")), encoding="utf-8")
+    _write_identity_fixture(folder)
 
 
 def test_long_empty_or_wrong_report_blocks_before_intent(long_env, monkeypatch):
@@ -384,10 +433,12 @@ def test_begin_quality_build_raises_when_removal_fails(tmp_path, monkeypatch):
 def test_begin_quality_build_removes_report_and_rotates_generation(tmp_path):
     first = begin_quality_build(tmp_path)
     (tmp_path / "quality_report.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "quality_identity.json").write_text("{}", encoding="utf-8")
     second = begin_quality_build(tmp_path)
     assert second != first
     assert read_generation(tmp_path) == second
     assert not (tmp_path / "quality_report.json").exists()
+    assert not (tmp_path / "quality_identity.json").exists()
 
 
 def test_stale_pass_cannot_authorize_rebuilt_artifact_shorts(post_env, monkeypatch):
@@ -505,7 +556,7 @@ def test_missing_report_generation_blocks(bad_report_generation):
     with pytest.raises(QualityGateError):
         assert_publishable(valid_report(generation=bad_report_generation), env=ON, **FULL)
     report = valid_report()
-    del report["metadata"]["build_generation"]
+    del report["metadata"]["build_generation_sha256"]
     with pytest.raises(QualityGateError):
         assert_publishable(report, env=ON, **FULL)
 

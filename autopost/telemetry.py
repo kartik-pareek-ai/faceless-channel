@@ -27,6 +27,8 @@ Rules:
 """
 from __future__ import annotations
 
+import json
+import re
 import time
 from contextlib import contextmanager
 
@@ -57,6 +59,17 @@ LONG_STAGES = (
 )
 
 
+def _safe_error_text(exc: BaseException) -> str:
+    text = str(exc)
+    text = re.sub(
+        r"(?i)(api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|authorization)"
+        r"([\"'\s:=]+)[^\s,;]+",
+        r"\1\2[redacted]", text)
+    text = re.sub(r"(?i)([?&](?:key|token|secret)=)[^&\s]+",
+                  r"\1[redacted]", text)
+    return text[:240]
+
+
 class PipelineTimings:
     """Collect stage durations for one video."""
 
@@ -79,7 +92,7 @@ class PipelineTimings:
             entry["attempts"] = int(entry["attempts"]) + 1
             entry["retries"] = max(int(entry["retries"]), int(retries))
             if error is not None:
-                entry["error"] = f"{type(error).__name__}: {error}"[:300]
+                entry["error"] = f"{type(error).__name__}: {_safe_error_text(error)}"
             else:
                 entry.pop("error", None)
             self.stages[stage] = entry
@@ -94,6 +107,15 @@ class PipelineTimings:
             yield
         except BaseException as exc:
             self.record(stage, "failed", time.perf_counter() - started, retries, error=exc)
+            print(json.dumps({
+                "event": "pipeline_stage_failed",
+                "stage": stage,
+                "status": "failed",
+                "error_type": type(exc).__name__,
+                "reason": getattr(exc, "reason", "stage_error"),
+                "message": _safe_error_text(exc),
+                "retries": retries,
+            }, ensure_ascii=True), flush=True)
             raise
         else:
             seconds = time.perf_counter() - started
