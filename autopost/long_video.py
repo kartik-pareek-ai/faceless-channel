@@ -587,11 +587,13 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
 def _assert_quality_gate(base, slug) -> None:
     """Run the Phase 7 publishing gate against the ready folder.
 
-    The gate is off by default, so this is a no-op in normal runs. When
-    QUALITY_GATE is on, the ready-folder report must be structurally
-    valid and bound to this profile, slug and exact file fingerprint;
-    anything else blocks before any intent is written. Report files are
-    read as-is; nothing is rewritten.
+    The gate is fail-closed and on by default: an unset or empty
+    QUALITY_GATE keeps it on, and only explicit 0/false/no/off turns it
+    off. An invalid value raises QualityGateError. When the gate is on,
+    the ready-folder report must be structurally valid and bound to this
+    profile, slug and exact file fingerprint; anything else blocks before
+    any intent is written. Report files are read as-is; nothing is
+    rewritten.
     """
     from .quality_engine.evaluator import artifact_fingerprint, read_generation
     from .quality_engine.gate import QualityGateError, check_report_file
