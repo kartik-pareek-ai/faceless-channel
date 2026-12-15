@@ -22,7 +22,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: daily-video
+  group: production-publish
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +32,7 @@ jobs:
     env:
       PYTHONUTF8: "1"
       PYTHONPATH: ${{ github.workspace }}
+      QUALITY_GATE: "1"
       YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
     steps:
       - name: Checkout
@@ -69,6 +70,9 @@ jobs:
           printf '%s' "$ENV_FILE" > .env
           chmod 600 .env
           grep -q IG_ACCESS_TOKEN .env && echo "env ok" || { echo "FACELESS_ENV missing IG_ACCESS_TOKEN"; exit 1; }
+
+      - name: Preflight (Instagram only, read-only)
+        run: python -m autopost.preflight --pipeline shorts --destinations instagram --live --summary "$GITHUB_STEP_SUMMARY"
 
       - name: One Instagram-only retry (exact slug, once)
         env:

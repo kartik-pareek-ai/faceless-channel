@@ -316,10 +316,34 @@ is no numeric score; counts per category are in the report. Every result
 carries expected/actual values, a scene/chapter/file reference and a
 repair suggestion.
 
-Publishing gate: `QUALITY_GATE=1` makes `assert_publishable` raise
-before upload on a FAIL report. The default is off, so dm_pipeline and
-long_video upload behaviour is unchanged. `YT_PRIVACY=public` and all
-schedules are untouched.
+Publishing gate: fail-closed. Unset/empty `QUALITY_GATE` means ON; only
+explicit `0/false/no/off` turns it off, and any other value raises.
+`assert_publishable` raises before upload on a FAIL, missing or invalid
+report, and the ready files are kept. `YT_PRIVACY=public` is unchanged.
+Long-form and Shorts gate checks share the same rules.
+
+Production reliability (Stages A-G):
+- Schedules use Asia/Kolkata and one Shorts slot (17:00 IST). Long-form is
+  split: `longform-build.yml` on Tuesday builds `ready/long` for Wednesday,
+  `longform-publish.yml` on Wednesday only publishes today's eligible item.
+- Every ready video carries `video_id`, `generation_id`, `pipeline_type`,
+  `target_date`, `scheduled_job_id` and `destinations` (`autopost/job_identity.py`).
+  A video publishes only when all fields match today's IST slot; stale,
+  legacy or wrong-pipeline items are reported in `_QUARANTINE.json` and never
+  deleted.
+- Publishing writes an intent before upload, confirms publication remotely
+  (YouTube processing status/privacy; Instagram caption+timestamp+reel), and
+  records receipts only after confirmation. Unknown outcomes are not retried
+  blindly; rejected/failed states keep files for manual review.
+- State writes use `autopost/state_io.py` (atomic temp file + fsync + backup)
+  and a publish lock. Queue items that `gave_up` or are unconfirmed do not
+  count as done.
+- `autopost/preflight.py` runs read-only checks before expensive generation.
+  `autopost/quality_migration.py` scans/quarantines/revalidates legacy items.
+  `tools/schedule_health.py` fails when today's IST date has no scheduled run.
+- Generation failures in quality evaluation now fail the build explicitly;
+  missing video probes are critical failures. Long-form remains Wednesday-only,
+  YouTube-only, 1920x1080, 120-300s, five chapters, Edge TTS English.
 
 Wiring (final integration review): `dm_pipeline.build`/`resume_build`
 and `long_video` build now run the evaluator after rendering and copy

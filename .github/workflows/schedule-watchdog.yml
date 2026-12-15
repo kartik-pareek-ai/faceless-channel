@@ -1,0 +1,48 @@
+name: Schedule watchdog
+
+# Read-only check: fail loudly when today's scheduled workflow run is missing.
+# It never starts a publish by itself. Runs daily after the 17:00 IST slot;
+# also checks Long-form build (Thursday) and publish (Wednesday) runs.
+on:
+  schedule:
+    - cron: "0 14 * * *"   # 19:30 IST, after the 17:00 IST publish slot
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: schedule-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check today's scheduled Daily video run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          status=0
+          python tools/schedule_health.py --workflow daily-video.yml --summary "$GITHUB_STEP_SUMMARY" || status=1
+          if [ "$(date -u +%u)" = "3" ]; then
+            python tools/schedule_health.py --workflow longform-publish.yml --summary "$GITHUB_STEP_SUMMARY" || status=1
+          fi
+          if [ "$(date -u +%u)" = "4" ]; then
+            # Thursday IST checker covers Wednesday IST publish, and checks the
+            # Thursday-IST view for the Tuesday build run (within 24 hours).
+            python tools/schedule_health.py --workflow longform-build.yml --summary "$GITHUB_STEP_SUMMARY" || status=1
+          fi
+          exit "$status"
