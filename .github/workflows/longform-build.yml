@@ -13,6 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -36,6 +37,16 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Find latest faceless-longform cache key
+        id: bufkey
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '[.actions_caches[] | select(.key | startswith("faceless-longform-"))] | sort_by(.created_at) | last | .key // empty')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "latest faceless-longform cache: ${key:-none}"
+
       - name: Restore Long-form state (dedicated cache)
         uses: actions/cache/restore@v4
         with:
@@ -45,7 +56,7 @@ jobs:
             ready/long
             long_state.json
             topics_used_long.txt
-          key: faceless-longform-${{ github.run_id }}
+          key: ${{ steps.bufkey.outputs.key || format('faceless-longform-{0}', github.run_id) }}
           restore-keys: |
             faceless-longform-
 
