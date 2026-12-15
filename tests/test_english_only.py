@@ -59,6 +59,25 @@ def test_violations_found_inside_nested_script():
         lp.assert_english_only(script)
 
 
+def test_research_evidence_block_is_not_generated_content():
+    # Regression (run 49427198288): raw Wikipedia source dumps inside the
+    # research block carry language menus in native scripts and flagged
+    # every Long build, while narration, titles and on-screen text were
+    # clean English. The research block is internal evidence: never
+    # spoken, shown or published, so it is outside this check.
+    script = {"title": "Ok title",
+              "chapters": [{"title": "PART 1", "scenes": [{"say": "All good."}]}],
+              "research": {"sources": [{"text": "311 languages\nАԥсшәа\nالعربية\nঅসমীয়া"}]}}
+    assert lp.violations_in(script) == []
+    # The same text in generated content still fails.
+    script["chapters"][0]["scenes"][0]["say"] = "अंगिका"
+    assert lp.violations_in(script)
+    # And a research block nested anywhere is skipped too.
+    script["chapters"][0]["scenes"][0]["say"] = "All good."
+    script["chapters"][0]["research"] = {"text": "العربية"}
+    assert lp.violations_in(script) == []
+
+
 def test_llm_system_prompt_is_english_only():
     assert "English only" in llm.SYSTEM
     assert "Devanagari" not in llm.SYSTEM
