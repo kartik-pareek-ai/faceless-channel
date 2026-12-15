@@ -19,12 +19,20 @@
     "DESIGN: Add a bold '2024' year label when mentioning the crash date, using large font and minimal fade‑in motion",
     "Replace the opening static map with a named map that marks Mumbai and Houston, then animate a zoom‑in line tracing the new cargo lane in exact sync with the voiceover.",
     "When the pact is introduced, overlay a large bold “2024” label using minimal fade‑in, keep animation at 30 fps, and ensure the visual matches the narration.",
-    "DESIGN: Replace the opening static map with a named map marking Mumbai and Houston, add labeled pins, and animate a zoom‑in line tracing the new cargo lane synced to the narration."
+    "DESIGN: Replace the opening static map with a named map marking Mumbai and Houston, add labeled pins, and animate a zoom‑in line tracing the new cargo lane synced to the narration.",
+    "Replace the opening static map with a named map that pins the departure airport and crash site, then animate a zoom‑in line tracing the route synced to narration.",
+    "Add a bold, large “2026” year label when the crash year is mentioned, using minimal fade‑in motion and keep animation at 30 fps.",
+    "DESIGN: Replace the opening static map with a named map that pins the departure airport and the crash site, then animate a zoom‑in line tracing the full route in sync with the narration.",
+    "DESIGN: Add a bold, large “2026” year label that fades in quickly and stays on screen while the crash year is spoken, using 30 fps smooth motion."
   ],
   "design_queue": [
     {
       "name": "cargo_ship",
       "how": "draw a side‑profile hull with a rectangular deck, a tall smokestack, and a small flag on top; use bold outlines and simple shading"
+    },
+    {
+      "name": "broken_plane_desert",
+      "how": "Draw a simple silhouette of a plane split in two, with jagged wing pieces and dust clouds, placed on a sandy base."
     }
   ],
   "animation_queue": [
@@ -39,25 +47,30 @@
     {
       "name": "ship_route",
       "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
+    },
+    {
+      "name": "investigator_markers",
+      "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Replace the opening static map with a named map marking Mumbai and Houston, add labeled pins, and animate a zoom‑in line tracing the new cargo lane synced to the narration."
+      "Replace the opening static map with a named map that pins the departure airport and the crash site, then animate a zoom‑in line tracing the full route in sync with the narration.",
+      "Add a bold, large “2026” year label that fades in quickly and stays on screen while the crash year is spoken, using 30 fps smooth motion."
     ],
     "new_icons": [
       {
-        "name": "cargo_ship",
-        "how": "draw a side‑profile hull with a rectangular deck, a tall smokestack, and a small flag on top; use bold outlines and simple shading"
+        "name": "broken_plane_desert",
+        "how": "Draw a simple silhouette of a plane split in two, with jagged wing pieces and dust clouds, placed on a sandy base."
       }
     ],
     "new_animations": [
       {
-        "name": "ship_route",
-        "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
+        "name": "investigator_markers",
+        "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
       }
     ],
-    "topic": "How the India-US trade pact reshapes global supply routes",
+    "topic": "Air India crash route and investigation map 2026",
     "checked_at": "2026-12-15"
   }
 }

@@ -19,5 +19,19 @@
     },
     "gave_up": [],
     "uploaded_at": "2026-12-14 03:14:51"
+  },
+  {
+    "title": "Air India Crash Route & Investigation Map",
+    "slug": "air-india-crash-route-investigation-map-20261215-163702",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "oXelb8J8daY",
+      "youtube_url": "https://www.youtube.com/watch?v=oXelb8J8daY"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-15 16:41:57",
+    "scheduled_job_id": "shorts-2026-12-15",
+    "target_date": "2026-12-15",
+    "generation_id": "88a1f777d91d17ca470a3eb1cfef488682421c1020f26236cf100d45355f08ed"
   }
 ]
