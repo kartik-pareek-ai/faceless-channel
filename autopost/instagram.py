@@ -1,6 +1,7 @@
 """Instagram Reels publish with the free Graph API (resumable upload)."""
 from __future__ import annotations
 
+import json
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -85,10 +86,36 @@ def _safe_error_detail(error: object, status_code: object = None) -> str:
     return (f"http={status_code}; {text[:160]}" if status_code is not None else text[:200])
 
 
+def _unwrap_debug_info(error: object) -> dict:
+    """rupload.facebook.com errors standard Graph error nahi dete — wo
+    debug_info envelope me aate hain, jiska 'message' andar ek JSON string
+    hota hai aur 'retriable' flag batata hai ki retry ka fayda hai ya nahi."""
+    if not isinstance(error, dict):
+        return {"message": str(error)[:200]}
+    info = error.get("debug_info")
+    if not isinstance(info, dict):
+        return error
+    out = {"retriable": info.get("retriable")}
+    msg = info.get("message")
+    real = None
+    if isinstance(msg, str):
+        try:
+            real = json.loads(msg).get("error")
+        except (ValueError, AttributeError):
+            real = None
+    if isinstance(real, dict):
+        out.update(real)
+    else:
+        out["message"] = msg if isinstance(msg, str) else repr(error)[:200]
+    return out
+
+
 def _error_kind(error: object) -> str:
     """Classify a Meta error dict: blocked / transient / permanent."""
     if _is_block(error):
         return "blocked"
+    if isinstance(error, dict) and error.get("retriable") in (True, "true", "True"):
+        return "transient"
     if isinstance(error, dict):
         code = error.get("code")
         if code == 1 or (isinstance(code, str) and code.strip() == "1"):
@@ -110,7 +137,7 @@ def _check(resp: requests.Response, what: str) -> dict:
     except ValueError:
         raise InstagramError(f"{what}: unexpected reply (http={resp.status_code})") from None
     if resp.status_code >= 400 or "error" in data:
-        error = data.get("error", data)
+        error = _unwrap_debug_info(data.get("error", data))
         detail = _safe_error_detail(error, resp.status_code)
         if _is_block(error):
             raise InstagramError(f"{what}: API access blocked ({detail}) -> {BLOCK_HINT}")
