@@ -2,10 +2,10 @@ name: Daily video
 
 # FREE GitHub Actions plan: private repo = $12/month included = ~2,000 Linux minutes per ACCOUNT (per repo nahi, sab repos share karte hain).
 # Is workflow ka ~8 min/day hisaab hai (1 upload + 1 buffer video). Bot workflow alag se ~2-3 min/run leta hai.
-# Schedule runs in UTC. ONE slot per day: 11:30 UTC = 17:00 IST (5 PM).
+# Schedule runs in UTC. Primary slot 11:30 UTC = 17:00 IST (5 PM) + 3 backup slots.
 # Buffer top up so a late/dropped run never means a missed upload day. Runs only from the default branch.
 # GitHub fires schedules in waves and can run them hours late or drop them, so the run
-# may start late, but there is exactly one scheduled trigger per day.
+# may start late or drop a slot; backup crons cover the same IST day.
 # One day = one Shorts upload. Catchup publishes only today's eligible job.
 # Long-form is separate: longform-build.yml (Tuesday 17:00 IST) builds it and
 # longform-publish.yml (Wednesday 17:00 IST) publishes it. This workflow never
@@ -13,6 +13,12 @@ name: Daily video
 on:
   schedule:
     - cron: "30 11 * * *"   # 17:00 IST - daily Shorts slot
+    # GitHub cron aksar drop/delay hota hai (is repo pe 2 din se zero schedule
+    # events aaye). Backup slots same IST din me - catchup idempotent hai,
+    # ek din me sirf ek upload hota hai, extra fires sirf no-op check hain.
+    - cron: "30 12 * * *"   # 18:00 IST backup
+    - cron: "30 14 * * *"   # 20:00 IST backup
+    - cron: "30 16 * * *"   # 22:00 IST backup
   repository_dispatch:
     types: [daily]
   workflow_dispatch:
