@@ -34,6 +34,7 @@ on:
         default: ""
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -76,6 +77,16 @@ jobs:
             rm -f .long_state.checkout.json
           fi
 
+      - name: Find latest faceless-buffer cache key
+        id: bufkey
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-"))] | sort_by(.created_at) | last | .key // empty')
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "latest faceless-buffer cache: ${key:-none}"
+
       - name: Restore buffer state (uploaded videos aur state agle din ke liye)
         id: buffer-cache
         uses: actions/cache/restore@v4
@@ -87,7 +98,7 @@ jobs:
             topics_used.txt
             topics_used_long.txt
             docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: ${{ steps.bufkey.outputs.key || format('faceless-buffer-{0}', github.run_id) }}
           restore-keys: |
             faceless-buffer-
 
@@ -104,7 +115,7 @@ jobs:
             .buffer_state.cache.json
             topics_used.txt
             topics_used_long.txt
-          key: faceless-buffer-${{ github.run_id }}
+          key: ${{ steps.bufkey.outputs.key || format('faceless-buffer-{0}', github.run_id) }}
           restore-keys: |
             faceless-buffer-
 
@@ -117,7 +128,7 @@ jobs:
             long_state.json
             .buffer_state.cache.json
             topics_used.txt
-          key: faceless-buffer-${{ github.run_id }}
+          key: ${{ steps.bufkey.outputs.key || format('faceless-buffer-{0}', github.run_id) }}
           restore-keys: |
             faceless-buffer-
 
