@@ -4,8 +4,10 @@ A long video is not a stretched Short. It has its own chapter plan, its
 own scene counts and pacing, its own visual prompt, and its own render
 spec. It shares only low-level helpers with the Shorts system. Runtime
 is strict: 120-300 seconds final encoded duration, target 3-4 minutes,
-4-5 scenes per chapter (20-25 total), each scene one concise
-1-2 sentence narration line sized to that runtime.
+4 scenes per chapter (20 total), each scene one concise 1-2 sentence
+narration line sized to that runtime. The word budget is 450-550 words
+for the whole script, measured against the real voice rate (about
+131 words per minute, run 49421728961).
 """
 from __future__ import annotations
 
@@ -26,7 +28,7 @@ Calm and premium, not loud. Landscape YouTube video.
 Narration: Hindi (Devanagari script) natural narrator style. Simple words. One idea per scene.
 Tell a full story with turns, not a list of facts.
 Structure:
-- 5 chapters. Har chapter 4-5 scenes. Total 20-25 scenes.
+- 5 chapters. Har chapter 4 scenes. Total 20 scenes.
 - Pehla scene: title (hook). Aakhri scene: end (Follow for more).
 - Har chapter ke beech me ek "big" scene (PART 2 / naya turn) lagao.
 EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hindi me):
@@ -36,7 +38,7 @@ EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hin
 - [ANGRY] = gussa, faisla, tension/suspense wali line.
 - Tag ke baad asli Hindi line likho. Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, [FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, [SHOUT]=chetaavni. Example: "[EXCITED] वाह! कमाल हो गया!"
 - Poora "say" shuddh Hindi (Devanagari) me likho. English words kam se kam rakho.
-Har scene ka "say": 1-2 sentences, 25-40 words. Poori script 500-750 words (2-5 min).
+Har scene ka "say": 1-2 sentences, 20-24 words. Poori script 450-550 words total (2-5 min window, target 3-4 min).
 Numbers words me likho ("eighteen fifty three"), digits sirf value/year fields me.
 Scene templates (sirf yehi t use karo, har scene me ek):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
@@ -73,7 +75,7 @@ Chapter {num} of {total}: "{chapter_title}"
 Previous chapters (do NOT repeat): {prev_titles}
 Story so far (last lines): {story_so_far}
 Write ONLY this chapter: {min_scenes} to {max_scenes} scenes (never fewer than {min_scenes},
-never more than {max_scenes}), each 1-2 sentences (25-40 words) IN HINDI (Devanagari script),
+never more than {max_scenes}), each 1-2 sentences (20-24 words) IN HINDI (Devanagari script),
 narrator style. Numbers words me likho ("अठारह सौ तिरपन"), digits sirf value/year fields me.
 Scene templates (sirf yehi t, har scene me ek):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
@@ -350,7 +352,7 @@ def _load_chapter_checkpoint(path, topic: str, notes: str) -> list:
 
 
 def build_script(topic: str, notes: str = "", checkpoint_path=None) -> dict:
-    """Chapter-wise LLM calls: har chapter ek call, 4-5 scenes each.
+    """Chapter-wise LLM calls: har chapter ek call, 4 scenes each.
     Ek call me 60 scenes unreliable tha (max_tokens 4000 se cut).
     A chapter with fewer than MIN_SCENES_PER_CHAPTER scenes is retried, and a
     chapter with more than MAX_SCENES_PER_CHAPTER scenes is bounded.
@@ -471,7 +473,7 @@ def build_script(topic: str, notes: str = "", checkpoint_path=None) -> dict:
     if dups:
         print(f"[long] WARN: {dups} duplicate say lines script me hain!")
     total_words = sum(len(str(sc.get("say") or "").split()) for ch in chapters for sc in ch["scenes"])
-    print(f"[long] script words: {total_words} (target 500-750 for strict 2-5 min)")
+    print(f"[long] script words: {total_words} (target 450-550 for strict 2-5 min)")
     flat = [sc for ch in chapters for sc in ch["scenes"]]
     if not any(sc["show"].get("t") == "end" for sc in flat):
         chapters[-1]["scenes"][-1]["show"] = {"t": "end", "title": "Follow for more",
@@ -496,7 +498,7 @@ def build_script(topic: str, notes: str = "", checkpoint_path=None) -> dict:
 def normalise_scenes(raw: list, topic: str) -> list[dict]:
     """Clean chapter scenes with the shared schema, with no 9-scene cap.
 
-    A long chapter has 4-5 scenes and starts with its own part card, so the
+    A long chapter has 4 scenes and starts with its own part card, so the
     title card is not forced here.
     """
     return scene_schema.normalise_scenes(raw, topic, limit=None, force_first_title=False,
