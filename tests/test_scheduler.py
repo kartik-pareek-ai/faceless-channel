@@ -19,9 +19,9 @@ def test_platform_done_and_all_done():
     assert scheduler._all_done(meta)
 
 
-def test_gave_up_platform_counts_as_done():
+def test_gave_up_platform_is_not_done():
     meta = {"posted": {"youtube": "Y", "instagram_gave_up": True}}
-    assert scheduler._all_done(meta)
+    assert not scheduler._all_done(meta)
 
 
 def test_ready_videos_merges_posted_log(buffer):
@@ -199,8 +199,8 @@ def test_weekly_long_success_returns_true(buffer, monkeypatch):
     assert scheduler._maybe_weekly_long() is True
 
 
-def test_catchup_reports_long_failure_after_shorts(buffer, monkeypatch):
-    """Shorts still top up, but the run fails so the long error is visible."""
+def test_catchup_does_not_run_longform(buffer, monkeypatch):
+    """Long-form is a separate workflow; catchup never builds or publishes it."""
     calls: list[str] = []
     monkeypatch.setattr(scheduler, "_maybe_weekly_learn", lambda state: None)
     monkeypatch.setattr(scheduler, "_weekly_analytics", lambda: None)
@@ -209,9 +209,9 @@ def test_catchup_reports_long_failure_after_shorts(buffer, monkeypatch):
     monkeypatch.setattr(scheduler, "top_up", lambda: calls.append("top_up") or 0)
     monkeypatch.setattr(scheduler, "_maybe_weekly_long",
                         lambda: calls.append("long") or False)
-    scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
-    assert scheduler.catchup() == 1
-    assert calls == ["top_up", "long"]
+    scheduler._save_state({"last_upload_day": scheduler.schedule_clock.today_ist().isoformat()})
+    assert scheduler.catchup() == 0
+    assert calls == ["top_up"]
 
 
 def test_catchup_is_green_when_long_succeeds(buffer, monkeypatch):
