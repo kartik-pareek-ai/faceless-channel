@@ -17,6 +17,10 @@ on:
         description: "Exact ready-video slug to retry on Instagram (required)"
         type: string
         required: true
+      reset_gave_up:
+        description: "true = clear instagram gave_up/permanent_error flags first (use only when the gave_up was a misclassification)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -77,6 +81,7 @@ jobs:
       - name: One Instagram-only retry (exact slug, once)
         env:
           SLUG: ${{ inputs.slug }}
+          RESET_GAVE_UP: ${{ inputs.reset_gave_up }}
         run: |
           python - <<'PY'
           import json, os, sys
@@ -97,6 +102,16 @@ jobs:
           meta = next((m for m in scheduler.ready_videos() if m.get("slug") == slug), None)
           if meta is None:
               print(f"::error::exact slug not found in ready buffer: {slug}"); sys.exit(2)
+          if os.environ.get("RESET_GAVE_UP") == "true":
+              posted = meta.get("posted") or {}
+              for _k in ("instagram_status", "instagram_gave_up", "instagram_fails",
+                         "instagram_error", "instagram_intent"):
+                  posted.pop(_k, None)
+              meta["posted"] = posted
+              mp = Path(meta.get("_ready_dir") or "") / "meta.json"
+              if mp.exists():
+                  mp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+              print("[retry] gave_up/permanent_error flags cleared for this slug")
           posted = meta.get("posted") or {}
           if posted.get("instagram"):
               print(f"[retry] Instagram already in meta for {slug}; stopping (no duplicate)")
