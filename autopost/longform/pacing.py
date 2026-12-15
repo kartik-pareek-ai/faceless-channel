@@ -3,12 +3,16 @@
 Strict duration rule: the final encoded video must be 120-300 seconds
 (target about 3-4 minutes). Anything outside that fails quality
 validation and is never published; see ``render_spec.LONG_FORM`` and
-``quality_engine.video_checks``. Scene counts are sized to that runtime:
-a 25-40 word narration line at the channel voice rate takes roughly
-10-17 seconds, so 4 scenes per chapter (20 total) lands near 200-260
-seconds including lead/pause. The old 12-16 scenes per chapter (60-80
-scenes, 6-9 minutes) is gone: it cost 60-80 TTS calls and thousands of
-rendered frames for narration the runtime cannot carry.
+``quality_engine.video_checks``. Scene counts are sized to that runtime.
+Measured on the real production voice (run 49421728961, 14 Dec 2026):
+643 words spoke in 294.8 seconds of audio, about 131 words per minute,
+and the render added about 8.5 seconds of pauses, giving a 303.3 second
+video that the strict rule correctly rejected. So the word budget is
+450-550 words total (20-24 words per narration line), 4 scenes per
+chapter (20 total). That lands near 210-260 seconds: safely inside
+120-300 with real margin on both sides. The old 500-750 word target at
+25-40 words per line, and the 12-16 scenes per chapter before it, are
+gone: they could only overshoot the ceiling.
 """
 from __future__ import annotations
 
@@ -16,7 +20,8 @@ from ..pacing import Pacing
 
 CHAPTERS = 5
 MIN_SCENES_PER_CHAPTER = 4
-MAX_SCENES_PER_CHAPTER = 5
+MAX_SCENES_PER_CHAPTER = 4
+TARGET_WORDS = (450, 550)        # whole script; measured ~131 wpm -> 206-252s voice
 TARGET_SECONDS = (180, 240)      # about 3-4 minutes
 MIN_SECONDS = 120.0              # hard floor: must fail below this
 MAX_SECONDS = 300.0              # hard ceiling: must fail above this

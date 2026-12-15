@@ -1,7 +1,7 @@
 name: Long-form E2E (manual, no upload)
 
 # One full five-chapter Long-form build in staging: research -> script
-# (5 chapters, 4-5 scenes each, strict 120-300s) -> English Edge voice -> 1920x1080
+# (5 chapters, 4 scenes each, strict 120-300s) -> English Edge voice -> 1920x1080
 # render with the real -c:v copy mux -> quality report. Nothing is
 # uploaded, nothing is published, and no production state is touched:
 # the build runs against the normal code path but the resulting mp4
@@ -121,7 +121,7 @@ jobs:
               counts = [len(ch.get("scenes") or []) for ch in script.get("chapters") or []]
               print(f"[e2e] chapters={len(counts)} scenes_per_chapter={counts} "
                     f"voice_engine={script.get('voice_engine')} voice={script.get('voice')}")
-              ok = ok and len(counts) == 5 and all(4 <= c <= 5 for c in counts)
+              ok = ok and len(counts) == 5 and all(c == 4 for c in counts)
               from autopost.language_policy import violations_in
               bad = violations_in(script)
               print(f"[e2e] english violations={bad[:3]}")

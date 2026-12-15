@@ -107,7 +107,7 @@ def test_profiles_are_format_specific_and_reuse_existing_specs():
     assert (SHORTS_PROFILE.spec.width, SHORTS_PROFILE.spec.height) == (1080, 1920)
     assert (LONG_PROFILE.spec.width, LONG_PROFILE.spec.height) == (1920, 1080)
     assert LONG_PROFILE.chapters == 5
-    assert (LONG_PROFILE.min_scenes_per_chapter, LONG_PROFILE.max_scenes_per_chapter) == (4, 5)
+    assert (LONG_PROFILE.min_scenes_per_chapter, LONG_PROFILE.max_scenes_per_chapter) == (4, 4)
     assert from_render_spec(render_spec.SHORTS) is SHORTS_PROFILE
     assert from_render_spec(render_spec.LONG_FORM) is LONG_PROFILE
     with pytest.raises(ValueError):

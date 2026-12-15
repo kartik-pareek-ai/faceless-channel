@@ -1,4 +1,4 @@
-"""Every long chapter holds 4-5 scenes (strict 2-5 min), from the LLM or fallback."""
+"""Every long chapter holds 4 scenes (strict 2-5 min), from the LLM or fallback."""
 from __future__ import annotations
 
 import json
@@ -33,9 +33,10 @@ def fake_llm(monkeypatch, scene_count: int) -> list[str]:
 
 def test_constants_match_the_long_form_requirement():
     assert long_director.MIN_SCENES_PER_CHAPTER == 4
-    assert long_director.MAX_SCENES_PER_CHAPTER == 5
+    assert long_director.MAX_SCENES_PER_CHAPTER == 4
     assert long_pacing.MIN_SCENES_PER_CHAPTER == 4
-    assert long_pacing.MAX_SCENES_PER_CHAPTER == 5
+    assert long_pacing.MAX_SCENES_PER_CHAPTER == 4
+    assert long_pacing.TARGET_WORDS == (450, 550)
     assert long_pacing.TARGET_SECONDS == (180, 240)
     assert long_pacing.MIN_SECONDS == 120.0
     assert long_pacing.MAX_SECONDS == 300.0
@@ -48,8 +49,15 @@ def test_chapter_prompt_asks_for_the_real_range():
     prompt = long_director.CHAPTER_PROMPT.format(
         topic="t", notes="n", num=1, total=5, chapter_title="c",
         prev_titles="none", story_so_far="none", draw_icons="book",
-        lessons="none", min_scenes=4, max_scenes=5)
-    assert "4 to 5 scenes" in prompt
+        lessons="none", min_scenes=4, max_scenes=4)
+    assert "4 to 4 scenes" in prompt
+    # Measured against the real voice (131 wpm, run 49421728961): a
+    # 500-750 word script at 25-40 words per line rendered at 303s and
+    # was correctly rejected by the strict rule.
+    assert "20-24 words" in prompt
+    assert "450-550" in long_director.LONG_PROMPT
+    assert "500-750" not in long_director.LONG_PROMPT
+    assert "500-750" not in long_director.CHAPTER_PROMPT
 
 
 def test_four_scenes_are_all_kept(monkeypatch):
@@ -85,7 +93,7 @@ def test_every_chapter_stays_inside_the_range(monkeypatch):
     script = long_director.build_script("A test topic")
     assert len(script["chapters"]) == long_pacing.CHAPTERS
     for chapter in script["chapters"]:
-        assert 4 <= len(chapter["scenes"]) <= 5
+        assert len(chapter["scenes"]) == 4
     assert script["chapters"][-1]["scenes"][-1]["show"]["t"] == "end"
 
 
@@ -219,7 +227,7 @@ def test_english_fallback_fills_a_chapter(ci):
     # English chapter fallback remains.
     chapter = long_director.fallback_chapter_scenes_en("A test topic", ci, 5)
     for chapter in (chapter,):
-        assert 4 <= len(chapter) <= 5
+        assert len(chapter) == 4
         # Chapter 1 opens on the title card, chapters 2-5 on a PART card.
         assert chapter[0]["show"]["t"] == ("title" if ci == 0 else "big")
         # Only chapter 5 ends the video; the others hand over to the next part.

@@ -107,7 +107,8 @@ def _structure(script, profile) -> list:
         # duration is checked in audio checks from measured timing.
         return out
 
-    # Long-form: exactly five chapters, 4-5 scenes each, boundary cards.
+    # Long-form: exactly five chapters, 4 scenes each, boundary cards.
+    # The range comes from the profile, which reads the pacing constants.
     if len(chapters) != profile.chapters:
         out.append(fail("long.chapter_count", "script",
                         "long-form must have exactly five chapters",
