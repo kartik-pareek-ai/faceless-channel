@@ -9,6 +9,55 @@
     "Har scene ka visual narration se match kare. Jo bola ja raha hai, wahi dikhe (object ho to bada diagram).",
     "Do same visual peeche-peeche na ho. Har scene pichhle se alag feel ho.",
     "Text badiya aur chhota rakho: bada saal/number, 2-5 shabd ka title. Zyada text motion me ganda lagta hai.",
-    "Purane samay ke map me us samay ka border dikhao (highlight ISO3 codes se)."
-  ]
+    "Purane samay ke map me us samay ka border dikhao (highlight ISO3 codes se).",
+    "Use a named map that marks two key ports (e.g., Houston and Mumbai) and animate a zoom‑in line tracing the new route, syncing exactly with the narration.",
+    "Add a large 2024 year label when mentioning the trade pact, with bold font and minimal motion, keeping animation smooth at 30 fps.",
+    "DESIGN: Replace the front page map with a named map marking Houston and Mumbai, and animate a zoom‑in line tracing the new route synced to narration.",
+    "Use a named map marking Ahmedabad and London; animate a zoom‑in line tracing the flight route in sync with the voiceover.",
+    "Add a bold 2024 year label when mentioning the crash date and keep animation smooth at 30 fps, avoiding static cards.",
+    "DESIGN: Replace front map with a named map marking Ahmedabad and London, add labeled pins and a zoom‑in line tracing the flight route synced to narration",
+    "DESIGN: Add a bold '2024' year label when mentioning the crash date, using large font and minimal fade‑in motion",
+    "Replace the opening static map with a named map that marks Mumbai and Houston, then animate a zoom‑in line tracing the new cargo lane in exact sync with the voiceover.",
+    "When the pact is introduced, overlay a large bold “2024” label using minimal fade‑in, keep animation at 30 fps, and ensure the visual matches the narration.",
+    "DESIGN: Replace the opening static map with a named map marking Mumbai and Houston, add labeled pins, and animate a zoom‑in line tracing the new cargo lane synced to the narration."
+  ],
+  "design_queue": [
+    {
+      "name": "cargo_ship",
+      "how": "draw a side‑profile hull with a rectangular deck, a tall smokestack, and a small flag on top; use bold outlines and simple shading"
+    }
+  ],
+  "animation_queue": [
+    {
+      "name": "journey_ship_path",
+      "how": "Animate a ship icon moving along the traced line from Houston to Mumbai, then zoom into Indian ports, matching the 'new hubs' narration."
+    },
+    {
+      "name": "route_trace_zoom",
+      "how": "Map zooms from world view to the Ahmedabad‑London segment while a glowing line draws the route over 2 seconds, timed to the voiceover"
+    },
+    {
+      "name": "ship_route",
+      "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
+    }
+  ],
+  "last_design_plan": {
+    "design_fixes": [
+      "Replace the opening static map with a named map marking Mumbai and Houston, add labeled pins, and animate a zoom‑in line tracing the new cargo lane synced to the narration."
+    ],
+    "new_icons": [
+      {
+        "name": "cargo_ship",
+        "how": "draw a side‑profile hull with a rectangular deck, a tall smokestack, and a small flag on top; use bold outlines and simple shading"
+      }
+    ],
+    "new_animations": [
+      {
+        "name": "ship_route",
+        "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
+      }
+    ],
+    "topic": "How the India-US trade pact reshapes global supply routes",
+    "checked_at": "2026-12-15"
+  }
 }
