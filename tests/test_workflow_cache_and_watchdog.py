@@ -3,14 +3,14 @@
 These guard two production hazards:
 - Long-form cache must stay separate from the Daily Shorts cache.
 - The watchdog must check the Tuesday build on Tuesday UTC, not Thursday.
+
+The checks read workflow text directly (no PyYAML dependency).
 """
 from __future__ import annotations
 
 import re
 from datetime import datetime
 from pathlib import Path
-
-import yaml
 
 from autopost import long_video, schedule_clock
 
@@ -19,40 +19,58 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 
 
 def _text(name: str) -> str:
-    return (WORKFLOWS / name).read_text(encoding="utf-8")
+    return (WORKFLOWS / name).read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
-def _load(name: str) -> dict:
-    return yaml.safe_load(_text(name))
+def _cache_steps(name: str) -> list[tuple[str, str]]:
+    """Return (kind, step block) for every cache restore/save step."""
+    steps = re.findall(r"(?ms)^      - name:.*?(?=^      - name:|\Z)", _text(name))
+    out = []
+    for block in steps:
+        if "uses: actions/cache/restore@" in block:
+            out.append(("restore", block))
+        elif "uses: actions/cache/save@" in block:
+            out.append(("save", block))
+    return out
 
 
-def _cache_steps(workflow: dict) -> list[dict]:
-    steps = []
-    for job in (workflow.get("jobs") or {}).values():
-        for step in job.get("steps") or []:
-            uses = str(step.get("uses") or "")
-            if uses.startswith("actions/cache/restore@") or uses.startswith("actions/cache/save@"):
-                steps.append(step)
-    return steps
+def _cache_step(steps: list[tuple[str, str]], kind: str) -> str:
+    matches = [block for item_kind, block in steps if item_kind == kind]
+    assert len(matches) == 1, (kind, len(matches))
+    return matches[0]
 
 
-def _key(step: dict) -> str:
-    return str((step.get("with") or {}).get("key") or "")
+def _scalar(block: str, field: str) -> str:
+    match = re.search(rf"^\s+{field}:\s*(\S.*?)\s*$", block, re.M)
+    return match.group(1).strip() if match else ""
 
 
-def _paths(step: dict) -> set[str]:
-    raw = str((step.get("with") or {}).get("path") or "")
-    return {line.strip() for line in raw.splitlines() if line.strip()}
+def _list(block: str, field: str) -> set[str]:
+    lines = block.splitlines()
+    for i, line in enumerate(lines):
+        match = re.match(rf"^(\s+){field}:\s*\|?\s*$", line)
+        if not match:
+            continue
+        indent = len(match.group(1))
+        items = []
+        for nxt in lines[i + 1:]:
+            if not nxt.strip():
+                continue
+            cur = len(nxt) - len(nxt.lstrip())
+            if cur <= indent:
+                break
+            items.append(nxt.strip())
+        return set(items)
+    value = _scalar(block, field)
+    return {value} if value else set()
 
 
-def _restore_keys(step: dict) -> set[str]:
-    raw = str((step.get("with") or {}).get("restore-keys") or "")
-    return {line.strip() for line in raw.splitlines() if line.strip()}
+def _paths(block: str) -> set[str]:
+    return _list(block, "path")
 
 
-def _by_use(steps: list[dict], kind: str) -> dict:
-    return {("restore" if kind == "restore" else "save"): step
-            for step in steps if str(step.get("uses") or "").startswith(f"actions/cache/{kind}@")}
+def _restore_keys(block: str) -> set[str]:
+    return _list(block, "restore-keys")
 
 
 def _crons(name: str) -> list[str]:
@@ -62,74 +80,69 @@ def _crons(name: str) -> list[str]:
 # --------------------------------------------------- cache namespace isolation
 def test_longform_workflows_use_only_dedicated_cache_namespace():
     for name in ("longform-build.yml", "longform-publish.yml"):
-        assert "faceless-buffer-" not in _text(name), name
-        steps = _cache_steps(_load(name))
-        assert _by_use(steps, "restore") and _by_use(steps, "save"), name
-        assert _key(_by_use(steps, "restore")["restore"]).startswith("faceless-longform-")
-        assert _restore_keys(_by_use(steps, "restore")["restore"]) == {"faceless-longform-"}
-        assert _key(_by_use(steps, "save")["save"]).startswith("faceless-longform-")
+        text = _text(name)
+        assert "faceless-buffer-" not in text, name
+        steps = _cache_steps(name)
+        restore = _cache_step(steps, "restore")
+        save = _cache_step(steps, "save")
+        assert _scalar(restore, "key").startswith("faceless-longform-")
+        assert _restore_keys(restore) == {"faceless-longform-"}
+        assert _scalar(save, "key").startswith("faceless-longform-")
 
 
 def test_shorts_workflows_use_only_buffer_cache_namespace():
     for name in ("daily-video.yml", "instagram-retry.yml"):
         assert "faceless-longform-" not in _text(name), name
-        steps = _cache_steps(_load(name))
+        steps = _cache_steps(name)
         assert steps, name
-        for step in steps:
-            assert _key(step).startswith("faceless-buffer-"), (name, step.get("name"))
-            if str(step.get("uses") or "").startswith("actions/cache/restore@"):
-                assert _restore_keys(step) == {"faceless-buffer-"}, (name, step.get("name"))
+        for kind, block in steps:
+            assert _scalar(block, "key").startswith("faceless-buffer-"), (name, kind)
+            if kind == "restore":
+                assert _restore_keys(block) == {"faceless-buffer-"}, (name, kind)
 
 
 def test_longform_build_and_publish_share_exact_long_only_paths():
-    build_steps = _cache_steps(_load("longform-build.yml"))
-    publish_steps = _cache_steps(_load("longform-publish.yml"))
-    build_restore = _by_use(build_steps, "restore")["restore"]
-    build_save = _by_use(build_steps, "save")["save"]
-    publish_restore = _by_use(publish_steps, "restore")["restore"]
-    publish_save = _by_use(publish_steps, "save")["save"]
+    build_steps = _cache_steps("longform-build.yml")
+    publish_steps = _cache_steps("longform-publish.yml")
+    blocks = {
+        "build_restore": _cache_step(build_steps, "restore"),
+        "build_save": _cache_step(build_steps, "save"),
+        "publish_restore": _cache_step(publish_steps, "restore"),
+        "publish_save": _cache_step(publish_steps, "save"),
+    }
     expected = {"ready/long", "long_state.json", "topics_used_long.txt"}
-    for step in (build_restore, build_save, publish_restore, publish_save):
-        paths = _paths(step)
-        assert paths == expected, (step.get("name"), paths)
+    for label, block in blocks.items():
+        paths = _paths(block)
+        assert paths == expected, (label, paths)
         assert "ready" not in paths
         assert ".buffer_state.cache.json" not in paths
         assert "topics_used.txt" not in paths
         assert "docmachine/videos" not in paths
     # Wednesday's restore can match Tuesday's build save, and never Shorts.
     expected_key = "faceless-longform-${{ github.run_id }}"
-    assert _key(build_save) == expected_key
-    assert _key(publish_restore) == expected_key
-    assert _key(publish_save) == expected_key
-    assert _restore_keys(publish_restore) == {"faceless-longform-"}
+    assert _scalar(blocks["build_save"], "key") == expected_key
+    assert _scalar(blocks["publish_restore"], "key") == expected_key
+    assert _scalar(blocks["publish_save"], "key") == expected_key
+    assert _restore_keys(blocks["publish_restore"]) == {"faceless-longform-"}
 
 
 def test_longform_cache_steps_run_in_required_order():
-    publish_steps = _load("longform-publish.yml")["jobs"]["publish"]["steps"]
-    restore_idx = next(i for i, s in enumerate(publish_steps)
-                       if str(s.get("uses") or "").startswith("actions/cache/restore@"))
-    publish_idx = next(i for i, s in enumerate(publish_steps)
-                       if "publish-ready" in str(s.get("run") or ""))
-    assert restore_idx < publish_idx
-    build_steps = _load("longform-build.yml")["jobs"]["build"]["steps"]
-    build_idx = next(i for i, s in enumerate(build_steps)
-                     if "build-ready" in str(s.get("run") or ""))
-    save_idx = next(i for i, s in enumerate(build_steps)
-                    if str(s.get("uses") or "").startswith("actions/cache/save@"))
-    assert build_idx < save_idx
+    publish_text = _text("longform-publish.yml")
+    assert (publish_text.index("actions/cache/restore@v4")
+            < publish_text.index("publish-ready"))
+    build_text = _text("longform-build.yml")
+    assert (build_text.index("build-ready")
+            < build_text.index("actions/cache/save@v4"))
 
 
 # -------------------------------------------------------- watchdog weekdays
 def test_watchdog_checks_tuesday_build_and_wednesday_publish():
-    raw = _text("schedule-watchdog.yml")
-    assert "thursday" not in raw.lower()
-    script = "\n".join(
-        str(step.get("run") or "")
-        for step in _load("schedule-watchdog.yml")["jobs"]["check"]["steps"])
-    assert "--workflow daily-video.yml" in script
+    text = _text("schedule-watchdog.yml")
+    assert "thursday" not in text.lower()
+    assert "--workflow daily-video.yml" in text
     pairs = re.findall(
         r'if \[ "\$\(date -u \+%u\)" = "(\d)" \]; then\s*\n\s*(.*?)\n\s*fi',
-        script, flags=re.S)
+        text, flags=re.S)
     by_workflow = {}
     for day, body in pairs:
         match = re.search(r"--workflow\s+([\w.-]+\.yml)", body)
