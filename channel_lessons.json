@@ -23,7 +23,17 @@
     "Replace the opening static map with a named map that pins the departure airport and crash site, then animate a zoom‑in line tracing the route synced to narration.",
     "Add a bold, large “2026” year label when the crash year is mentioned, using minimal fade‑in motion and keep animation at 30 fps.",
     "DESIGN: Replace the opening static map with a named map that pins the departure airport and the crash site, then animate a zoom‑in line tracing the full route in sync with the narration.",
-    "DESIGN: Add a bold, large “2026” year label that fades in quickly and stays on screen while the crash year is spoken, using 30 fps smooth motion."
+    "DESIGN: Add a bold, large “2026” year label that fades in quickly and stays on screen while the crash year is spoken, using 30 fps smooth motion.",
+    "Swap the opening static map for a named map marking Mumbai and Houston, with pins and a zoom‑in line tracing the new cargo lane in sync with narration.",
+    "When the 2026 trade pact is mentioned, overlay a bold “2026” label (large font, quick fade‑in) and keep animation smooth at 30 fps.",
+    "DESIGN: Replace the opening static map with a named map that marks Mumbai and Houston, adds labeled pins, and animates a zoom‑in line tracing the new cargo lane synced to the narration.",
+    "DESIGN: Overlay a large bold ‘2026’ year label when the trade pact is mentioned, using a quick fade‑in and keeping motion smooth at 30 fps.",
+    "Swap the opening static map for a named map pinning Mumbai and Houston, then animate a zoom‑in line tracing the cargo lane synced with the narration.",
+    "Add a large bold '2024' label when the trade pact is mentioned, using a quick fade‑in and keep animation at smooth 30 fps.",
+    "DESIGN: Replace opening static map with a labeled map showing Mumbai and Houston pins and animate a zoom‑in line tracing the cargo lane synced to narration.",
+    "Swap the opening static map for a named map that pins Ahmedabad and London, then animate a zoom‑in line tracing the flight route in exact sync with the voiceover.",
+    "When the crash year is spoken, overlay a large bold '2024' label that fades in quickly and stays on screen, ensuring smooth 30 fps animation.",
+    "DESIGN: Replace opening static map with a named map marking Ahmedabad and London, add labeled pins, and animate a smooth zoom‑in line tracing the flight route synced to narration."
   ],
   "design_queue": [
     {
@@ -33,6 +43,10 @@
     {
       "name": "broken_plane_desert",
       "how": "Draw a simple silhouette of a plane split in two, with jagged wing pieces and dust clouds, placed on a sandy base."
+    },
+    {
+      "name": "trader_stick_figure",
+      "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
     }
   ],
   "animation_queue": [
@@ -51,26 +65,28 @@
     {
       "name": "investigator_markers",
       "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
+    },
+    {
+      "name": "rail_route_animation",
+      "how": "After the sea route, animate a smooth 30 fps train icon moving along a highlighted rail line from Gujarat to Delhi, timed with the voiceover."
+    },
+    {
+      "name": "year_label_fade_in",
+      "how": "Fade in a large bold '2024' year label over the map as the crash year is spoken, hold for 2 seconds, using 30 fps smooth motion."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Replace the opening static map with a named map that pins the departure airport and the crash site, then animate a zoom‑in line tracing the full route in sync with the narration.",
-      "Add a bold, large “2026” year label that fades in quickly and stays on screen while the crash year is spoken, using 30 fps smooth motion."
+      "Replace opening static map with a named map marking Ahmedabad and London, add labeled pins, and animate a smooth zoom‑in line tracing the flight route synced to narration."
     ],
-    "new_icons": [
-      {
-        "name": "broken_plane_desert",
-        "how": "Draw a simple silhouette of a plane split in two, with jagged wing pieces and dust clouds, placed on a sandy base."
-      }
-    ],
+    "new_icons": [],
     "new_animations": [
       {
-        "name": "investigator_markers",
-        "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
+        "name": "year_label_fade_in",
+        "how": "Fade in a large bold '2024' year label over the map as the crash year is spoken, hold for 2 seconds, using 30 fps smooth motion."
       }
     ],
-    "topic": "Air India crash route and investigation map 2026",
+    "topic": "Air India Flight Path and Crash Investigation Map",
     "checked_at": "2026-12-15"
   }
 }
