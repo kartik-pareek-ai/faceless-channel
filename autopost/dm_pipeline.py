@@ -783,8 +783,14 @@ def _attach_shorts_identity(meta: dict, vdir: Path, video: Path) -> dict:
         dests = preflight.configured_destinations("shorts")
     except Exception:
         dests = ["youtube", "instagram"]
-    target = schedule_clock.next_upload_date(None, _upload_days_from_config(),
-                                             _claimed_shorts_dates())
+    # Scheduler kabhi-kabhi aaj-ke-liye video maangta hai (catchup ne upload
+    # day miss hone se rokne ke liye). SHORTS_TARGET_DATE set ho to wahi target.
+    forced = (os.environ.get("SHORTS_TARGET_DATE") or "").strip()
+    if forced:
+        target = forced
+    else:
+        target = schedule_clock.next_upload_date(None, _upload_days_from_config(),
+                                                 _claimed_shorts_dates())
     return job_identity.apply_identity(meta, pipeline="shorts", target_date=target,
                                        destinations=dests, video=video, vdir=vdir)
 
