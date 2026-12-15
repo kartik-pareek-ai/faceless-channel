@@ -80,15 +80,28 @@ def _walk(value, path=""):
             yield (path or "$", value[:120])
     elif isinstance(value, dict):
         for key, item in value.items():
+            if str(key) in IGNORED_KEYS:
+                continue
             yield from _walk(item, f"{path}.{key}" if path else str(key))
     elif isinstance(value, (list, tuple)):
         for i, item in enumerate(value):
             yield from _walk(item, f"{path}[{i}]")
 
 
+# Internal evidence, never spoken, shown or published. Wikipedia source
+# dumps carry language menus (native script names), which flagged every
+# Long build whose research ran (run 49427198288: 11 hits, all inside
+# research.sources[*].text, published content clean). The keys below are
+# skipped wherever they appear; everything else is still fully checked,
+# including narration, titles, hooks, tags and on-screen text.
+IGNORED_KEYS = frozenset({"research"})
+
+
 def violations_in(obj: object) -> list[tuple[str, str]]:
     """All (path, sample) pairs in a nested script/meta object that
-    contain non-English (non-Latin script) generated text."""
+    contain non-English (non-Latin script) text in keys that are
+    published or shown. The "research" evidence block is skipped (see
+    IGNORED_KEYS)."""
     return list(_walk(obj))
 
 
