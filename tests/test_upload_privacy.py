@@ -90,6 +90,17 @@ class _FakeRequest:
         return None, {"id": "VID123"}
 
 
+class _FakeListRequest:
+    def __init__(self, privacy="private"):
+        self._privacy = privacy
+
+    def execute(self):
+        return {"items": [{
+            "status": {"uploadStatus": "processed", "privacyStatus": self._privacy},
+            "processingDetails": {"processingStatus": "succeeded"},
+        }]}
+
+
 class _FakeVideos:
     def __init__(self):
         self.body = None
@@ -97,6 +108,10 @@ class _FakeVideos:
     def insert(self, **kwargs):
         self.body = kwargs["body"]
         return _FakeRequest()
+
+    def list(self, **kwargs):
+        privacy = ((self.body or {}).get("status") or {}).get("privacyStatus", "private")
+        return _FakeListRequest(privacy)
 
 
 class _FakeService:

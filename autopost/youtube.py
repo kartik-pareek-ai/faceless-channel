@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import re
+import time
 from datetime import date
 from pathlib import Path
 
@@ -21,6 +23,130 @@ SCOPES = [
 
 class YouTubeError(RuntimeError):
     pass
+
+
+class YouTubePublicationError(YouTubeError):
+    """YouTube accepted the request but the video was rejected or failed."""
+
+    def __init__(self, message: str, *, video_id: str | None = None, status: str = "rejected"):
+        super().__init__(message)
+        self.video_id = str(video_id) if video_id else None
+        self.status = status
+
+
+class UploadReceipt(str):
+    """String video id that also carries the verified publication state."""
+
+    def __new__(cls, video_id: str, *, status: str = "confirmed", url: str | None = None,
+                error: str = ""):
+        obj = super().__new__(cls, str(video_id))
+        obj.video_id = str(video_id)
+        obj.status = status
+        obj.url = url or f"https://www.youtube.com/watch?v={video_id}"
+        obj.error = error
+        return obj
+
+
+def _parse_iso_duration(value: str) -> float | None:
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?", str(value or ""))
+    if not m:
+        return None
+    hours, minutes, seconds = m.groups()
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds or 0)
+
+
+def verify_publication(video_id: str, *, expected_privacy: str | None = None,
+                       timeout: float = 900, poll: float = 15,
+                       sleep=time.sleep, service=None, max_polls: int | None = None) -> UploadReceipt:
+    """Read-only check of YouTube upload/processing status.
+
+    Returns status="confirmed" only after YouTube reports the upload as
+    processed and not rejected. Returns status="processing" when the timeout
+    expires, so the caller can save the id and verify again later without a
+    second upload. A rejected/failed video raises YouTubePublicationError.
+    """
+    service = service or get_service(interactive=False)
+    deadline = time.time() + max(0.0, float(timeout))
+    polls = 0
+    while True:
+        resp = service.videos().list(part="status,processingDetails", id=video_id).execute()
+        items = resp.get("items") or []
+        if items:
+            item = items[0]
+            st = item.get("status") or {}
+            pd = item.get("processingDetails") or {}
+            upload_status = str(st.get("uploadStatus") or "").lower()
+            proc_status = str(pd.get("processingStatus") or "").lower()
+            privacy = st.get("privacyStatus")
+            if upload_status in ("failed", "rejected", "deleted") or proc_status in ("failed", "terminated"):
+                reason = pd.get("processingFailureReason") or st.get("rejectionReason") or upload_status or proc_status
+                raise YouTubePublicationError(
+                    f"YouTube publication failed: {reason}",
+                    video_id=video_id, status="rejected")
+            if expected_privacy and privacy and privacy != expected_privacy:
+                raise YouTubePublicationError(
+                    f"YouTube privacy is {privacy!r}, expected {expected_privacy!r}",
+                    video_id=video_id, status="rejected")
+            if upload_status == "processed" and proc_status in ("", "succeeded"):
+                return UploadReceipt(video_id, status="confirmed")
+        polls += 1
+        if max_polls is not None and polls >= max_polls:
+            return UploadReceipt(video_id, status="processing")
+        if time.time() >= deadline:
+            return UploadReceipt(video_id, status="processing")
+        sleep(poll)
+
+
+def find_uploaded_match(title: str, *, day: str = "", duration_seconds=None,
+                        privacy: str | None = None, limit: int = 25,
+                        service=None) -> str | None:
+    """Strong read-only match: exact title + day window + duration (+ privacy).
+
+    A title alone is never proof. Duration and upload day (plus privacy when
+    known) must also match before an existing upload can be used as a receipt.
+    """
+    title = (title or "").strip()
+    day = (day or "").strip()[:10]
+    if not title or not day or duration_seconds is None:
+        return None
+    try:
+        wanted = date.fromisoformat(day)
+    except ValueError:
+        return None
+    try:
+        recent = recent_uploads(limit)
+    except Exception:  # noqa: BLE001
+        return None
+    candidates = []
+    for item in recent:
+        if str(item.get("title") or "").strip() != title:
+            continue
+        try:
+            published = date.fromisoformat(str(item.get("published") or "")[:10])
+        except ValueError:
+            continue
+        if abs((published - wanted).days) <= 1:
+            candidates.append(str(item.get("video_id") or ""))
+    candidates = [c for c in candidates if c]
+    if not candidates:
+        return None
+    svc = service or get_service(interactive=False)
+    resp = svc.videos().list(part="snippet,status,contentDetails",
+                             id=",".join(candidates)).execute()
+    for item in resp.get("items") or []:
+        sn = item.get("snippet") or {}
+        if str(sn.get("title") or "").strip() != title:
+            continue
+        st = item.get("status") or {}
+        if privacy and st.get("privacyStatus") and st.get("privacyStatus") != privacy:
+            continue
+        duration = _parse_iso_duration((item.get("contentDetails") or {}).get("duration"))
+        if duration is None:
+            continue
+        tol = max(1.5, float(duration_seconds) * 0.02)
+        if abs(duration - float(duration_seconds)) <= tol:
+            return str(item.get("id"))
+    return None
 
 
 def _client_config() -> dict:
@@ -179,6 +305,10 @@ def upload(video: Path, title: str, description: str, tags: list[str],
         status, response = request.next_chunk()
         if status:
             print(f"[youtube] uploaded {int(status.progress() * 100)}%")
-    video_id = response["id"]
-    print(f"[youtube] live at https://youtube.com/shorts/{video_id}")
-    return video_id
+    video_id = str(response["id"])
+    receipt = verify_publication(video_id, expected_privacy=privacy, service=service)
+    if receipt.status == "confirmed":
+        print(f"[youtube] confirmed processed: https://youtube.com/shorts/{video_id}")
+    else:
+        print(f"[youtube] upload accepted; processing still pending for {video_id}")
+    return receipt

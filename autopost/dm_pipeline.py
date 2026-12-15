@@ -9,6 +9,7 @@ the daily Shorts run.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -16,10 +17,11 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 from . import (config, director_notes, images, learn, llm, render_spec, research,
-               scene_fields, scene_schema, telemetry, voice)
+               scene_fields, scene_schema, schedule_clock, state_io, telemetry, voice)
 from .shorts import director as shorts_director
 from .shorts import pacing as shorts_pacing
 
@@ -434,6 +436,8 @@ def resume_build(vdir) -> dict:
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     style = script.get("style") or "paper9x16"
     slug = vdir.name
+    from .language_policy import assert_english_only as _assert_english
+    _assert_english(script, "shorts script")
     voice_scenes(vdir)
     if style == "paper9x16":
         from . import paper
@@ -474,21 +478,30 @@ def resume_build(vdir) -> dict:
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "posted": {},
     }
-    (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
     # English-only gate: non-English generated content never reaches ready/.
     from .language_policy import violations_in as _lp_violations
     _lp_bad = _lp_violations(meta)
     if _lp_bad:
         raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
     READY.mkdir(parents=True, exist_ok=True)
-    # Quality report (Phase 7): read-only; failure never fails the build.
+    # Quality evaluation failure is an explicit failed build, not a warning.
     try:
         from .quality_engine import evaluate_video as _q_eval
-        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        from .quality_engine.evaluator import begin_quality_build as _q_begin, record_quality_failure
         _q_begin(vdir)  # fresh generation token; stale report removed
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
+        try:
+            record_quality_failure(vdir, _qexc, "shorts")
+        except Exception:
+            pass
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+        raise RuntimeError(
+            f"quality evaluation failed; build is not publishable: {type(_qexc).__name__}: {_qexc}"
+        ) from _qexc
+    meta = _attach_shorts_identity(meta, vdir, video)
+    state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
 
     dest = READY / slug
     if dest.exists():
@@ -497,9 +510,10 @@ def resume_build(vdir) -> dict:
     print(f"[dm] ready -> {dest}")
     meta["ready_dir"] = str(dest)
     try:
-        (dest / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        state_io.atomic_write_json(dest / "meta.json", meta, backup=True)
     except OSError as exc:
         print(f"[dm] ready meta save failed (stage=resume_build slug={slug}): {exc}")
+        raise
     return meta
 
 def _run(args: list[str], cwd: Path | None = None) -> None:
@@ -653,6 +667,8 @@ def build(topic: str | None = None, style: str = "") -> dict:
         except Exception as exc:  # noqa: BLE001
             print(f"[design] skip ({exc})")
 
+    from .language_policy import assert_english_only as _assert_english
+    _assert_english(script, "shorts script")
     try:
         with timings.stage("voice_generation"):
             voice_scenes(vdir)
@@ -699,7 +715,7 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "posted": {},
         "timings": timings.as_dict(),
     }
-    (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
 
     # English-only gate: non-English generated content never reaches ready/.
     from .language_policy import violations_in as _lp_violations
@@ -708,16 +724,23 @@ def build(topic: str | None = None, style: str = "") -> dict:
         raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
 
     _pack_started = time.perf_counter()
-    # Quality report (Phase 7): read-only evaluation of the built folder.
-    # A report failure must never fail a good render; the gate (when on)
-    # still blocks at publish time from this file.
+    # Quality evaluation failure is an explicit failed build, not a warning.
     try:
         from .quality_engine import evaluate_video as _q_eval
-        from .quality_engine.evaluator import begin_quality_build as _q_begin
+        from .quality_engine.evaluator import begin_quality_build as _q_begin, record_quality_failure
         _q_begin(vdir)  # fresh generation token; stale report removed
         _q_eval(vdir, fmt="shorts", video=video)
     except Exception as _qexc:  # noqa: BLE001
+        try:
+            record_quality_failure(vdir, _qexc, "shorts")
+        except Exception:
+            pass
         print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+        raise RuntimeError(
+            f"quality evaluation failed; build is not publishable: {type(_qexc).__name__}: {_qexc}"
+        ) from _qexc
+    meta = _attach_shorts_identity(meta, vdir, video)
+    state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
 
     READY.mkdir(parents=True, exist_ok=True)
     dest = READY / slug
@@ -728,20 +751,56 @@ def build(topic: str | None = None, style: str = "") -> dict:
     meta["ready_dir"] = str(dest)
     timings.record("packaging", "ok", time.perf_counter() - _pack_started)
     meta["timings"] = timings.as_dict()
-    (vdir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
+    state_io.atomic_write_json(dest / "meta.json", meta, backup=True)
     return meta
 
-def _persist_meta(meta: dict, video: Path) -> None:
-    """meta.json ko ready/ aur source folder dono me turant likho.
+def _upload_days_from_config() -> list[int]:
+    raw = config.get("UPLOAD_DAYS", "0,1,2,3,4,5,6") or "0,1,2,3,4,5,6"
+    days = [int(p) for p in raw.split(",") if p.strip().isdigit() and 0 <= int(p) <= 6]
+    return days or [0, 1, 2, 3, 4, 5, 6]
 
-    Ek platform ka upload hote hi ye chalta hai. Beech me crash ho jaye to bhi
-    agla run meta.json dekh kar usi platform ko dobara upload nahi karega.
+
+def _claimed_shorts_dates() -> set[str]:
+    claimed: set[str] = set()
+    if not READY.exists():
+        return claimed
+    for d in READY.iterdir():
+        if not d.is_dir() or d.name == "long":
+            continue
+        m = state_io.read_json(d / "meta.json", {}) or {}
+        posted = m.get("posted") or {}
+        dests = m.get("destinations") or ["youtube", "instagram"]
+        if m.get("pipeline_type") == "shorts" and m.get("target_date"):
+            if not all(posted.get(p) for p in dests):
+                claimed.add(str(m["target_date"])[:10])
+    return claimed
+
+
+def _attach_shorts_identity(meta: dict, vdir: Path, video: Path) -> dict:
+    from . import job_identity, preflight
+    try:
+        dests = preflight.configured_destinations("shorts")
+    except Exception:
+        dests = ["youtube", "instagram"]
+    target = schedule_clock.next_upload_date(None, _upload_days_from_config(),
+                                             _claimed_shorts_dates())
+    return job_identity.apply_identity(meta, pipeline="shorts", target_date=target,
+                                       destinations=dests, video=video, vdir=vdir)
+
+
+def _persist_meta(meta: dict, video: Path) -> None:
+    """Atomically write meta.json into ready/ and the source folder.
+
+    The old valid file stays in place if a write fails. A failed write raises
+    so a lost receipt is visible instead of silently allowing a duplicate.
     """
     slug = meta.get("slug") or ""
     dirs = [Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)]
     if slug:
         dirs.append(VIDEOS / slug)
     seen: set[str] = set()
+    saved = 0
     for folder in dirs:
         key = str(folder)
         if key in seen:
@@ -749,31 +808,215 @@ def _persist_meta(meta: dict, video: Path) -> None:
         seen.add(key)
         try:
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "meta.json").write_text(
-                json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+            state_io.atomic_write_json(folder / "meta.json", meta, backup=True)
+            saved += 1
         except OSError as exc:
             print(f"[dm] meta save failed (stage=post slug={slug}): {exc}")
+    if saved == 0:
+        raise OSError(f"could not persist meta.json for {slug or video.name}")
+
+def _video_duration(video) -> float | None:
+    try:
+        from . import render_engine
+        info = render_engine.probe_media(Path(video))
+        if info and float(info.get("duration") or 0) > 0:
+            return float(info["duration"])
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def _post_youtube(meta: dict, video: Path, title: str, description: str,
+                  posted: dict, privacy: str, today: str, timings) -> None:
+    from . import youtube
+    if posted.get("youtube"):
+        return
+    vid = posted.get("youtube_video_id")
+    status = posted.get("youtube_status")
+    if vid and status in ("processing", "rejected", "unknown"):
+        try:
+            vr = youtube.verify_publication(str(vid), expected_privacy=privacy)
+        except youtube.YouTubePublicationError as exc:
+            posted.update(youtube_status="rejected", youtube_error=str(exc)[:300])
+            posted.pop("youtube_gave_up", None)
+            return
+        except Exception as exc:  # noqa: BLE001
+            posted["youtube_error"] = f"verification pending: {type(exc).__name__}: {exc}"[:300]
+            posted["youtube_status"] = "processing"
+            return
+        if getattr(vr, "status", "confirmed") == "confirmed":
+            posted["youtube"] = str(vid)
+            posted.update(youtube_status="confirmed",
+                          youtube_url=getattr(vr, "url", None) or f"https://www.youtube.com/watch?v={vid}")
+            posted.pop("youtube_error", None)
+            posted.pop("youtube_intent", None)
+        else:
+            posted["youtube_status"] = str(getattr(vr, "status", "processing"))
+        return
+    if status in ("unknown", "rejected") and not vid:
+        # Never blind-retry an upload with an unknown outcome. Reconcile first.
+        try:
+            match = youtube.find_uploaded_match(
+                str(meta.get("title") or title), day=today,
+                duration_seconds=meta.get("duration"), privacy=privacy)
+        except Exception as exc:  # noqa: BLE001
+            posted["youtube_error"] = f"reconciliation pending: {type(exc).__name__}: {exc}"[:300]
+            return
+        if not match:
+            posted["youtube_error"] = (
+                "upload outcome is unknown and remote reconciliation found no safe match; "
+                "manual check required before any retry")
+            return
+        posted["youtube_video_id"] = str(match)
+        posted["youtube_status"] = "processing"
+        return
+    if status == "confirmed" and vid:
+        posted["youtube"] = str(vid)
+        return
+    started = time.perf_counter()
+    intent = {
+        "job_id": meta.get("scheduled_job_id"),
+        "video_id": meta.get("video_id") or meta.get("slug"),
+        "generation_id": meta.get("generation_id"),
+        "day": today,
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "status": "pending",
+    }
+    posted["youtube_intent"] = intent
+    posted["youtube_status"] = "pending"
+    meta["posted"] = posted
+    _persist_meta(meta, video)
+    try:
+        result = youtube.upload(video, title, description, meta.get("tags", []), privacy)
+    except youtube.YouTubePublicationError as exc:
+        got = getattr(exc, "video_id", None)
+        if got:
+            posted["youtube_video_id"] = str(got)
+            posted["youtube_status"] = "rejected"
+            intent["status"] = "rejected"
+            intent["video_id"] = str(got)
+            posted["youtube_intent"] = intent
+        else:
+            posted["youtube_status"] = "unknown"
+            intent["status"] = "unknown"
+        posted["youtube_error"] = str(exc)[:300]
+        posted.pop("youtube_gave_up", None)
+        timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
+        return
+    except Exception as exc:  # noqa: BLE001 - outcome unknown; reconcile before retry
+        posted["youtube_status"] = "unknown"
+        posted["youtube_error"] = f"upload failed, outcome unknown: {type(exc).__name__}: {exc}"[:300]
+        intent["status"] = "unknown"
+        posted["youtube_intent"] = intent
+        posted.pop("youtube_gave_up", None)
+        timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
+        return
+    got_id = str(getattr(result, "video_id", result))
+    rstatus = str(getattr(result, "status", "confirmed"))
+    if rstatus != "confirmed":
+        posted["youtube_video_id"] = got_id
+        posted["youtube_status"] = "processing"
+        intent["status"] = "processing"
+        intent["video_id"] = got_id
+        posted["youtube_intent"] = intent
+        posted.pop("youtube_error", None)
+        timings.record("upload_youtube", "pending", time.perf_counter() - started)
+        return
+    posted["youtube"] = got_id
+    posted.update(youtube_status="confirmed",
+                  youtube_url=getattr(result, "url", None) or f"https://www.youtube.com/watch?v={got_id}")
+    posted.pop("youtube_error", None)
+    posted.pop("youtube_intent", None)
+    posted.pop("youtube_gave_up", None)
+    timings.record("upload_youtube", "ok", time.perf_counter() - started,
+                   retries=int(posted.get("youtube_fails", 0)))
+
+
+def _post_instagram(meta: dict, video: Path, caption: str, posted: dict,
+                    today: str, timings) -> None:
+    from . import instagram
+    if posted.get("instagram"):
+        return
+    status = posted.get("instagram_status")
+    if posted.get("instagram_intent") or status in ("unknown", "processing"):
+        intent = posted.get("instagram_intent") or {}
+        started_at = str(intent.get("started_at") or "")
+        try:
+            match = instagram.reconcile_published(caption, started_at=started_at)
+        except Exception as exc:  # noqa: BLE001
+            posted["instagram_error"] = f"reconciliation pending: {type(exc).__name__}: {exc}"[:300]
+            if status == "unknown":
+                return
+            match = None
+        if match:
+            posted["instagram"] = str(match)
+            posted.update(instagram_status="confirmed")
+            posted.pop("instagram_error", None)
+            posted.pop("instagram_intent", None)
+            posted.pop("instagram_gave_up", None)
+            return
+        if status == "unknown":
+            posted["instagram_error"] = (
+                posted.get("instagram_error") or
+                "publish outcome unknown; manual reconciliation required before retry")
+            return
+    if status in ("rejected", "permanent_error", "failed_max_attempts"):
+        return
+    started = time.perf_counter()
+    intent = {
+        "job_id": meta.get("scheduled_job_id"),
+        "video_id": meta.get("video_id") or meta.get("slug"),
+        "generation_id": meta.get("generation_id"),
+        "day": today,
+        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "caption_sha256": hashlib.sha256(caption.encode("utf-8")).hexdigest(),
+        "status": "pending",
+    }
+    posted["instagram_intent"] = intent
+    posted["instagram_status"] = "pending"
+    meta["posted"] = posted
+    _persist_meta(meta, video)
+    try:
+        mid = instagram.publish_reel(video, caption)
+        posted["instagram"] = str(mid)
+        posted.update(instagram_status="confirmed")
+        posted.pop("instagram_error", None)
+        posted.pop("instagram_gave_up", None)
+        posted.pop("instagram_intent", None)
+        timings.record("upload_instagram", "ok", time.perf_counter() - started,
+                       retries=int(posted.get("instagram_fails", 0)))
+    except instagram.InstagramUnknownError as exc:
+        posted["instagram_status"] = "unknown"
+        posted["instagram_error"] = str(exc)[:300]
+        intent["status"] = "unknown"
+        posted["instagram_intent"] = intent
+        posted.pop("instagram_gave_up", None)
+        timings.record("upload_instagram", "pending", time.perf_counter() - started, error=exc)
+    except Exception as exc:  # noqa: BLE001
+        text = str(exc)
+        fails = int(posted.get("instagram_fails", 0)) + 1
+        posted["instagram_fails"] = fails
+        posted["instagram_error"] = text[:300]
+        permanent = "permanent Meta error" in text or "API access blocked" in text
+        if permanent:
+            posted["instagram_status"] = "permanent_error"
+            posted["instagram_gave_up"] = True  # visible failure, NOT completion
+        elif fails >= MAX_PLATFORM_ATTEMPTS:
+            posted["instagram_status"] = "failed_max_attempts"
+            posted["instagram_gave_up"] = True  # visible failure, NOT completion
+        else:
+            posted["instagram_status"] = "failed"
+            intent["status"] = "failed"
+            posted["instagram_intent"] = intent
+        timings.record("upload_instagram", "failed", time.perf_counter() - started,
+                       retries=fails, error=exc)
+
 
 def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_instagram: bool = True) -> dict:
-    """Upload a built video. Reuses autopost.youtube / autopost.instagram.
-
-    Har platform ka apna status rakha jaata hai:
-    - Jo platform pehle upload ho chuka hai, us par dobara upload NAHI hota
-      (duplicate se bachne ke liye).
-    - Jo fail hua, uska counter badhta hai taaki agle run me wahi platform
-      dobara try ho.
-    - `youtube_gave_up` / `instagram_gave_up` sirf tab lagta hai jab
-      MAX_PLATFORM_ATTEMPTS baar fail ho jaye (jaise token dead) — warna
-      ek video hamesha ke liye queue ko rokle rahegi.
-    """
-    from . import instagram, youtube
-
+    """Publish one ready video with independent, verified platform states."""
     timings = telemetry.PipelineTimings()
     _prep_started = time.perf_counter()
     video = Path(meta["video"])
-    # ready/ wali copy hi upload karo (nayi rebuild wahi hoti hai).
-    # meta["video"] docmachine source ko dikhata hai; agar dono me farak ho
-    # to ready/ wali jeetegi, taaki purani file galti se upload na ho.
     ready_dir0 = Path(meta.get("ready_dir") or meta.get("_ready_dir") or video.parent)
     ready_video = ready_dir0 / f"{meta.get('slug', '')}.mp4" if meta.get("slug") else None
     if ready_video and ready_video.exists():
@@ -784,11 +1027,11 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
             video = found[0]
     if not video.exists():
         raise FileNotFoundError(f"video not found: {video}")
+    dests = meta.get("destinations")
+    if isinstance(dests, list) and dests:
+        to_youtube = to_youtube and "youtube" in dests
+        to_instagram = to_instagram and "instagram" in dests
     if to_youtube or to_instagram:
-        # Quality gate (Phase 7): off by default. When on, the ready-folder
-        # report must be structurally valid, for this profile, this slug
-        # and this exact file (fingerprint). Anything else blocks here,
-        # before any platform call; the ready folder is kept.
         from .quality_engine.gate import check_report_file as _q_check
         from .quality_engine.profiles import gate_enabled as _q_gate_on
         from .quality_engine.evaluator import artifact_fingerprint as _q_fp
@@ -807,77 +1050,37 @@ def post(meta: dict, privacy: str | None = None, to_youtube: bool = True, to_ins
                  expected_video_id=str(meta.get("slug") or video.stem),
                  expected_fingerprint=_qfp,
                  expected_generation=_qgen if _qgen is not None else "<missing>")
-
     title = meta["title"]
     if "#shorts" not in title.lower():
         title = f"{title} #Shorts"
     description = f"{meta.get('hook', '')}\n\nMade with free tools."
     caption = meta.get("caption") or f"{meta.get('hook', '')}\n\n{' '.join(meta.get('hashtags', []))}"
     timings.record("upload_preparation", "ok", time.perf_counter() - _prep_started)
-    # privacy None = YT_PRIVACY (default private). Galat value API call se pehle pakdo.
     privacy = privacy or config.yt_privacy()
     if to_youtube and privacy not in config.YT_PRIVACY_VALUES:
         raise ValueError(
             f"privacy={privacy!r} is invalid. Use one of: {', '.join(config.YT_PRIVACY_VALUES)}."
         )
     posted = dict(meta.get("posted") or {})
-    if to_youtube and not posted.get("youtube"):
-        _yt_started = time.perf_counter()
-        try:
-            posted["youtube"] = youtube.upload(video, title, description, meta.get("tags", []), privacy)
-            posted.pop("youtube_error", None)
-            timings.record("upload_youtube", "ok", time.perf_counter() - _yt_started,
-                           retries=int(posted.get("youtube_fails", 0)))
-        except Exception as exc:  # noqa: BLE001
-            print(f"[dm][youtube] failed (slug={meta.get('slug')}): {type(exc).__name__}: {exc}")
-            posted["youtube_error"] = str(exc)
-            fails = int(posted.get("youtube_fails", 0)) + 1
-            posted["youtube_fails"] = fails
-            timings.record("upload_youtube", "failed", time.perf_counter() - _yt_started,
-                           retries=fails, error=exc)
-            if fails >= MAX_PLATFORM_ATTEMPTS:
-                posted["youtube_gave_up"] = True
-                print(f"[dm][youtube] {fails} baar fail — is video ke liye YouTube band")
-        finally:
-            # YouTube ka id turant disk par, taaki crash ho to duplicate na ho.
-            meta["posted"] = posted
-            _persist_meta(meta, video)
-    if to_instagram and not posted.get("instagram"):
-        _ig_started = time.perf_counter()
-        try:
-            posted["instagram"] = instagram.publish_reel(video, caption)
-            posted.pop("instagram_error", None)
-            timings.record("upload_instagram", "ok", time.perf_counter() - _ig_started,
-                           retries=int(posted.get("instagram_fails", 0)))
-        except Exception as exc:  # noqa: BLE001
-            print(f"[dm][instagram] failed (slug={meta.get('slug')}): {type(exc).__name__}: {exc}")
-            timings.record("upload_instagram", "failed", time.perf_counter() - _ig_started,
-                           retries=int(posted.get("instagram_fails", 0)) + 1, error=exc)
-            posted["instagram_error"] = str(exc)
-            # Permanent Meta errors (blocked access, bad media, bad token)
-            # count toward give-up; transient code-1 errors do not, because
-            # Meta-side failures clear on their own. Wave a permanent error
-            # at once instead of retrying it five times across runs.
-            _transient = "transient" in str(exc).lower() or "unknown error" in str(exc).lower()
-            if not _transient:
-                fails = int(posted.get("instagram_fails", 0)) + 1
-                posted["instagram_fails"] = fails
-                if fails >= MAX_PLATFORM_ATTEMPTS:
-                    posted["instagram_gave_up"] = True
-                    print(f"[dm][instagram] {fails} baar fail — is video ke liye Instagram band")
-            else:
-                print("[dm][instagram] transient error, video band nahi hogi — agle run me retry")
-        finally:
-            # Instagram ka media id turant disk par, taaki crash ho to duplicate na ho.
-            meta["posted"] = posted
-            _persist_meta(meta, video)
+    meta["posted"] = posted
+    today = schedule_clock.today_ist().isoformat()
+    if meta.get("duration") is None:
+        dur = _video_duration(video)
+        if dur is not None:
+            meta["duration"] = dur
+    if to_youtube:
+        _post_youtube(meta, video, title, description, posted, privacy, today, timings)
+        meta["posted"] = posted
+        _persist_meta(meta, video)
+    if to_instagram:
+        _post_instagram(meta, video, caption, posted, today, timings)
+        meta["posted"] = posted
+        _persist_meta(meta, video)
     meta["posted"] = posted
     merged_timings = dict(meta.get("timings") or {})
     merged_timings.update(timings.as_dict())
     meta["timings"] = merged_timings
     _persist_meta(meta, video)
-    # Auto-cleanup safety: agar dono platform par upload fail hua to file rakho.
-    # Success par scheduler purani video folder hata dega (space saaf rahega).
     return meta
 
 
