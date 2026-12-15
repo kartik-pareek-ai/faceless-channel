@@ -59,7 +59,10 @@ PC band ho tab bhi video banegi aur upload hogi. Koi paisa nahi lagta.
 - **Space saaf:** dono upload ke baad video folder khud delete hoti hai
   (`scheduler._remove_posted_video`), local aur cloud dono par space saaf rehta hai.
 - **Buffer cache:** bani hui videos GitHub cache me rehti hain (10 GB limit,
-  abhi ~100 MB). Purane cache GitHub khud hata deta hai, kuch karna nahi hota.
+  abhi ~100 MB). Shorts `faceless-buffer-` cache use karte hain aur Long-form
+  apna alag `faceless-longform-` cache (`ready/long`, `long_state.json`,
+  `topics_used_long.txt`). Isse Tuesday build aur Wednesday publish ka cache
+  Shorts se mix nahi hota. Purane cache GitHub khud hata deta hai.
 - **Repeat topic nahi:** chune gaye topic `topics_used.txt` me judte hain aur
   git me commit hote hain, isliye cloud bhi purana topic dobara nahi leta.
 

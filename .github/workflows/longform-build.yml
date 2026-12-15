@@ -2,7 +2,8 @@ name: Long-form build (Tuesday, no upload)
 
 # Separate Long-form build slot: Tuesday 17:00 IST (11:30 UTC Tuesday).
 # Builds one Wednesday-targeted Long-form into ready/long and saves it in the
-# shared buffer cache. It never uploads or publishes. Publication runs in
+# dedicated Long-form cache namespace (faceless-longform-), never the Daily
+# Shorts buffer cache. It never uploads or publishes. Publication runs in
 # longform-publish.yml on Wednesday 17:00 IST. Manual dispatch is allowed; the
 # Python code still refuses to build on any day except Tuesday IST.
 
@@ -35,19 +36,18 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Restore buffer state (ready/long and shared state)
+      - name: Restore Long-form state (dedicated cache)
         uses: actions/cache/restore@v4
         with:
+          # Only Long-form artifacts: ready video/meta/quality files, long
+          # state, and Long-form topic history. Shorts state is never touched.
           path: |
-            ready
+            ready/long
             long_state.json
-            .buffer_state.cache.json
-            topics_used.txt
             topics_used_long.txt
-            docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: faceless-longform-${{ github.run_id }}
           restore-keys: |
-            faceless-buffer-
+            faceless-longform-
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -128,15 +128,12 @@ jobs:
       - name: Build Long-form for Wednesday (no upload)
         run: python -m autopost.long_video build-ready
 
-      - name: Save buffer for Long-form publish
+      - name: Save Long-form state for Wednesday publish
         if: always()
         uses: actions/cache/save@v4
         with:
           path: |
-            ready
+            ready/long
             long_state.json
-            .buffer_state.cache.json
-            topics_used.txt
             topics_used_long.txt
-            docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: faceless-longform-${{ github.run_id }}

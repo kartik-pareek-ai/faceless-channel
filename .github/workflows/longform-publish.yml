@@ -42,19 +42,18 @@ jobs:
             rm -f .long_state.checkout.json
           fi
 
-      - name: Restore buffer state (built Long-form from Tuesday)
+      - name: Restore Long-form state (built Long-form from Tuesday)
         uses: actions/cache/restore@v4
         with:
+          # Dedicated Long-form cache only. Never restores the Daily Shorts
+          # buffer cache.
           path: |
-            ready
+            ready/long
             long_state.json
-            .buffer_state.cache.json
-            topics_used.txt
             topics_used_long.txt
-            docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: faceless-longform-${{ github.run_id }}
           restore-keys: |
-            faceless-buffer-
+            faceless-longform-
 
       - name: Keep the newest long state
         shell: bash
@@ -123,18 +122,15 @@ jobs:
               print("[long] queue report: no skipped Long-form items")
           PY
 
-      - name: Save buffer for next run
+      - name: Save Long-form state for next week
         if: always()
         uses: actions/cache/save@v4
         with:
           path: |
-            ready
+            ready/long
             long_state.json
-            .buffer_state.cache.json
-            topics_used.txt
             topics_used_long.txt
-            docmachine/videos
-          key: faceless-buffer-${{ github.run_id }}
+          key: faceless-longform-${{ github.run_id }}
 
       - name: Persist long state
         if: always()
