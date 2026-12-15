@@ -68,7 +68,7 @@ def test_successful_upload_writes_receipt_and_state(long_env, monkeypatch):
     rec = state["uploads"]["long-b"]
     assert rec["status"] == "uploaded"
     assert rec["youtube_id"] == "VID1"
-    assert today() in state["uploaded_days"]
+    assert meta["target_date"] in state["uploaded_days"]
     assert state["last"]["youtube_id"] == "VID1"
 
 

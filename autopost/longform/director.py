@@ -12,6 +12,7 @@ for the whole script, measured against the real voice rate (about
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from .. import config, llm, motion_presets, scene_schema, sketch, voice
@@ -141,16 +142,26 @@ def long_days() -> set[int]:
     so a stale ``LONG_DAYS=2,6`` in secrets cannot resurrect the old
     twice-a-week schedule.
     """
-    raw = (config.get("LONG_DAYS", "2") or "2").strip()
+    if "LONG_DAYS" in os.environ:
+        raw = os.environ["LONG_DAYS"].strip()
+    else:
+        raw = (config.get("LONG_DAYS", "2") or "2").strip()
+    if not raw:
+        raise ValueError("LONG_DAYS is empty; Wednesday only (2) is allowed")
     days = set()
     for part in raw.split(","):
         part = part.strip()
-        if part.isdigit():
-            d = int(part)
-            if 0 <= d <= 6:
-                days.add(d)
-    days.discard(6)  # Sunday schedule removed completely
-    return days or {2}
+        if not part.isdigit():
+            raise ValueError(f"LONG_DAYS={raw!r} has invalid day {part!r}; use 2 (Wednesday) only")
+        d = int(part)
+        if not 0 <= d <= 6:
+            raise ValueError(f"LONG_DAYS={raw!r} has out-of-range day {d}; use 2 (Wednesday) only")
+        days.add(d)
+    if days != {2}:
+        raise ValueError(
+            f"LONG_DAYS={raw!r} is invalid: long-form runs Wednesday only (2); "
+            "Sunday (6) and other days are not allowed")
+    return {2}
 
 def slug(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:52]
