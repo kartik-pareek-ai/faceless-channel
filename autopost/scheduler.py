@@ -566,6 +566,18 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
         return 2
     print(f"[upload] youtube privacy: {privacy}")
     platforms = tuple(only or _configured_platforms())
+    # Aaj owed hai par koi eligible video nahi (buffer khaali tha ya saari videos
+    # future dates ke liye bani hui) — tab ek video aaj ke target se banao,
+    # warna run green dikhta hai par upload silently miss ho jata hai.
+    if not any(_next_for(p, now=now) for p in platforms):
+        print("[upload] aaj ke liye eligible video nahi — ek video aaj ke target se bana raha hoon")
+        os.environ["SHORTS_TARGET_DATE"] = today_key
+        try:
+            dm_pipeline.build()
+        except Exception as exc:  # noqa: BLE001 - build fail ho to upload 1 return karega
+            print(f"[upload] aaj-wali build fail ({type(exc).__name__}: {exc})")
+        finally:
+            os.environ.pop("SHORTS_TARGET_DATE", None)
     try:
         with state_io.exclusive_lock(ROOT / ".publish.lock"):
             posted_any = False
