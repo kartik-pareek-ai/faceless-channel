@@ -65,9 +65,21 @@ def from_render_spec(spec) -> QualityProfile:
 
 
 def gate_enabled(env=None) -> bool:
-    """Publishing gate. Disabled by default; opt in with QUALITY_GATE=1."""
+    """Publishing gate. Fail-closed: unset means ON; off must be explicit.
+
+    ``0/false/no/off`` turns it off only when written on purpose. Any other
+    value raises, so a typo can never silently disable the gate.
+    """
     if env is None:
         raw = str(config.get("QUALITY_GATE") or "").strip().lower()
     else:
         raw = str(env.get("QUALITY_GATE", "") or "").strip().lower()
-    return raw in TRUE
+    if raw == "":
+        return True
+    if raw in TRUE:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    from .gate import QualityGateError
+    raise QualityGateError(
+        f"QUALITY_GATE={raw!r} is invalid; use 1 (on) or 0 (explicit off)")

@@ -102,7 +102,7 @@ def test_gate_rejects_non_english_metadata_when_on():
     with pytest.raises(QualityGateError, match="not English-only"):
         assert_publishable(report, env={"QUALITY_GATE": "1"}, **FULL)
     # Gate off: unchanged behaviour (returns, validates nothing).
-    assert assert_publishable(report, env={}, **FULL) is None
+    assert assert_publishable(report, env={"QUALITY_GATE": "0"}, **FULL) is None
 
 
 def test_long_fallback_script_is_english_only(offline_long=None, monkeypatch=None):

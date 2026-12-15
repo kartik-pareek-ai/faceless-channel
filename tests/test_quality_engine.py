@@ -120,13 +120,15 @@ def test_profiles_are_format_specific_and_reuse_existing_specs():
         from_render_spec(render_spec.RenderSpec("bad", 1, 1, 30, True, 1, 2, "vertical"))
 
 
-def test_gate_setting_defaults_off(monkeypatch):
+def test_gate_setting_is_fail_closed_on(monkeypatch):
     monkeypatch.delenv("QUALITY_GATE", raising=False)
-    assert gate_enabled() is False
-    assert gate_enabled({}) is False
+    assert gate_enabled() is True
+    assert gate_enabled({}) is True
     assert gate_enabled({"QUALITY_GATE": "1"}) is True
     assert gate_enabled({"QUALITY_GATE": "true"}) is True
     assert gate_enabled({"QUALITY_GATE": "0"}) is False
+    with pytest.raises(QualityGateError):
+        gate_enabled({"QUALITY_GATE": "flase"})
 
 
 # ------------------------------------------------------------------ script
@@ -511,7 +513,9 @@ def test_video_checks_reject_corrupt_missing_and_wrong(tmp_path):
     assert any(r.check_id == "video.temp_file" and r.status == FAIL for r in rows)
 
     rows = check_video(video, SHORTS_PROFILE, probe_fn=lambda _p: None)
-    assert any(r.check_id == "video.probe" and r.status == "skipped" for r in rows)
+    probe_rows = [r for r in rows if r.check_id == "video.probe"]
+    assert probe_rows and probe_rows[0].status == FAIL
+    assert probe_rows[0].severity == CRITICAL
 
 
 def test_video_audio_stream_required():
@@ -540,8 +544,9 @@ def test_gate_blocks_and_allows():
     from autopost.quality_engine.models import CheckResult, QualityReport
     bad = QualityReport("v", "shorts", [CheckResult("x", "script", FAIL, CRITICAL, "boom")])
     good = QualityReport("v", "shorts", [CheckResult("x", "script", PASS, INFO, "ok")])
-    # disabled by default: never blocks, existing behaviour preserved
-    assert assert_publishable(bad, env={}) is None
+    # fail-closed: unset/empty is ON; explicit 0 turns the gate off
+    with pytest.raises(QualityGateError):
+        assert_publishable(bad, env={})
     assert assert_publishable(bad, env={"QUALITY_GATE": "0"}) is None
     # enabled: critical failures block
     with pytest.raises(QualityGateError):

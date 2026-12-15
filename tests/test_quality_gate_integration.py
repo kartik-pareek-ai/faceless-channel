@@ -87,7 +87,7 @@ def test_shorts_post_gate_off_ignores_fail_report(post_env, monkeypatch):
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
     _write_report(post_env / "ready" / "vid", FAIL_REPORT)
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
     result = dm.post(meta, "private", True, False)
@@ -153,7 +153,7 @@ def test_shorts_post_gate_off_ignores_broken_report(post_env, monkeypatch):
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
     (post_env / "ready" / "vid" / "quality_report.json").write_text("{broken", encoding="utf-8")
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
     dm.post(meta, "private", True, False)
@@ -181,7 +181,7 @@ def test_long_gate_on_blocks_before_intent(long_env, monkeypatch):
 def test_long_gate_off_uploads_despite_fail_report(long_env, monkeypatch):
     meta = make_ready_long(long_env, "long-q2")
     _write_report(long_env / "ready" / "long" / "long-q2", FAIL_REPORT)
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     calls = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "VIDQ")
     result = long_video._upload_long_meta(meta, long_env / "long_state.json")

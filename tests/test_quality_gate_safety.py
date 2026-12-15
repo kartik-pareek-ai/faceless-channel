@@ -89,9 +89,10 @@ def test_malformed_report_blocks_when_gate_on(mutate):
 
 
 def test_malformed_report_allowed_when_gate_off():
-    assert assert_publishable({}, env={}) is None
     assert assert_publishable({}, env={"QUALITY_GATE": "0"}) is None
-    assert assert_publishable(None, env={}) is None
+    assert assert_publishable(None, env={"QUALITY_GATE": "0"}) is None
+    with pytest.raises(QualityGateError):
+        assert_publishable({}, env={})
 
 
 def test_identity_mismatch_blocks():
@@ -169,7 +170,9 @@ def test_check_report_file(tmp_path):
     with pytest.raises(QualityGateError):  # not an object
         check_report_file(path, env=ON)
     # Gate off: never raises, even for junk.
-    assert check_report_file(path, env={}) is None
+    assert check_report_file(path, env={"QUALITY_GATE": "0"}) is None
+    with pytest.raises(QualityGateError):
+        check_report_file(path, env={})
 
 
 # ------------------------------------------------------- fingerprint/stale
@@ -310,7 +313,7 @@ def test_shorts_valid_pass_and_warnings_allow(post_env, monkeypatch):
 def test_shorts_gate_off_ignores_empty_report(post_env, monkeypatch):
     meta = _shorts_meta(post_env)
     (post_env / "ready" / "vid" / "quality_report.json").write_text("{}", encoding="utf-8")
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT")
     dm.post(meta, "private", True, False)
@@ -583,9 +586,13 @@ def test_wrong_profile_and_video_id_block_with_full_identity():
 
 
 def test_gate_off_ignores_missing_identity_arguments():
-    assert assert_publishable(valid_report(), env={}) is None
+    assert assert_publishable(valid_report(), env={"QUALITY_GATE": "0"}) is None
     assert assert_publishable({}, env={"QUALITY_GATE": "0"}) is None
-    assert check_report_file("nope.json", env={}) is None
+    assert check_report_file("nope.json", env={"QUALITY_GATE": "0"}) is None
+    with pytest.raises(QualityGateError):
+        assert_publishable(valid_report(), env={})
+    with pytest.raises(QualityGateError):
+        check_report_file("nope.json", env={})
 
 
 def test_both_pipeline_callers_pass_full_identity():

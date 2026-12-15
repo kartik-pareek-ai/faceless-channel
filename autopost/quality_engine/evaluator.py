@@ -197,6 +197,23 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
     return report
 
 
+def record_quality_failure(vdir, exc, profile: str = "shorts",
+                           report_name: str = "quality_failure.json") -> Path:
+    """Write an explicit failed-state marker when evaluation itself raises."""
+    from . import state_io
+    vdir = Path(vdir)
+    vdir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "profile": profile,
+        "failed_at": _now(),
+        "error_type": type(exc).__name__,
+        "error": str(exc)[:500],
+        "publishable": False,
+        "required_action": "Fix the evaluation error and rebuild; do not publish.",
+    }
+    return state_io.atomic_write_json(vdir / report_name, payload)
+
+
 def evaluate_script(script, fmt="shorts", vdir=None, canvas=None, timeline_data=None,
                     probe_fn=None, strict=None):
     """Evaluate an in-memory script dict without writing a report file."""

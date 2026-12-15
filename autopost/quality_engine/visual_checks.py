@@ -96,6 +96,10 @@ def _frame_checks(video_path, profile, probe_fn=None) -> list:
     info = probe(path)
     if not info or float(info.get("duration") or 0) <= 0:
         return [
+            fail("visual.video_probe", CATEGORY,
+                 "video probe failed; frame QA could not run and publication is blocked",
+                 expected="valid video probe with duration", actual=None, ref=path.name,
+                 action="Fix the artifact or ffprobe and evaluate again."),
             skip("visual.text_safe_area", CATEGORY, "video duration is unavailable"),
             skip("visual.text_overflow", CATEGORY, "video duration is unavailable"),
             skip("visual.blank_scenes", CATEGORY, "video duration is unavailable"),
@@ -106,6 +110,10 @@ def _frame_checks(video_path, profile, probe_fn=None) -> list:
     except FileNotFoundError as exc:
         reason = f"frame decoder unavailable: {exc}"
         return [
+            fail("visual.frame_decode", CATEGORY,
+                 "ffmpeg is unavailable; frame QA could not run",
+                 expected="ffmpeg frame sampling", actual=reason, ref=path.name,
+                 action="Install ffmpeg on the runner and evaluate again."),
             skip("visual.text_safe_area", CATEGORY,
                  "text bounds require OCR; no OCR engine is configured"),
             skip("visual.text_overflow", CATEGORY,
