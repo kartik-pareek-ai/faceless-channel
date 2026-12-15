@@ -1,0 +1,149 @@
+name: Long-form publish (Wednesday)
+
+# Separate Long-form publish slot: Wednesday 17:00 IST (11:30 UTC Wednesday).
+# Publishes ONLY a ready Long-form whose target_date is today IST and whose
+# job id is long-YYYY-MM-DD. It never builds a video. No eligible video means
+# a clean no-op; skipped folders are reported and kept on disk.
+
+on:
+  schedule:
+    - cron: "30 11 * * 3"   # Wednesday 17:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}
+      QUALITY_GATE: "1"
+      SHORTS_DESTINATIONS: youtube
+      YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Remember the committed long state
+        shell: bash
+        run: |
+          if [ -f long_state.json ]; then
+            cp long_state.json .long_state.checkout.json
+          else
+            rm -f .long_state.checkout.json
+          fi
+
+      - name: Restore Long-form state (built Long-form from Tuesday)
+        uses: actions/cache/restore@v4
+        with:
+          # Dedicated Long-form cache only. Never restores the Daily Shorts
+          # buffer cache.
+          path: |
+            ready/long
+            long_state.json
+            topics_used_long.txt
+          key: faceless-longform-${{ github.run_id }}
+          restore-keys: |
+            faceless-longform-
+
+      - name: Keep the newest long state
+        shell: bash
+        run: |
+          if [ -f .long_state.checkout.json ] || [ -f long_state.json ]; then
+            python -m autopost.long_state_guard .long_state.checkout.json long_state.json
+          fi
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: cloud/requirements-edge.txt
+
+      - name: Install Python deps
+        run: pip install -r cloud/requirements-edge.txt
+
+      - name: Install ffmpeg (ffprobe for duration and verification)
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Write secrets (runner only, never in repo)
+        env:
+          ENV_FILE: ${{ secrets.FACELESS_ENV }}
+          YT_TOKEN: ${{ secrets.YT_TOKEN_JSON }}
+          YT_SECRET: ${{ secrets.YT_CLIENT_SECRET_JSON }}
+        run: |
+          printf '%s' "$ENV_FILE" > .env
+          printf '%s' "$YT_TOKEN" > youtube_token.json
+          printf '%s' "$YT_SECRET" > youtube_client_secret.json
+          chmod 600 .env youtube_token.json youtube_client_secret.json
+          grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
+
+      - name: Record run context
+        run: |
+          python - <<'PY'
+          import json, os
+          from autopost import schedule_clock
+          ctx = schedule_clock.run_context()
+          with open(".last-run.json", "w", encoding="utf-8") as fh:
+              json.dump(ctx, fh, indent=2)
+          print(json.dumps(ctx, indent=2))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+                  fh.write("## Long-form publish context\n\n```json\n" + json.dumps(ctx, indent=2) + "\n```\n")
+          PY
+
+      - name: Preflight (Long-form publish, read-only)
+        run: python -m autopost.preflight --pipeline longform --live --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish today's eligible Long-form (never builds)
+        run: python -m autopost.long_video publish-ready
+
+      - name: Queue report (visible skipped/stale items)
+        if: always()
+        run: |
+          python - <<'PY'
+          from autopost import long_video
+          from pathlib import Path
+          report = Path(long_video.READY / "long" / "_SKIPPED.json")
+          if report.exists():
+              print(report.read_text(encoding="utf-8"))
+          else:
+              print("[long] queue report: no skipped Long-form items")
+          PY
+
+      - name: Save Long-form state for next week
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ready/long
+            long_state.json
+            topics_used_long.txt
+          key: faceless-longform-${{ github.run_id }}
+
+      - name: Persist long state
+        if: always()
+        run: |
+          git config user.name "faceless-bot"
+          git config user.email "faceless-bot@users.noreply.github.com"
+          for f in long_state.json .last-run.json; do
+            [ -f "$f" ] && git add "$f" || true
+          done
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "chore: longform publish $(date -u +%Y-%m-%d)"
+            git pull --rebase || true
+            git push
+          fi

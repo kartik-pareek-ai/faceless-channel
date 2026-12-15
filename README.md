@@ -152,7 +152,7 @@ python -m autopost.paper docmachine/videos/<slug> --preview  # preview.mp4
 
 Rendering (Phase 6) uses one shared engine for Shorts 1080x1920 and long-form 1920x1080: measured voice durations drive scene timing, transitions are clamped to half a neighbour, the final file is validated and saved atomically, and `render_telemetry.json` records stage times, cache hits/misses and failure reasons. Defaults: Shorts medium/crf19, long-form veryfast/crf18; tune with `RENDER_*` / `MUSIC_VOLUME` in `.env.example`. Voice stays free Edge TTS (English). Details: docs/ARCHITECTURE.md, "Rendering engine (Phase 6)".
 
-Quality (Phase 7) checks every script before rendering and the finished video after it: structure, research evidence, visual metadata, measured audio and ffprobe facts. Results go to quality_report.json with PASS / PASS_WITH_WARNINGS / FAIL; critical failures never hide behind a score. The publishing gate (QUALITY_GATE) is off by default, so uploads behave as before. Details: docs/ARCHITECTURE.md, "Quality engine (Phase 7)".
+Quality (Phase 7) checks every script before rendering and the finished video after it: structure, research evidence, visual metadata, measured audio and ffprobe facts. Results go to quality_report.json with PASS / PASS_WITH_WARNINGS / FAIL; critical failures never hide behind a score. The publishing gate (QUALITY_GATE) is fail-closed: unset means ON; only an explicit `QUALITY_GATE=0` turns it off. A missing, unreadable or failing report blocks upload and keeps the files. Details: docs/ARCHITECTURE.md, "Quality engine (Phase 7)".
 
 Tests network band karke chalte hain (koi LLM, TTS, YouTube ya Instagram call nahi),
 aura koi API key ya `.env` nahi chahiye.
@@ -164,9 +164,11 @@ python -m pytest
 
 ## Cloud (roz wala asli system)
 
-- Repo: private GitHub repo, workflow `.github/workflows/daily-video.yml`.
-- Schedule: 2 slots a day (06:53 IST aur 18:13 IST). GitHub scheduled runs late aate hain ya drop ho jate hain, isliye do slots. Din me upload phir bhi ek hi (state check). Buffer target 3 videos.
-- Job timeout 45 minutes. Upload privacy repo variable `YT_PRIVACY` se aati hai (default private).
+- Repo: private GitHub repo. Workflows: `daily-video.yml` (Shorts daily 17:00 IST), `longform-build.yml` (Tuesday 17:00 IST, build only), `longform-publish.yml` (Wednesday 17:00 IST, publish only), `schedule-watchdog.yml` (read-only missing-run alert), and manual `instagram-retry.yml`.
+- Schedule: one Shorts slot per day at 17:00 IST (`30 11 * * *` UTC). Catchup publishes only today's eligible Shorts job (identity: `shorts-YYYY-MM-DD`); old or unassigned ready videos are quarantined and never published as today's video. Long-form runs only on Wednesday and is no longer part of catchup.
+- Preflight (`python -m autopost.preflight --pipeline shorts --live`) runs before generation/upload and checks credentials, storage, TTS and destinations. Upload privacy repo variable `YT_PRIVACY` se aati hai (default private).
+- Job timeout 45 minutes for Shorts, 120 minutes for the separate Long-form build, 30 minutes for Long-form publish.
+- New troubleshooting commands: `python -m autopost.preflight --pipeline shorts --live`, `python tools/schedule_health.py`, `python -m autopost.quality_migration --check` / `--quarantine` / `--revalidate <folder>`, and Long-form `python -m autopost.long_video build-ready` / `publish-ready`.
 - Free plan: mahine me ~450 minutes lagte hain (limit ~2,000). Koi paisa nahi.
 - PC band ho tab bhi chalega. PC wala `FacelessCatchup` task iske saath band rakhna, warna duplicate upload ho sakta hai.
 - Poori details: `cloud/README.md`.

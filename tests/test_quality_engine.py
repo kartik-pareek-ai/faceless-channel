@@ -5,6 +5,7 @@ probes are mocked, so no complete video is ever rendered here.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import struct
@@ -19,7 +20,9 @@ from autopost.quality_engine import (
     evaluate_script,
     evaluate_video,
 )
-from autopost.quality_engine.audio_checks import _wav_stats
+from autopost.quality_engine.audio_checks import (
+    _longest_silence, _measure_loudness, _wav_stats,
+)
 from autopost.quality_engine.checks import skip
 from autopost.quality_engine.gate import QualityGateError as GateError
 from autopost.quality_engine.models import (
@@ -29,6 +32,7 @@ from autopost.quality_engine.profiles import (
     LONG_PROFILE, SHORTS_PROFILE, for_format, from_render_spec, gate_enabled,
 )
 from autopost.quality_engine.report import write_report
+from autopost.quality_engine.visual_checks import check_visual, _sample_frame_metrics
 from autopost.quality_engine.video_checks import check_video
 from autopost import render_spec
 
@@ -116,13 +120,15 @@ def test_profiles_are_format_specific_and_reuse_existing_specs():
         from_render_spec(render_spec.RenderSpec("bad", 1, 1, 30, True, 1, 2, "vertical"))
 
 
-def test_gate_setting_defaults_off(monkeypatch):
+def test_gate_setting_is_fail_closed_on(monkeypatch):
     monkeypatch.delenv("QUALITY_GATE", raising=False)
-    assert gate_enabled() is False
-    assert gate_enabled({}) is False
+    assert gate_enabled() is True
+    assert gate_enabled({}) is True
     assert gate_enabled({"QUALITY_GATE": "1"}) is True
     assert gate_enabled({"QUALITY_GATE": "true"}) is True
     assert gate_enabled({"QUALITY_GATE": "0"}) is False
+    with pytest.raises(QualityGateError):
+        gate_enabled({"QUALITY_GATE": "flase"})
 
 
 # ------------------------------------------------------------------ script
@@ -329,6 +335,13 @@ def test_unsupported_layout_and_unknown_icon_warn():
     assert _by_id(report, "visual.icons_unknown")[0].status == WARNING
 
 
+def test_longform_big_template_resolves_to_renderer_part_layout():
+    script = long_script()
+    report = evaluate_script(script, "longform")
+    assert not _by_id(report, "visual.unsupported_layout")
+    assert _by_id(report, "visual.layouts")[0].status == PASS
+
+
 def test_missing_referenced_asset_fails(tmp_path):
     script = shorts_script(1)
     script["chapters"][0]["scenes"][0]["show"]["image"] = "missing.png"
@@ -337,11 +350,49 @@ def test_missing_referenced_asset_fails(tmp_path):
     assert _by_id(report, "visual.asset_missing")[0].status == FAIL
 
 
-def test_unmeasurable_visual_checks_are_skipped_not_passed():
+def test_visual_checks_without_rendered_video_are_explicitly_skipped():
     report = evaluate_script(shorts_script(1), "shorts")
-    for cid in ("visual.text_overflow", "visual.blank_scenes", "visual.pixel_qa"):
+    for cid in ("visual.text_safe_area", "visual.text_overflow",
+                "visual.blank_scenes", "visual.pixel_qa"):
         assert _by_id(report, cid)[0].status == "skipped"
-    assert _by_id(report, "visual.text_safe_area")[0].status == WARNING
+
+
+def test_frame_metrics_detect_black_frames_and_report_pixel_samples(tmp_path, monkeypatch):
+    import subprocess
+    from autopost.quality_engine import visual_checks
+
+    video = tmp_path / "frame.mp4"
+    video.write_bytes(b"x" * 2048)
+    dark = bytes([0, 0, 0]) * (visual_checks.FRAME_WIDTH * visual_checks.FRAME_HEIGHT)
+    bright = bytes([235, 230, 220]) * (visual_checks.FRAME_WIDTH * visual_checks.FRAME_HEIGHT)
+    monkeypatch.setattr(visual_checks.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(visual_checks.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, dark + bright, b""))
+    metrics = _sample_frame_metrics(video, 10)
+    assert len(metrics) == 2
+    assert metrics[0]["dark_pixel_fraction"] == 1.0
+    assert metrics[1]["dark_pixel_fraction"] == 0.0
+
+
+def test_black_frame_fails_critically_and_nonblack_passes(tmp_path, monkeypatch):
+    import subprocess
+    from autopost.quality_engine import visual_checks
+
+    video = tmp_path / "frame.mp4"
+    video.write_bytes(b"x" * 2048)
+    black = bytes([0, 0, 0]) * (visual_checks.FRAME_WIDTH * visual_checks.FRAME_HEIGHT)
+    monkeypatch.setattr(visual_checks.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(visual_checks.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, black, b""))
+    monkeypatch.setattr(visual_checks.render_engine, "probe_media",
+                        lambda _p: {"duration": 5})
+    rows = check_visual(shorts_script(1), SHORTS_PROFILE,
+                        video_path=video, canvas=(1080, 1920))
+    by = {row.check_id: row for row in rows}
+    assert by["visual.black_frames"].status == FAIL
+    assert by["visual.black_frames"].severity == CRITICAL
+
+
 
 
 def test_repeated_layouts_warn():
@@ -386,7 +437,36 @@ def test_sidecar_duration_mismatch_warns(tmp_path):
 def test_loudness_check_is_skipped_with_reason():
     report = evaluate_script(shorts_script(1), "shorts")
     row = _by_id(report, "audio.loudness")[0]
-    assert row.status == "skipped" and "loudnorm" in row.message
+    assert row.status == "skipped" and "no final video" in row.message
+
+
+def test_silence_gap_is_measured_per_narration_scene(tmp_path):
+    path = tmp_path / "gap.wav"
+    rate = 24000
+    values = [8000] * rate + [0] * (rate * 2) + [8000] * rate
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(rate)
+        wf.writeframes(struct.pack(f"<{len(values)}h", *values))
+    measured = _longest_silence(path)
+    assert measured is not None
+    assert measured[0] == pytest.approx(2.0, abs=0.11)
+    assert measured[1] == pytest.approx(1.0, abs=0.11)
+
+
+def test_loudness_probe_parses_lufs_and_true_peak(monkeypatch, tmp_path):
+    import subprocess
+    import autopost.quality_engine.audio_checks as audio_checks
+
+    monkeypatch.setattr(audio_checks.shutil, "which", lambda _name: "/usr/bin/ffmpeg")
+    text = "Integrated loudness:\n I: -17.2 LUFS\nTrue peak:\n Peak: -1.8 dBFS\n"
+    monkeypatch.setattr(audio_checks.subprocess, "run",
+                        lambda *a, **k: subprocess.CompletedProcess(a[0], 0, "", text))
+    metrics, reason = _measure_loudness(tmp_path / "mix.mp4")
+    assert reason is None
+    assert metrics == {"integrated_lufs": -17.2, "true_peak_dbfs": -1.8}
 
 
 def test_timeline_duration_window(tmp_path):
@@ -433,7 +513,9 @@ def test_video_checks_reject_corrupt_missing_and_wrong(tmp_path):
     assert any(r.check_id == "video.temp_file" and r.status == FAIL for r in rows)
 
     rows = check_video(video, SHORTS_PROFILE, probe_fn=lambda _p: None)
-    assert any(r.check_id == "video.probe" and r.status == "skipped" for r in rows)
+    probe_rows = [r for r in rows if r.check_id == "video.probe"]
+    assert probe_rows and probe_rows[0].status == FAIL
+    assert probe_rows[0].severity == CRITICAL
 
 
 def test_video_audio_stream_required():
@@ -448,7 +530,7 @@ def test_overall_status_rules():
     assert QualityReport("v", "shorts", [mk(PASS, INFO)]).overall == "PASS"
     assert QualityReport("v", "shorts", [mk(WARNING, "minor")]).overall == "PASS_WITH_WARNINGS"
     assert QualityReport("v", "shorts", [mk("skipped", INFO)]).overall == "PASS_WITH_WARNINGS"
-    assert QualityReport("v", "shorts", [mk(FAIL, "major")]).overall == "PASS_WITH_WARNINGS"
+    assert QualityReport("v", "shorts", [mk(FAIL, "major")]).overall == "FAIL"
     assert QualityReport("v", "shorts", [mk(PASS, INFO), mk(FAIL, CRITICAL)]).overall == "FAIL"
 
 
@@ -462,14 +544,15 @@ def test_gate_blocks_and_allows():
     from autopost.quality_engine.models import CheckResult, QualityReport
     bad = QualityReport("v", "shorts", [CheckResult("x", "script", FAIL, CRITICAL, "boom")])
     good = QualityReport("v", "shorts", [CheckResult("x", "script", PASS, INFO, "ok")])
-    # disabled by default: never blocks, existing behaviour preserved
-    assert assert_publishable(bad, env={}) is None
+    # fail-closed: unset/empty is ON; explicit 0 turns the gate off
+    with pytest.raises(QualityGateError):
+        assert_publishable(bad, env={})
     assert assert_publishable(bad, env={"QUALITY_GATE": "0"}) is None
     # enabled: critical failures block
     with pytest.raises(QualityGateError):
         assert_publishable(bad, env={"QUALITY_GATE": "1"})
     good.metadata["artifact_fingerprint"] = "fp"
-    good.metadata["build_generation"] = "gen"
+    good.metadata["build_generation_sha256"] = hashlib.sha256(b"gen").hexdigest()
     assert assert_publishable(good, env={"QUALITY_GATE": "1"},
                               expected_profile="shorts", expected_video_id="v",
                               expected_fingerprint="fp", expected_generation="gen") is None

@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import json
 import math
+import re
+import shutil
+import struct
+import subprocess
 import wave
 from pathlib import Path
 
@@ -22,6 +26,12 @@ SILENCE_RMS = 30.0             # int16 RMS below this is effectively silent
 DURATION_TOLERANCE = 0.35      # seconds between sidecar and measured wav
 MIN_WORDS_PER_SEC = 0.5
 MAX_WORDS_PER_SEC = 8.0
+SILENCE_GAP_WARN_SECONDS = 1.5
+SILENCE_GAP_FAIL_SECONDS = 4.0
+SILENCE_GAP_DBFS = -50.0
+MIN_INTEGRATED_LUFS = -24.0
+MAX_INTEGRATED_LUFS = -14.0
+MAX_TRUE_PEAK_DBFS = -1.0
 
 
 def _wav_stats(path: Path):
@@ -59,7 +69,70 @@ def _wav_stats(path: Path):
         return None
 
 
-def check_audio(script, profile, vdir=None, timeline_data=None) -> list:
+def _longest_silence(path: Path, window_seconds: float = 0.1):
+    """Return the longest <= -50 dBFS interval as (seconds, start), or None."""
+    try:
+        with wave.open(str(path), "rb") as wf:
+            rate, width = wf.getframerate(), wf.getsampwidth()
+            if rate <= 0 or width != 2:
+                return None
+            window_frames = max(1, int(rate * window_seconds))
+            threshold_sq = (32768.0 * 10 ** (SILENCE_GAP_DBFS / 20.0)) ** 2
+            elapsed = longest = longest_start = 0.0
+            run_start = None
+            while True:
+                raw = wf.readframes(window_frames)
+                if not raw:
+                    break
+                count = len(raw) // 2
+                if not count:
+                    break
+                values = struct.unpack(f"<{count}h", raw[:count * 2])
+                rms_sq = sum(value * value for value in values) / count
+                seconds = count / (rate * max(1, wf.getnchannels()))
+                if rms_sq <= threshold_sq:
+                    if run_start is None:
+                        run_start = elapsed
+                    run = elapsed + seconds - run_start
+                    if run > longest:
+                        longest, longest_start = run, run_start
+                else:
+                    run_start = None
+                elapsed += seconds
+            return longest, longest_start
+    except Exception:  # noqa: BLE001 - unreadable audio already has its own check
+        return None
+
+
+def _measure_loudness(video_path: Path):
+    """Return integrated LUFS and true peak dBFS using FFmpeg ebur128."""
+    if shutil.which("ffmpeg") is None:
+        return None, "ffmpeg is not installed"
+    try:
+        result = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(video_path),
+             "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=180, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"ffmpeg loudness measurement unavailable ({type(exc).__name__})"
+    if result.returncode:
+        return None, "ffmpeg could not measure final-mix loudness"
+    text = result.stderr or ""
+    integrated = re.findall(r"^\s*I:\s*(-inf|-?\d+(?:\.\d+)?)\s*LUFS\s*$",
+                            text, re.MULTILINE)
+    peaks = re.findall(r"^\s*Peak:\s*(-inf|-?\d+(?:\.\d+)?)\s*dBFS\s*$",
+                       text, re.MULTILINE)
+    if not integrated or not peaks:
+        return None, "ffmpeg ebur128 output did not contain integrated loudness and true peak"
+    parse = lambda value: float("-inf") if value == "-inf" else float(value)
+    return {"integrated_lufs": parse(integrated[-1]),
+            "true_peak_dbfs": parse(peaks[-1])}, None
+
+
+def check_audio(script, profile, vdir=None, timeline_data=None,
+                video_path=None) -> list:
     out = []
     if not isinstance(script, dict):
         out.append(skip(f"audio.{CATEGORY}", CATEGORY, "no script to check audio against"))
@@ -80,6 +153,8 @@ def check_audio(script, profile, vdir=None, timeline_data=None) -> list:
             declared_total = None
 
     missing = invalid = silent = clip = 0
+    silence_checked = 0
+    silence_findings = 0
     measured_total = 0.0
     checked = 0
     for pos, scene in enumerate(scenes):
@@ -116,6 +191,22 @@ def check_audio(script, profile, vdir=None, timeline_data=None) -> list:
                             action="Regenerate the affected scene audio."))
             continue
         seconds, peak_ratio, rms = stats
+        silence = _longest_silence(wav_path)
+        if silence is not None:
+            silence_checked += 1
+        if silence is not None and silence[0] >= SILENCE_GAP_WARN_SECONDS:
+            silence_findings += 1
+            status_fn = fail if silence[0] >= SILENCE_GAP_FAIL_SECONDS else warn
+            out.append(status_fn(
+                "audio.silence_gap", CATEGORY,
+                "extended silence inside narration scene",
+                expected=f"no in-scene silence >= {SILENCE_GAP_WARN_SECONDS:.1f}s",
+                actual={"seconds": round(silence[0], 3),
+                        "start_seconds": round(silence[1], 3),
+                        "threshold_dbfs": SILENCE_GAP_DBFS},
+                ref=ref,
+                severity=MAJOR,
+                action="Inspect narration audio and regenerate if the pause is unintended."))
         measured_total += seconds
         if seconds <= 0:
             invalid += 1
@@ -164,14 +255,60 @@ def check_audio(script, profile, vdir=None, timeline_data=None) -> list:
         out.append(ok("audio.files_checked", CATEGORY, "scene audio files checked",
                       expected="all narration scenes have audio", actual=checked,
                       ref="voice/"))
+        if silence_checked == checked and checked:
+            if not silence_findings:
+                out.append(ok("audio.silence_gaps", CATEGORY,
+                              "no extended in-scene narration gaps detected",
+                              expected=f"<{SILENCE_GAP_WARN_SECONDS:.1f}s at or below "
+                                       f"{SILENCE_GAP_DBFS} dBFS",
+                              actual={"scenes_checked": silence_checked,
+                                      "gaps_found": 0}, ref="voice/"))
+        else:
+            out.append(skip("audio.silence_gaps", CATEGORY,
+                            "not all narrated scene WAVs could be measured",
+                            expected=f"<{SILENCE_GAP_WARN_SECONDS:.1f}s at or below "
+                                     f"{SILENCE_GAP_DBFS} dBFS",
+                            ref="voice/"))
         if not missing and not invalid:
             out.append(ok("audio.present", CATEGORY, "all narration scenes have readable audio",
                           expected="audio for every narrated scene", actual=checked,
                           ref="voice/"))
-        out.append(skip("audio.loudness", CATEGORY,
-                        "loudness (LUFS) needs ffmpeg loudnorm analysis; the final mix "
-                        "applies loudnorm TP=-1.5/LRA=11, so per-scene loudness is "
-                        "reported as not evaluated"))
+        if video_path is None:
+            out.append(skip("audio.loudness", CATEGORY,
+                            "no final video supplied for integrated LUFS measurement"))
+        else:
+            loudness, reason = _measure_loudness(Path(video_path))
+            if loudness is None:
+                out.append(skip("audio.loudness", CATEGORY, reason,
+                                expected=[MIN_INTEGRATED_LUFS, MAX_INTEGRATED_LUFS],
+                                ref=Path(video_path).name))
+            elif loudness["integrated_lufs"] == float("-inf"):
+                out.append(fail("audio.loudness", CATEGORY,
+                                "final mix is silent (integrated loudness is -inf LUFS)",
+                                expected=[MIN_INTEGRATED_LUFS, MAX_INTEGRATED_LUFS],
+                                actual=loudness, ref=Path(video_path).name,
+                                severity=CRITICAL,
+                                action="Restore audible narration/music and render again."))
+            else:
+                outside = not (MIN_INTEGRATED_LUFS <= loudness["integrated_lufs"]
+                               <= MAX_INTEGRATED_LUFS)
+                peak_high = loudness["true_peak_dbfs"] > MAX_TRUE_PEAK_DBFS
+                if outside or peak_high:
+                    out.append(warn(
+                        "audio.loudness", CATEGORY,
+                        "final-mix loudness or true peak is outside the recommended range",
+                        expected={"integrated_lufs": [MIN_INTEGRATED_LUFS,
+                                                       MAX_INTEGRATED_LUFS],
+                                  "true_peak_dbfs_max": MAX_TRUE_PEAK_DBFS},
+                        actual=loudness, ref=Path(video_path).name,
+                        action="Review final mix level and true-peak headroom."))
+                else:
+                    out.append(ok("audio.loudness", CATEGORY,
+                                  "final-mix integrated loudness and true peak are in range",
+                                  expected={"integrated_lufs": [MIN_INTEGRATED_LUFS,
+                                                                MAX_INTEGRATED_LUFS],
+                                            "true_peak_dbfs_max": MAX_TRUE_PEAK_DBFS},
+                                  actual=loudness, ref=Path(video_path).name))
 
     # Timeline alignment from measured durations when both are available.
     expected_total = None

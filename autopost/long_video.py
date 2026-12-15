@@ -21,7 +21,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import config, research, telemetry, voice
+from . import config, research, schedule_clock, state_io, telemetry, voice
 from .longform import director as long_director
 from .longform import render as long_render
 
@@ -65,7 +65,12 @@ INTENT_UPLOADED = "uploaded"  # YouTube id (receipt) is stored
 
 INTENT_UNKNOWN = "unknown"    # upload was sent, result never stored
 
-_STATES = (INTENT_PENDING, INTENT_UPLOADED, INTENT_UNKNOWN)
+INTENT_PROCESSING = "processing"  # YouTube id known, processing not confirmed
+
+INTENT_REJECTED = "rejected"      # YouTube rejected/failed after upload
+
+_STATES = (INTENT_PENDING, INTENT_UPLOADED, INTENT_UNKNOWN,
+           INTENT_PROCESSING, INTENT_REJECTED)
 
 def _now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -108,8 +113,8 @@ def _validate_long_state(state: object, path: Path) -> dict:
         status = rec.get("status")
         if status not in _STATES:
             raise bad(f"uploads[{slug!r}].status={status!r} is not one of {_STATES}")
-        if status == INTENT_UPLOADED and not rec.get("youtube_id"):
-            raise bad(f"uploads[{slug!r}] is uploaded but has no youtube_id")
+        if status in (INTENT_UPLOADED, INTENT_PROCESSING, INTENT_REJECTED)                 and not rec.get("youtube_id"):
+            raise bad(f"uploads[{slug!r}] is {status} but has no youtube_id")
     last = state.get("last")
     if last is not None and not isinstance(last, dict):
         raise bad("last must be a JSON object")
@@ -277,22 +282,32 @@ def build_weekly_long() -> dict | None:
             _lp_bad = _lp_violations(script)
             if _lp_bad:
                 raise ValueError(f"generated content is not English-only: {_lp_bad[0][0]}: {_lp_bad[0][1]!r}")
-        # Quality report (Phase 7): read-only; failure never fails the build.
+        # Quality evaluation failure is an explicit failed build, not a warning.
         try:
             from .quality_engine import evaluate_video as _q_eval
-            from .quality_engine.evaluator import begin_quality_build as _q_begin
+            from .quality_engine.evaluator import begin_quality_build as _q_begin, record_quality_failure
             _q_begin(vdir)  # fresh generation token; stale report removed
             _q_eval(vdir, fmt="longform", video=out)
         except Exception as _qexc:  # noqa: BLE001
+            try:
+                record_quality_failure(vdir, _qexc, "longform")
+            except Exception:
+                pass
             print(f"[quality] report failed ({type(_qexc).__name__}): {_qexc}")
+            raise RuntimeError(
+                f"quality evaluation failed; long build is not publishable: "
+                f"{type(_qexc).__name__}: {_qexc}") from _qexc
         with timings.stage("long_ready_copy"):
             dest = READY / "long" / slug
             dest.mkdir(parents=True, exist_ok=True)
             shutil.copy(out, dest / out.name)
             _qrep = vdir / "quality_report.json"
+            _qidentity = vdir / "quality_identity.json"
             _qgen = vdir / ".quality_generation"
             if _qrep.is_file():
                 shutil.copy(_qrep, dest / "quality_report.json")
+            if _qidentity.is_file():
+                shutil.copy(_qidentity, dest / "quality_identity.json")
             if _qgen.is_file():
                 shutil.copy(_qgen, dest / ".quality_generation")
         # Checkpoint served its purpose; a finished build leaves nothing
@@ -311,8 +326,11 @@ def build_weekly_long() -> dict | None:
             "ready_dir": str(dest),
             "timings": timings.as_dict(),
         }
-        (dest / "meta.json").write_text(
-            json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        from . import job_identity
+        target = schedule_clock.next_long_target_date()
+        job_identity.apply_identity(meta, pipeline="longform", target_date=target,
+                                    destinations=["youtube"], video=out, vdir=vdir)
+        state_io.atomic_write_json(dest / "meta.json", meta, backup=True)
     except BaseException:
         _write_timings(VIDEOS / "long-build-timings.json", timings)
         raise
@@ -342,11 +360,21 @@ def _ready_video(meta: dict, base: Path, slug: str) -> Path:
         f"folder={base.name}): {why}. Nothing was uploaded and the folder was kept.")
 
 def _write_receipt(base: Path, receipt: dict) -> None:
-    """Copy of the YouTube id next to the video, in case the state write fails."""
+    """Write the YouTube id receipt; never overwrite a different receipt."""
+    target = Path(base) / "upload_receipt.json"
+    existing = None
     try:
-        _atomic_write_json(Path(base) / "upload_receipt.json", receipt)
-    except LongStateError as exc:
-        print(f"[long] could not write upload receipt: {exc}")
+        existing = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        existing = None
+    if isinstance(existing, dict) and existing.get("youtube_id")             and str(existing.get("youtube_id")) != str(receipt.get("youtube_id")):
+        raise LongStateError(
+            "refusing to overwrite a different upload receipt in "
+            f"{Path(base).name}: existing={existing.get('youtube_id')} new={receipt.get('youtube_id')}")
+    try:
+        state_io.atomic_write_json(target, receipt, backup=True)
+    except OSError as exc:
+        raise LongStateError(f"could not write upload receipt: {exc}") from exc
 
 def _read_receipt(ready_dir) -> dict | None:
     if not ready_dir:
@@ -360,17 +388,46 @@ def _read_receipt(ready_dir) -> dict | None:
         return data
     return None
 
-def _lookup_recent_upload(title: str, day: str = "") -> str | None:
-    """Read-only: an upload with this exact title and this day on our channel.
+def _video_duration_for(video) -> float | None:
+    if not video:
+        return None
+    try:
+        from . import render_engine
+        info = render_engine.probe_media(Path(video))
+        if info and float(info.get("duration") or 0) > 0:
+            return float(info["duration"])
+    except Exception:
+        return None
+    return None
 
-    This only lists recent uploads of the authenticated channel. It never
-    uploads, edits or deletes anything. A title without a day is not enough,
-    so nothing is returned for it.
+
+def _lookup_strong_upload(title: str, day: str = "", video=None,
+                          privacy: str | None = None) -> str | None:
+    """Strong metadata match: exact title + day + duration (+ privacy)."""
+    from . import youtube
+    if not title or not day:
+        return None
+    duration = _video_duration_for(video)
+    if duration is None:
+        return None
+    try:
+        return youtube.find_uploaded_match(
+            title, day=day, duration_seconds=duration, privacy=privacy)
+    except Exception:
+        return None
+
+
+def _lookup_recent_upload(title: str, day: str = "") -> str | None:
+    """Read-only hint: an upload with this exact title and this day.
+
+    A title without a day is not enough, and a title match alone is never
+    treated as proof; callers record it for manual review.
     """
     from . import youtube
     if not title or not day:
         return None
     return youtube.find_recent_upload(title, day=day)
+
 
 def _apply_upload(state: dict, rec: dict, timings=None) -> None:
     """Mark one upload in the state: day, last id and (if known) timings."""
@@ -429,6 +486,36 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
             _apply_upload(state, rec)
             changed = True
             continue
+        if status == INTENT_PROCESSING and rec.get("youtube_id"):
+            from . import youtube
+            vid_p = str(rec["youtube_id"])
+            try:
+                vr = youtube.verify_publication(vid_p, expected_privacy=config.yt_privacy())
+            except youtube.YouTubePublicationError as exc:
+                rec.update({"status": INTENT_REJECTED, "error": str(exc)[:300]})
+                blocked.add(str(slug))
+                changed = True
+                continue
+            except Exception as exc:  # noqa: BLE001
+                print(f"[long] verify failed for {slug} ({type(exc).__name__}); still processing")
+                blocked.add(str(slug))
+                continue
+            if str(getattr(vr, "status", "confirmed")) == "confirmed":
+                rec.update({"status": INTENT_UPLOADED, "youtube_id": vid_p,
+                            "receipt_at": rec.get("receipt_at") or _now_str()})
+                rec.pop("error", None)
+                _apply_upload(state, rec)
+                changed = True
+                resolved.append({"youtube_id": vid_p, "title": rec.get("title"),
+                                 "reconciled": True})
+                if rec.get("ready_dir"):
+                    pending_clean.append((Path(rec["ready_dir"]), str(slug)))
+            else:
+                blocked.add(str(slug))
+            continue
+        if status == INTENT_REJECTED:
+            blocked.add(str(slug))
+            continue
         if status not in (INTENT_PENDING, INTENT_UNKNOWN):
             continue
         receipt = _read_receipt(rec.get("ready_dir")) or {}
@@ -459,6 +546,27 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
             print(f"[long] upload lookup failed for {slug} "
                   f"({type(exc).__name__}); manual reconciliation needed")
             match = None
+        strong = None
+        try:
+            base_dir = Path(rec["ready_dir"]) if rec.get("ready_dir") else None
+            video = _ready_video_or_none(base_dir, str(slug)) if base_dir else None
+            strong = _lookup_strong_upload(
+                str(rec.get("title") or ""), str(rec.get("day") or ""), video=video)
+        except Exception:  # noqa: BLE001
+            strong = None
+        if strong:
+            rec.update({"status": INTENT_UPLOADED, "youtube_id": str(strong),
+                        "reconciled": True, "reconciled_by": "metadata_match"})
+            rec.pop("error", None)
+            rec.pop("title_match", None)
+            _apply_upload(state, rec)
+            changed = True
+            resolved.append({"youtube_id": str(strong), "title": rec.get("title"),
+                             "reconciled": True})
+            if rec.get("ready_dir"):
+                pending_clean.append((Path(rec["ready_dir"]), str(slug)))
+            print(f"[long] reconciled {slug} with {strong} (title+day+duration match)")
+            continue
         rec["status"] = INTENT_UNKNOWN
         blocked.add(str(slug))
         changed = True
@@ -479,11 +587,13 @@ def _reconcile_intents(state: dict, state_file: Path) -> tuple[set[str], list[di
 def _assert_quality_gate(base, slug) -> None:
     """Run the Phase 7 publishing gate against the ready folder.
 
-    The gate is off by default, so this is a no-op in normal runs. When
-    QUALITY_GATE is on, the ready-folder report must be structurally
-    valid and bound to this profile, slug and exact file fingerprint;
-    anything else blocks before any intent is written. Report files are
-    read as-is; nothing is rewritten.
+    The gate is fail-closed and on by default: an unset or empty
+    QUALITY_GATE keeps it on, and only explicit 0/false/no/off turns it
+    off. An invalid value raises QualityGateError. When the gate is on,
+    the ready-folder report must be structurally valid and bound to this
+    profile, slug and exact file fingerprint; anything else blocks before
+    any intent is written. Report files are read as-is; nothing is
+    rewritten.
     """
     from .quality_engine.evaluator import artifact_fingerprint, read_generation
     from .quality_engine.gate import QualityGateError, check_report_file
@@ -520,13 +630,24 @@ def _ready_video_or_none(base, slug):
     return found[0] if len(found) == 1 else None
 
 
+def _verify_long_id(video_id: str, privacy: str) -> tuple[str, str]:
+    from . import youtube
+    try:
+        vr = youtube.verify_publication(str(video_id), expected_privacy=privacy)
+    except youtube.YouTubePublicationError as exc:
+        return "rejected", str(exc)
+    except Exception as exc:  # noqa: BLE001
+        return "processing", f"verification pending: {type(exc).__name__}: {exc}"[:200]
+    return str(getattr(vr, "status", "confirmed")), ""
+
+
 def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None,
                       state: dict | None = None, timings=None) -> dict:
-    """Upload one ready long video at most once.
+    """Upload one ready long video at most once, and only after confirmation.
 
-    Order: validate files -> write intent -> upload -> write receipt -> update
-    state -> delete files. A failure in any step keeps the files and never
-    allows a blind second upload.
+    Order: validate gate/files -> write intent -> upload -> save id/receipt ->
+    verify processing/publication -> mark uploaded -> clean files. A rejected
+    or unknown outcome keeps every file and never allows a blind second upload.
     """
     from . import youtube
     state_file = state_path_resolved(state_file)
@@ -547,21 +668,31 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
     if state is None:
         state = _load_long_state(state_file)
     rec = (state.get("uploads") or {}).get(slug)
+    privacy = config.yt_privacy()
 
     if rec and rec.get("status") == INTENT_UPLOADED and rec.get("youtube_id"):
-        # Already uploaded. Reconcile only, never a second upload.
         _apply_upload(state, rec, timings)
         _save_long_state(state_file, state)
         _write_meta_timings(base, timings)
         print(f"[long] already uploaded: {rec['youtube_id']} (no second upload)")
         _clean_ready(base, slug)
         return {"youtube_id": rec["youtube_id"], "title": title, "reconciled": True}
-    # A receipt from an earlier run is proof that this folder was uploaded.
-    # Reconcile it instead of sending the video a second time, even when the
-    # state file lost the record.
+
     receipt = _read_receipt(base)
     if receipt and receipt.get("youtube_id"):
         vid = str(receipt["youtube_id"])
+        if str(receipt.get("status") or "confirmed") == "processing":
+            vstatus, why = _verify_long_id(vid, privacy)
+            if vstatus == "rejected":
+                record = dict(rec) if isinstance(rec, dict) else {}
+                record.update({"slug": slug, "title": title, "youtube_id": vid,
+                               "status": INTENT_REJECTED, "error": why[:300]})
+                state.setdefault("uploads", {})[slug] = record
+                _save_long_state(state_file, state)
+                raise LongVideoError(f"long video {slug} was rejected by YouTube: {why}")
+            if vstatus != "confirmed":
+                raise UploadUnknownError(
+                    f"long video {slug} is still processing on YouTube ({why}); try again later")
         record = dict(rec) if isinstance(rec, dict) else {}
         record.update({"slug": slug, "title": title, "status": INTENT_UPLOADED,
                        "youtube_id": vid,
@@ -573,34 +704,126 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
         record.setdefault("ready_dir", str(base))
         state.setdefault("uploads", {})[slug] = record
         _apply_upload(state, record, timings)
-        # State first: a failed write must leave the mp4 and receipt in place.
         _save_long_state(state_file, state)
         _write_meta_timings(base, timings)
         print(f"[long] receipt found for {slug}: {vid} (no new upload)")
         _clean_ready(base, slug)
         return {"youtube_id": vid, "title": title, "reconciled": True}
+
+    if rec and rec.get("status") == INTENT_PROCESSING and rec.get("youtube_id"):
+        vid = str(rec["youtube_id"])
+        vstatus, why = _verify_long_id(vid, privacy)
+        if vstatus == "confirmed":
+            rec.update({"status": INTENT_UPLOADED, "receipt_at": rec.get("receipt_at") or _now_str()})
+            rec.pop("error", None)
+            state["uploads"][slug] = rec
+            _apply_upload(state, rec, timings)
+            _save_long_state(state_file, state)
+            _write_receipt(base, {"slug": slug, "youtube_id": vid, "title": title,
+                                  "day": rec.get("day"), "receipt_at": rec["receipt_at"],
+                                  "status": "confirmed"})
+            _clean_ready(base, slug)
+            return {"youtube_id": vid, "title": title, "reconciled": True}
+        if vstatus == "rejected":
+            rec.update({"status": INTENT_REJECTED, "error": why[:300]})
+            state["uploads"][slug] = rec
+            _save_long_state(state_file, state)
+            raise LongVideoError(f"long video {slug} was rejected by YouTube: {why}")
+        raise UploadUnknownError(
+            f"long video {slug} publication is still processing on YouTube ({why})")
+
+    if rec and rec.get("status") == INTENT_REJECTED:
+        raise LongVideoError(
+            f"long video {slug} was rejected by YouTube and needs manual action; "
+            "no new upload will be sent")
+
     if rec and rec.get("status") in (INTENT_PENDING, INTENT_UNKNOWN):
+        if rec.get("youtube_id"):
+            rec_pending_id = str(rec["youtube_id"])
+            vstatus, why = _verify_long_id(rec_pending_id, privacy)
+            if vstatus == "confirmed":
+                rec.update({"status": INTENT_UPLOADED, "youtube_id": rec_pending_id})
+                state["uploads"][slug] = rec
+                _apply_upload(state, rec, timings)
+                _save_long_state(state_file, state)
+                _write_receipt(base, {"slug": slug, "youtube_id": rec_pending_id,
+                                      "title": title, "day": rec.get("day"),
+                                      "receipt_at": _now_str(), "status": "confirmed"})
+                _clean_ready(base, slug)
+                return {"youtube_id": rec_pending_id, "title": title, "reconciled": True}
+            raise UploadUnknownError(
+                f"long video {slug} has an unresolved upload intent "
+                f"(status={rec.get('status')}); verification: {why}")
+        video_path = None
+        try:
+            video_path = _ready_video_or_none(base, slug)
+        except Exception:
+            video_path = None
+        match = None
+        try:
+            match = _lookup_strong_upload(
+                title, str(rec.get("day") or ""), video=video_path, privacy=privacy)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[long] upload lookup failed for {slug} ({type(exc).__name__}); "
+                  "manual reconciliation needed")
+        if match:
+            rec.update({"status": INTENT_UPLOADED, "youtube_id": str(match),
+                        "reconciled": True, "reconciled_by": "metadata_match"})
+            rec.pop("error", None)
+            state["uploads"][slug] = rec
+            _apply_upload(state, rec, timings)
+            _save_long_state(state_file, state)
+            _write_receipt(base, {"slug": slug, "youtube_id": str(match),
+                                  "title": title, "day": rec.get("day"),
+                                  "receipt_at": _now_str(), "status": "confirmed"})
+            _clean_ready(base, slug)
+            return {"youtube_id": str(match), "title": title, "reconciled": True}
         raise UploadUnknownError(
             f"long video {slug} has an unresolved upload intent "
             f"(status={rec.get('status')}). No new upload. Check the channel and the "
             f"receipt, then set uploads[{slug}].status to uploaded in {state_file.name}.")
 
-    _assert_quality_gate(base, slug)  # Quality gate: blocks before intent/upload when on
+    _assert_quality_gate(base, slug)
     video = _ready_video(meta, base, slug)
     now = datetime.now()
+    _assert_quality_gate(base, slug)
+    video = _ready_video(meta, base, slug)
+    now = datetime.now()
+    target_day = str(meta.get("target_date") or now.date().isoformat())[:10]
     intent = {"slug": slug, "title": title, "video": str(video),
               "ready_dir": str(base), "status": INTENT_PENDING,
-              "day": now.date().isoformat(), "intent_at": _now_str(),
+              "day": target_day, "intent_at": _now_str(),
+              "video_id": meta.get("video_id") or slug,
+              "generation_id": meta.get("generation_id"),
+              "scheduled_job_id": meta.get("scheduled_job_id"),
               "youtube_id": None}
     state.setdefault("uploads", {})[slug] = intent
-    # Intent first: if this write fails, nothing is uploaded.
     _save_long_state(state_file, state)
 
     started = time.perf_counter()
     try:
-        vid = youtube.upload(
+        result = youtube.upload(
             video, title, (meta.get("hook") or "") + "\n\nMade with free tools.",
-            meta.get("tags") or [], privacy=config.yt_privacy())
+            meta.get("tags") or [], privacy=privacy)
+    except youtube.YouTubePublicationError as exc:
+        _record(timings, "long_upload", "failed", time.perf_counter() - started, error=exc)
+        got = getattr(exc, "video_id", None)
+        intent.update({"status": INTENT_REJECTED if got else INTENT_UNKNOWN,
+                       "youtube_id": str(got) if got else None,
+                       "error": f"{type(exc).__name__}: {exc}"[:300]})
+        state["uploads"][slug] = intent
+        if got:
+            try:
+                _write_receipt(base, {"slug": slug, "youtube_id": str(got), "title": title,
+                                      "day": target_day, "receipt_at": _now_str(),
+                                      "status": "rejected"})
+            except LongStateError as rec_exc:
+                print(f"[long] could not write rejected receipt: {rec_exc}")
+        try:
+            _save_long_state(state_file, state)
+        except LongStateError as save_exc:
+            print(f"[long] could not store rejected upload: {save_exc}")
+        raise
     except BaseException as exc:
         _record(timings, "long_upload", "failed", time.perf_counter() - started, error=exc)
         intent.update({"status": INTENT_UNKNOWN,
@@ -613,11 +836,26 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
         print(f"[long] upload result unknown for {slug} ({type(exc).__name__}); "
               "next run will not re-upload it without a receipt")
         raise
+    vid = str(getattr(result, "video_id", result))
+    rstatus = str(getattr(result, "status", "confirmed"))
+    receipt_status = "confirmed" if rstatus == "confirmed" else "processing"
+    receipt = {"slug": slug, "youtube_id": vid, "title": title,
+               "day": target_day, "receipt_at": _now_str(), "status": receipt_status}
+    if rstatus != "confirmed":
+        _record(timings, "long_upload", "pending", time.perf_counter() - started)
+        intent.update({"status": INTENT_PROCESSING, "youtube_id": vid,
+                       "receipt_at": receipt["receipt_at"]})
+        intent.pop("error", None)
+        state["uploads"][slug] = intent
+        try:
+            _save_long_state(state_file, state)
+            _write_receipt(base, receipt)
+        except LongStateError as save_exc:
+            print(f"[long] could not store processing state: {save_exc}")
+        print(f"[long] upload accepted; processing pending for {vid} (files kept)")
+        return {"youtube_id": vid, "title": title, "status": "processing"}
     _record(timings, "long_upload", "ok", time.perf_counter() - started)
-
-    receipt = {"slug": slug, "youtube_id": str(vid), "title": title,
-               "day": now.date().isoformat(), "receipt_at": _now_str()}
-    intent.update({"status": INTENT_UPLOADED, "youtube_id": str(vid),
+    intent.update({"status": INTENT_UPLOADED, "youtube_id": vid,
                    "receipt_at": receipt["receipt_at"]})
     intent.pop("error", None)
     state["uploads"][slug] = intent
@@ -625,17 +863,16 @@ def _upload_long_meta(meta: dict, state_file=None, ready_dir: Path | None = None
     try:
         _save_long_state(state_file, state)
     except LongStateError:
-        # YouTube has the video, the state does not. Keep a receipt next to the
-        # file so the next run can reconcile without uploading again.
         _write_receipt(base, receipt)
         _write_meta_timings(base, timings)
         print("[long] uploaded, but the state write failed; receipt kept in the ready folder")
         raise
     _write_receipt(base, receipt)
     _write_meta_timings(base, timings)
-    print(f"[long] uploaded: {vid}")
+    print(f"[long] uploaded and confirmed: {vid}")
     _clean_ready(base, slug)
-    return {"youtube_id": str(vid), "title": title}
+    return {"youtube_id": vid, "title": title}
+
 
 def state_path_resolved(state_file=None):
     return Path(state_file) if state_file else (ROOT / "long_state.json")
@@ -647,57 +884,133 @@ def _pending_ready_longs() -> list[Path]:
         return []
     return sorted(base.glob("*/meta.json"))
 
-def maybe_long(state_path: Path | None = None) -> dict | None:
-    """Scheduler catchup se: aaj Wednesday hai aur is hafte ek bhi long nahi hua to ek long upload karo."""
+def _now_ist():
+    return schedule_clock.now_ist()
+
+
+def _log_skipped_long(entries: list[dict]) -> None:
+    """Write a visible, non-destructive skip report for uneligible ready longs."""
+    if not entries:
+        return
+    base = READY / "long"
+    try:
+        state_io.atomic_write_json(base / "_SKIPPED.json",
+                                   {"checked_at": _now_str(), "skipped": entries},
+                                   backup=True)
+    except OSError as exc:
+        print(f"[long] could not write skip report: {exc}")
+
+
+def publish_ready_long(state_path: Path | None = None) -> dict | None:
+    """Publish only eligible ready long-form videos for today's IST slot.
+
+    Runs on Wednesday 17:00 IST only. Never builds a video. Every video must
+    carry a valid identity whose target_date is today and whose job id is
+    long-YYYY-MM-DD. Any other ready folder stays on disk and is reported.
+    """
+    from . import job_identity
     state_file = state_path_resolved(state_path)
-    # Corrupt state stops here, before any build or upload.
     state = _load_long_state(state_file)
     blocked, resolved = _reconcile_intents(state, state_file)
-    # Pehle pichle pending ready longs upload karo - build ho chuka tha,
-    # bas upload fail hua tha. Naya build tabhi jab koi pending na ho.
-    pendings = _pending_ready_longs()
-    for meta_path in pendings:
+    now = _now_ist()
+    today = schedule_clock.today_ist(now)
+    skipped: list[dict] = []
+    if schedule_clock.cron_matches_ist(today, schedule_clock.LONG_WEEKDAY) is False:
+        for meta_path in _pending_ready_longs():
+            skipped.append({"slug": meta_path.parent.name,
+                            "reason": f"today is {today.isoformat()}, not Wednesday"})
+        _log_skipped_long(skipped)
+        if resolved:
+            return resolved[-1]
+        print("[long] not Wednesday IST; no long publish")
+        return None
+    published = None
+    for meta_path in _pending_ready_longs():
         slug = meta_path.parent.name
         if slug in blocked:
             print(f"[long] {slug} has an unresolved upload intent; manual reconciliation needed")
+            skipped.append({"slug": slug, "reason": "unresolved upload intent"})
             continue
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             print(f"[long] ready meta unreadable ({slug}): {type(exc).__name__}; kept for review")
+            skipped.append({"slug": slug, "reason": "ready meta unreadable"})
+            continue
+        ok, errors = job_identity.is_eligible(
+            meta, pipeline="longform", now=now, platforms=["youtube"])
+        if not ok:
+            reason = "; ".join(errors)
+            print(f"[long] {slug} not eligible for {today.isoformat()}: {reason}; files kept")
+            skipped.append({"slug": slug, "reason": reason})
             continue
         try:
             res = _upload_long_meta(meta, state_file, ready_dir=meta_path.parent, state=state)
-            print(f"[long] pending ready upload ho gaya: {res.get('youtube_id')}")
-            return res
+            print(f"[long] published ready video: {res.get('youtube_id')} ({slug})")
+            published = res
+            break
         except UploadUnknownError as exc:
             print(f"[long] {exc}")
             blocked.add(slug)
+            skipped.append({"slug": slug, "reason": str(exc)[:200]})
         except LongVideoError as exc:
             print(f"[long] pending {slug} blocked: {exc}")
+            skipped.append({"slug": slug, "reason": str(exc)[:200]})
         except Exception as exc:  # noqa: BLE001
             print(f"[long] pending ready upload fail ({slug}): {exc}")
-    if pendings:
-        # Upload fail ho raha hai - naya ghanton ka build mat karo, agle run retry
-        return None
+            skipped.append({"slug": slug, "reason": f"{type(exc).__name__}: {exc}"[:200]})
+    _log_skipped_long(skipped)
+    if published is not None:
+        return published
     if resolved:
-        # An older upload was proven from its receipt; nothing new was sent.
         return resolved[-1]
-    today = datetime.now().date()
-    if today.weekday() not in _long_days():
+    return None
+
+
+def build_ready_long(state_path: Path | None = None) -> dict | None:
+    """Build one long-form video for the next Wednesday; never upload it.
+
+    Allowed on Tuesday IST only. The build is expensive, so an existing
+    ready long-form or an existing upload for this week blocks a new build.
+    """
+    state_file = state_path_resolved(state_path)
+    state = _load_long_state(state_file)
+    _reconcile_intents(state, state_file)
+    now = _now_ist()
+    today = schedule_clock.today_ist(now)
+    if today.weekday() != 1:
+        print(f"[long] build skipped: today {today.isoformat()} is not Tuesday IST")
         return None
-    # is hafte kitne long hue (Mon-Sun)
+    if _pending_ready_longs():
+        print("[long] build skipped: a ready long-form video already exists")
+        return None
     monday = today - __import__("datetime").timedelta(days=today.weekday())
-    hist = [datetime.strptime(d[:10], "%Y-%m-%d").date()
-            for d in (state.get("uploaded_days") or [])]
-    this_week = [d for d in hist if monday <= d <= today]
-    if len(this_week) >= 1 or today.isoformat() in state.get("uploaded_days", []):
+    hist = []
+    for raw in (state.get("uploaded_days") or []):
+        try:
+            hist.append(datetime.strptime(str(raw)[:10], "%Y-%m-%d").date())
+        except ValueError:
+            continue
+    if any(monday <= d <= today + __import__("datetime").timedelta(days=2) for d in hist):
+        print("[long] build skipped: this week already has a long-form upload")
         return None
-    print("[long] aaj long video ka din hai, ban raha hai...")
+    print("[long] Tuesday IST: building long-form for Wednesday...")
     meta = build_weekly_long()
     if not meta or meta.get("pending"):
         return None
-    return _upload_long_meta(meta, state_file, state=state)
+    return meta
+
+
+def maybe_long(state_path: Path | None = None,
+               build: bool = False) -> dict | None:
+    """Compatibility entry point: publish today's long-form, never build by default.
+
+    Kept because older callers and tests use maybe_long(). New workflows use
+    publish_ready_long() on Wednesday and build_ready_long() on Tuesday.
+    """
+    if build:
+        return build_ready_long(state_path)
+    return publish_ready_long(state_path)
 
 
 # ------------------------------------------------------------------ wrappers
@@ -739,6 +1052,14 @@ def main(argv=None) -> int:
         meta = build_weekly_long()
         print("LONG RESULT:", json.dumps(meta or {"pending": True}, ensure_ascii=False))
 
+        return 0
+    if cmd == "build-ready":
+        res = build_ready_long()
+        print("LONG BUILD:", json.dumps(res, ensure_ascii=False) if res else "no build")
+        return 0
+    if cmd == "publish-ready":
+        res = publish_ready_long()
+        print("LONG PUBLISH:", json.dumps(res, ensure_ascii=False) if res else "no publish")
         return 0
     if cmd == "daily":
         res = maybe_long()

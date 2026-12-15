@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import render_engine
-from .checks import fail, ok, skip, warn
+from .checks import CRITICAL, fail, ok, skip, warn
 
 CATEGORY = "video"
 TEMP_SUFFIXES = (".tmp", ".part", ".temp")
@@ -56,10 +56,11 @@ def check_video(video_path, profile, planned_duration=None, probe_fn=None) -> li
     except Exception:  # noqa: BLE001 - a probe error is a finding
         info = None
     if not info:
-        out.append(skip("video.probe", CATEGORY,
-                        "ffprobe could not read the artifact (missing tool or corrupt file); "
-                        "dimensions, codec, fps and duration were not evaluated",
-                        ref=ref))
+        out.append(fail("video.probe", CATEGORY,
+                        "ffprobe could not read the artifact; publication is blocked",
+                        expected="readable mp4 probe result", actual=None, ref=ref,
+                        severity=CRITICAL,
+                        action="Fix the artifact/tool and re-run the quality evaluation."))
         return out
 
     width, height = int(info.get("width") or 0), int(info.get("height") or 0)
@@ -106,7 +107,6 @@ def check_video(video_path, profile, planned_duration=None, probe_fn=None) -> li
         if spec.name == "longform":
             # Strict 2-5 minute publication rule: final encoded duration
             # outside 120-300s is a critical failure and blocks publish.
-            from .checks import CRITICAL
             if not (spec.min_seconds <= duration <= spec.max_seconds):
                 out.append(fail("video.duration_window", CATEGORY,
                                 "long-form duration is outside the strict 120-300s window",

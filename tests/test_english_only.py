@@ -1,9 +1,11 @@
 """Strict English-only enforcement across Shorts and Long-form."""
 from __future__ import annotations
 
+import hashlib
 import pytest
 
 from autopost import config, dm_pipeline, language_policy as lp, llm, long_video, voice, voice_engine
+from autopost.longform import director as long_director
 from autopost.quality_engine.gate import QualityGateError, assert_publishable
 
 
@@ -13,7 +15,8 @@ def _valid_meta():
         "evaluator_version": "1", "overall_status": "PASS",
         "checks": [{"check_id": "x", "status": "pass", "severity": "informational"}],
         "critical_failures": [],
-        "metadata": {"artifact_fingerprint": "fp", "build_generation": "gen"},
+        "metadata": {"artifact_fingerprint": "fp",
+                     "build_generation_sha256": hashlib.sha256(b"gen").hexdigest()},
     }
 
 
@@ -84,13 +87,22 @@ def test_llm_system_prompt_is_english_only():
     assert "Hinglish text-on-screen" not in llm.PROMPT_TEMPLATE
 
 
+def test_longform_generation_prompt_is_english_only():
+    prompt = long_director.en_prompt(long_director.CHAPTER_PROMPT)
+    assert "IN ENGLISH" in prompt
+    assert "HINDI" not in prompt.upper()
+    assert "Devanagari" not in prompt
+    assert not lp.find_non_english(prompt)
+    assert "Do not add emotion tags" in prompt
+
+
 def test_gate_rejects_non_english_metadata_when_on():
     report = _valid_meta()
     report["metadata"]["caption"] = "यह कैप्शन है।"
     with pytest.raises(QualityGateError, match="not English-only"):
         assert_publishable(report, env={"QUALITY_GATE": "1"}, **FULL)
     # Gate off: unchanged behaviour (returns, validates nothing).
-    assert assert_publishable(report, env={}, **FULL) is None
+    assert assert_publishable(report, env={"QUALITY_GATE": "0"}, **FULL) is None
 
 
 def test_long_fallback_script_is_english_only(offline_long=None, monkeypatch=None):

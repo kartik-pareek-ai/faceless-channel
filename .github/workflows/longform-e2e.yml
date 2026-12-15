@@ -137,6 +137,58 @@ jobs:
           sys.exit(0 if ok else 1)
           PY
 
+      - name: Write quality summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          summary = Path(__import__("os").environ["GITHUB_STEP_SUMMARY"])
+          reports = sorted(Path("ready/long").glob("*/quality_report.json"))
+          if not reports:
+              summary.write_text(
+                  "## Long-form quality report\n\nNo quality report was produced.\n",
+                  encoding="utf-8")
+              raise SystemExit(0)
+          report_path = reports[-1]
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          counts = report.get("counts") or {}
+          metadata = report.get("metadata") or {}
+          lines = [
+              "## Long-form quality report",
+              "",
+              f"- **Overall:** {report.get('overall_status', 'unknown')}",
+              f"- **Profile:** {report.get('profile', 'unknown')}",
+              f"- **Video ID:** `{report.get('video_id', 'unknown')}`",
+              f"- **Checks:** {counts.get('pass', 0)} pass, "
+              f"{counts.get('fail', 0)} fail, {counts.get('warning', 0)} warning, "
+              f"{counts.get('skipped', 0)} skipped",
+              f"- **Artifact fingerprint (SHA-256):** "
+              f"`{metadata.get('artifact_fingerprint') or 'unavailable'}`",
+              f"- **Generation identity digest:** "
+              f"`{metadata.get('build_generation_sha256') or 'unavailable'}`",
+              "",
+              "### Failures, warnings, and skipped checks",
+              "",
+          ]
+          findings = [
+              row for row in report.get("checks") or []
+              if row.get("status") in {"fail", "warning", "skipped"}
+          ]
+          if findings:
+              lines.extend(
+                  f"- **{row.get('status', 'unknown').upper()}** "
+                  f"`{row.get('check_id', 'unknown')}` "
+                  f"({row.get('reference', 'unspecified')}): "
+                  f"{row.get('message', 'no details')}"
+                  + (f" — {row['action']}" if row.get("action") else "")
+                  for row in findings)
+          else:
+              lines.append("- None")
+          summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
       - name: Long-form artifact
         if: always()
         uses: actions/upload-artifact@v4
@@ -146,6 +198,7 @@ jobs:
             ready/long/*/*.mp4
             ready/long/*/meta.json
             ready/long/*/quality_report.json
+            ready/long/*/quality_identity.json
             docmachine/videos/*/script.json
             docmachine/videos/long-build-timings.json
           retention-days: 7

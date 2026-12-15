@@ -1,0 +1,139 @@
+name: Long-form build (Tuesday, no upload)
+
+# Separate Long-form build slot: Tuesday 17:00 IST (11:30 UTC Tuesday).
+# Builds one Wednesday-targeted Long-form into ready/long and saves it in the
+# dedicated Long-form cache namespace (faceless-longform-), never the Daily
+# Shorts buffer cache. It never uploads or publishes. Publication runs in
+# longform-publish.yml on Wednesday 17:00 IST. Manual dispatch is allowed; the
+# Python code still refuses to build on any day except Tuesday IST.
+
+on:
+  schedule:
+    - cron: "30 11 * * 2"   # Tuesday 17:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: longform-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}
+      HF_HOME: ${{ github.workspace }}/.cache/huggingface
+      DHVANI_MODEL_DIR: ${{ github.workspace }}/cache/dhvani_repo
+      QUALITY_GATE: "1"
+      YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Restore Long-form state (dedicated cache)
+        uses: actions/cache/restore@v4
+        with:
+          # Only Long-form artifacts: ready video/meta/quality files, long
+          # state, and Long-form topic history. Shorts state is never touched.
+          path: |
+            ready/long
+            long_state.json
+            topics_used_long.txt
+          key: faceless-longform-${{ github.run_id }}
+          restore-keys: |
+            faceless-longform-
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            cloud/requirements-edge.txt
+            cloud/requirements-cloud.txt
+            tts_engine/requirements.txt
+
+      - name: CPU torch install (Dhvani / Kitten ke liye)
+        if: vars.VOICE_ENGINE == 'dhvani'
+        run: |
+          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r tts_engine/requirements.txt
+
+      - name: Install Python deps (edge-tts mode)
+        run: pip install -r cloud/requirements-edge.txt
+
+      - name: Install Python deps (Dhvani/Kitten voice deps)
+        if: vars.VOICE_ENGINE == 'dhvani'
+        run: pip install -r cloud/requirements-cloud.txt
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: docmachine/studio/package-lock.json
+
+      - name: Dhvani + Kitten cache
+        if: vars.VOICE_ENGINE == 'dhvani'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ github.workspace }}/cache/dhvani_repo
+            ${{ github.workspace }}/.cache/huggingface
+          key: dhvani-gh-v1-${{ runner.os }}-${{ hashFiles('cloud/requirements-cloud.txt') }}
+          restore-keys: |
+            dhvani-gh-v1-${{ runner.os }}-
+
+      - name: Install ffmpeg + Chromium deps
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
+
+      - name: Write secrets (runner only, never in repo)
+        env:
+          ENV_FILE: ${{ secrets.FACELESS_ENV }}
+          YT_TOKEN: ${{ secrets.YT_TOKEN_JSON }}
+          YT_SECRET: ${{ secrets.YT_CLIENT_SECRET_JSON }}
+        run: |
+          printf '%s' "$ENV_FILE" > .env
+          printf '%s' "$YT_TOKEN" > youtube_token.json
+          printf '%s' "$YT_SECRET" > youtube_client_secret.json
+          chmod 600 .env youtube_token.json youtube_client_secret.json
+          grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
+
+      - name: Record run context
+        run: |
+          python - <<'PY'
+          import json, os
+          from autopost import schedule_clock
+          ctx = schedule_clock.run_context()
+          with open(".last-run.json", "w", encoding="utf-8") as fh:
+              json.dump(ctx, fh, indent=2)
+          print(json.dumps(ctx, indent=2))
+          if os.environ.get("GITHUB_STEP_SUMMARY"):
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+                  fh.write("## Long-form build context\n\n```json\n" + json.dumps(ctx, indent=2) + "\n```\n")
+          PY
+
+      - name: Preflight (Long-form, read-only)
+        run: python -m autopost.preflight --pipeline longform --live --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Build Long-form for Wednesday (no upload)
+        run: python -m autopost.long_video build-ready
+
+      - name: Save Long-form state for Wednesday publish
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ready/long
+            long_state.json
+            topics_used_long.txt
+          key: faceless-longform-${{ github.run_id }}

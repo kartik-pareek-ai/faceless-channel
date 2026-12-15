@@ -10,6 +10,8 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
 from autopost import long_video, render_spec
 from autopost.longform import director as long_director
 from autopost.longform import pacing as long_pacing
@@ -32,15 +34,15 @@ def test_exactly_one_daily_shorts_cron_at_5pm_ist():
     assert _crons("longform-e2e.yml") == []  # manual only, no schedule
 
 
-def test_long_form_is_wednesday_only_no_sunday():
+def test_long_form_is_wednesday_only_no_sunday(monkeypatch):
+    monkeypatch.delenv("LONG_DAYS", raising=False)
     assert long_director.long_days() == {2}  # Python weekday 2 = Wednesday
-    import os
-    os.environ["LONG_DAYS"] = "2,6"
-    try:
-        # A stale env must not resurrect Sunday (clamp in long_days).
-        assert long_director.long_days() == {2}
-    finally:
-        del os.environ["LONG_DAYS"]
+    for bad, error in (("2,6", ValueError), ("6", ValueError), ("", ValueError)):
+        monkeypatch.setenv("LONG_DAYS", bad)
+        with pytest.raises(error):
+            long_director.long_days()
+    monkeypatch.setenv("LONG_DAYS", "2")
+    assert long_director.long_days() == {2}
 
 
 def test_long_form_spec_is_strict_120_to_300():
@@ -142,13 +144,10 @@ def test_no_second_weekly_long_form_publish(tmp_path, monkeypatch):
                         lambda: builds.__setitem__("n", builds["n"] + 1))
     assert long_video.maybe_long() is None
     assert builds["n"] == 0
-    # Even with a stale LONG_DAYS=2,6 env, Sunday alone never builds.
-    import os
-    os.environ["LONG_DAYS"] = "2,6"
-    try:
-        assert long_video._long_days() == {2}
-    finally:
-        del os.environ["LONG_DAYS"]
+    # A stale LONG_DAYS=2,6 env is rejected, never clamped to Sunday.
+    monkeypatch.setenv("LONG_DAYS", "2,6")
+    with pytest.raises(ValueError):
+        long_video._long_days()
 
 
 def test_script_entry_point_defines_all_build_names():

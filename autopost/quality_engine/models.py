@@ -90,9 +90,9 @@ class QualityReport:
 
     @property
     def overall(self) -> str:
-        if self.critical_failures:
+        if self.failures:
             return OVERALL_FAIL
-        if self.warnings or self.skipped or any(c.status == FAIL for c in self.checks):
+        if self.warnings or self.skipped:
             return OVERALL_WARN
         return OVERALL_PASS
 

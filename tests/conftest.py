@@ -19,6 +19,8 @@ if str(ROOT) not in sys.path:
 # Defaults that the daily pipeline would normally get from .env.
 os.environ.setdefault("CONTENT_LANGUAGE", "english")
 os.environ.setdefault("VOICE_ENGINE", "edge")
+# Legacy tests run with the gate explicitly off unless they set it themselves.
+os.environ.setdefault("QUALITY_GATE", "0")
 
 
 @pytest.fixture(autouse=True)
@@ -36,10 +38,11 @@ def no_network(monkeypatch):
 def make_ready_video(root: Path, slug: str, posted: dict | None = None,
                      title: str | None = None, folder: str = "ready") -> dict:
     """Create ready/<slug>/ with meta.json and a small fake mp4."""
+    from autopost import job_identity, schedule_clock
     ready = root / folder / slug
     ready.mkdir(parents=True, exist_ok=True)
     video = ready / f"{slug}.mp4"
-    video.write_bytes(b"\x00" * 128)
+    video.write_bytes(bytes(128))
     meta = {
         "slug": slug,
         "title": title or slug.replace("-", " "),
@@ -47,16 +50,24 @@ def make_ready_video(root: Path, slug: str, posted: dict | None = None,
         "posted": posted or {},
         "created": "2026-12-14 00:00:00",
     }
+    job_identity.apply_identity(
+        meta, pipeline="shorts", target_date=schedule_clock.today_ist(),
+        destinations=["youtube", "instagram"], video=video, vdir=ready)
     (ready / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return meta
 
 
+LONG_TEST_NOW_ISO = "2026-12-16T17:00:00+05:30"  # Wednesday IST publish slot
+
+
 def make_ready_long(root: Path, slug: str = "long-one", title: str = "A Long Story") -> dict:
     """Create ready/long/<slug>/ with meta.json and a small fake mp4."""
+    from datetime import date
+    from autopost import job_identity
     folder = root / "ready" / "long" / slug
     folder.mkdir(parents=True, exist_ok=True)
     video = folder / f"{slug}.mp4"
-    video.write_bytes(b"\x00" * 128)
+    video.write_bytes(bytes(128))
     meta = {
         "slug": slug,
         "title": title,
@@ -66,6 +77,9 @@ def make_ready_long(root: Path, slug: str = "long-one", title: str = "A Long Sto
         "ready_dir": str(folder),
         "posted": {},
     }
+    job_identity.apply_identity(
+        meta, pipeline="longform", target_date=date(2026, 12, 16),
+        destinations=["youtube"], video=video, vdir=folder)
     (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return meta
 
@@ -83,6 +97,10 @@ def long_env(tmp_path, monkeypatch):
     monkeypatch.setattr(long_video, "VIDEOS", videos)
     monkeypatch.setattr(long_video, "READY", ready)
     monkeypatch.setenv("YT_PRIVACY", "private")
+    from datetime import datetime
+    from autopost import schedule_clock
+    fixed = datetime.fromisoformat(LONG_TEST_NOW_ISO)
+    monkeypatch.setattr(long_video, "_now_ist", lambda: fixed)
     return tmp_path
 
 

@@ -298,24 +298,52 @@ from evidence, so a label cannot be inflated), missing citations and
 strict mode (RESEARCH_STRICT); visual metadata from Phase 3
 (layouts per format, focus, motion, transitions, icons, repeated
 layouts); audio from Phase 5 sidecars plus measured wav frames
-(duration, silence, clipping risk, words-per-second, sidecar
-agreement); post-render facts from Phase 6 ffprobe (size, dimensions,
-aspect, H.264, fps, duration plan alignment, audio stream). Checks that
-need frame inspection (true text overflow, blank-looking frames,
-pixel-level QA, per-scene LUFS) are reported as skipped or as
-manual-review warnings, never as passes.
+(duration, clipping risk, words-per-second, sidecar agreement and
+in-scene silence gaps); post-render facts from Phase 6 ffprobe (size,
+dimensions, aspect, H.264, fps, duration plan alignment, audio stream).
+With a rendered MP4, FFmpeg samples up to 60 frames at five-second
+intervals, reports pixel metrics, fails near-black sampled frames, and
+warns on uniform frames for review. The final mix is also measured for
+integrated LUFS and true peak. Text-safe margins and text overflow remain
+SKIPPED: pixel sampling cannot distinguish text from decorative art, and
+no OCR or renderer text geometry is configured. These checks require later
+visual review; a skipped check is never represented as a pass.
 
-Status model: PASS (no critical failures, all required checks pass),
-PASS_WITH_WARNINGS (no critical failures, but warnings/skips/major
-fails remain), FAIL (one or more critical failures). There is no
-numeric score; counts per category are in the report. Every result
+Status model: PASS (no failed checks and no warnings/skips),
+PASS_WITH_WARNINGS (no failed checks, but warnings or skipped checks
+remain), FAIL (one or more failed checks, regardless of severity). There
+is no numeric score; counts per category are in the report. Every result
 carries expected/actual values, a scene/chapter/file reference and a
 repair suggestion.
 
-Publishing gate: `QUALITY_GATE=1` makes `assert_publishable` raise
-before upload on a FAIL report. The default is off, so dm_pipeline and
-long_video upload behaviour is unchanged. `YT_PRIVACY=public` and all
-schedules are untouched.
+Publishing gate: fail-closed. Unset/empty `QUALITY_GATE` means ON; only
+explicit `0/false/no/off` turns it off, and any other value raises.
+`assert_publishable` raises before upload on a FAIL, missing or invalid
+report, and the ready files are kept. `YT_PRIVACY=public` is unchanged.
+Long-form and Shorts gate checks share the same rules.
+
+Production reliability (Stages A-G):
+- Schedules use Asia/Kolkata and one Shorts slot (17:00 IST). Long-form is
+  split: `longform-build.yml` on Tuesday builds `ready/long` for Wednesday,
+  `longform-publish.yml` on Wednesday only publishes today's eligible item.
+- Every ready video carries `video_id`, `generation_id`, `pipeline_type`,
+  `target_date`, `scheduled_job_id` and `destinations` (`autopost/job_identity.py`).
+  A video publishes only when all fields match today's IST slot; stale,
+  legacy or wrong-pipeline items are reported in `_QUARANTINE.json` and never
+  deleted.
+- Publishing writes an intent before upload, confirms publication remotely
+  (YouTube processing status/privacy; Instagram caption+timestamp+reel), and
+  records receipts only after confirmation. Unknown outcomes are not retried
+  blindly; rejected/failed states keep files for manual review.
+- State writes use `autopost/state_io.py` (atomic temp file + fsync + backup)
+  and a publish lock. Queue items that `gave_up` or are unconfirmed do not
+  count as done.
+- `autopost/preflight.py` runs read-only checks before expensive generation.
+  `autopost/quality_migration.py` scans/quarantines/revalidates legacy items.
+  `tools/schedule_health.py` fails when today's IST date has no scheduled run.
+- Generation failures in quality evaluation now fail the build explicitly;
+  missing video probes are critical failures. Long-form remains Wednesday-only,
+  YouTube-only, 1920x1080, 120-300s, five chapters, Edge TTS English.
 
 Wiring (final integration review): `dm_pipeline.build`/`resume_build`
 and `long_video` build now run the evaluator after rendering and copy
@@ -334,19 +362,25 @@ artifact fingerprint must match the file being published. PASS with a
 non-pass check, or any critical failure under a non-FAIL status, blocks.
 Each build starts a fresh quality generation: `begin_quality_build`
 writes a new random token to `.quality_generation` first, then removes
-the old report and checks that it is gone. If removal cannot be proved,
-evaluation is skipped and the gate blocks. The evaluator stamps the
-report with `build_generation` and `artifact_fingerprint`; the gate
-requires both, so a stale PASS from an earlier build can never authorize
-a rebuilt file. The fingerprint, profile, video ID and build generation
-are all mandatory when the gate is on: no identity value may be omitted
-or empty, and there is no bypass. A missing, unreadable or mismatched
-file blocks before any platform call (missing readiness file, hashing
-error, missing or mismatched token, or mismatched fingerprint). The
-fingerprint streams the file in 64 KiB chunks (content hash plus size),
-never loading it whole.
+the old report and identity manifest and checks that both are gone. If
+freshness cannot be proved, evaluation is skipped and the gate blocks.
+The report stores the generation token's SHA-256 digest and the complete
+MP4 SHA-256 fingerprint. `quality_identity.json` binds those values to
+the report's SHA-256, video ID and profile; it contains no raw generation
+token or credential. The gate checks this manifest against the report,
+expected build identity and actual upload artifact, so a stale or
+mismatched PASS cannot authorize a different file. The raw generation
+token remains local to the build/ready directories and is excluded from
+the GitHub Actions artifact allowlist.
 
-Limitations: no frame sampling, so visual QA is metadata-only; loudness
-is the final mix's loudnorm (TP=-1.5/LRA=11), not a per-scene
-measurement; ffprobe-less runs skip post-render measurements instead
-of inventing them.
+The LUFS range (-24 to -14 LUFS) and true-peak ceiling (-1 dBFS) are
+recommendations and currently produce warnings when exceeded; an
+integrated `-inf` mix is a critical failure. Narration silence is measured
+per WAV in 100 ms windows at or below -50 dBFS: gaps from 1.5 seconds warn
+and gaps of at least four seconds fail. These thresholds do not replace
+listening review. OCR/text-safe-margin review and human judgement of
+visual composition still require later local Desktop AI review. No
+2-vCPU/8-GB benchmark is claimed; that resource-constrained run remains
+for local hardware testing. When FFmpeg/ffprobe measurements are
+unavailable, affected checks report SKIPPED with a reason rather than
+inventing a pass.

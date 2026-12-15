@@ -6,6 +6,7 @@ missing report before any platform call, and must keep the files.
 from __future__ import annotations
 
 import json
+import hashlib
 
 import pytest
 from conftest import make_ready_long, make_ready_video
@@ -40,7 +41,20 @@ PASS_REPORT = {
 
 
 def _write_report(folder, data):
-    (folder / "quality_report.json").write_text(json.dumps(data), encoding="utf-8")
+    report_path = folder / "quality_report.json"
+    report_path.write_text(json.dumps(data), encoding="utf-8")
+    if isinstance(data.get("metadata"), dict):
+        token = "gen1"
+        (folder / ".quality_generation").write_text(token, encoding="utf-8")
+        report_bytes = report_path.read_bytes()
+        (folder / "quality_identity.json").write_text(json.dumps({
+            "schema_version": 1,
+            "video_id": data["video_id"],
+            "profile": data["profile"],
+            "artifact_fingerprint": data["metadata"]["artifact_fingerprint"],
+            "build_generation_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "quality_report_sha256": hashlib.sha256(report_bytes).hexdigest(),
+        }), encoding="utf-8")
 
 
 
@@ -54,7 +68,12 @@ def _full(profile, slug, overall, fingerprint, generation="gen1"):
         "evaluated_at": "2026-12-14T00:00:00+00:00", "overall_status": overall,
         "checks": [crit] if overall == "FAIL" else [ok],
         "critical_failures": [crit] if overall == "FAIL" else [],
-        "metadata": {"artifact_fingerprint": fingerprint, "build_generation": generation},
+        "metadata": {
+            "artifact_fingerprint": fingerprint,
+            "video_id": slug,
+            "build_generation_sha256": hashlib.sha256(
+                generation.encode("utf-8")).hexdigest(),
+        },
     }
 
 
@@ -68,7 +87,7 @@ def test_shorts_post_gate_off_ignores_fail_report(post_env, monkeypatch):
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
     _write_report(post_env / "ready" / "vid", FAIL_REPORT)
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
     result = dm.post(meta, "private", True, False)
@@ -134,7 +153,7 @@ def test_shorts_post_gate_off_ignores_broken_report(post_env, monkeypatch):
     meta["hook"] = "hook"; meta["tags"] = []; meta["hashtags"] = []
     meta["ready_dir"] = str(post_env / "ready" / "vid")
     (post_env / "ready" / "vid" / "quality_report.json").write_text("{broken", encoding="utf-8")
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     called = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: called.append(1) or "YT1")
     dm.post(meta, "private", True, False)
@@ -162,7 +181,7 @@ def test_long_gate_on_blocks_before_intent(long_env, monkeypatch):
 def test_long_gate_off_uploads_despite_fail_report(long_env, monkeypatch):
     meta = make_ready_long(long_env, "long-q2")
     _write_report(long_env / "ready" / "long" / "long-q2", FAIL_REPORT)
-    monkeypatch.delenv("QUALITY_GATE", raising=False)
+    monkeypatch.setenv("QUALITY_GATE", "0")
     calls = []
     monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append(1) or "VIDQ")
     result = long_video._upload_long_meta(meta, long_env / "long_state.json")

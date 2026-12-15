@@ -33,7 +33,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import config, dm_pipeline, learn
+from . import config, dm_pipeline, job_identity, learn, schedule_clock, state_io
 
 ROOT = config.ROOT
 READY = ROOT / "ready"
@@ -60,10 +60,7 @@ class BuildFailure(RuntimeError):
 
 def _atomic_write(path: Path, text: str) -> None:
     """Write a file in one step, so a crash never leaves half a JSON file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    state_io.atomic_write_text(path, text, backup=True)
 
 
 def _is_blacklisted(meta: dict) -> bool:
@@ -136,14 +133,32 @@ PLATFORMS = ("youtube", "instagram")
 
 
 def _platform_done(meta: dict, platform: str) -> bool:
-    """Kya is platform par video ja chuki hai (ya retry chhod diya hai)?"""
+    """True only for a confirmed remote receipt, never for gave_up."""
     posted = meta.get("posted") or {}
-    return bool(posted.get(platform)) or bool(posted.get(f"{platform}_gave_up"))
+    return bool(posted.get(platform))
+
+
+def _required_destinations(meta: dict) -> tuple[str, ...]:
+    raw = meta.get("destinations")
+    if isinstance(raw, list) and raw:
+        return tuple(str(p) for p in raw if p in PLATFORMS)
+    try:
+        from . import preflight
+        return tuple(preflight.configured_destinations("shorts"))
+    except Exception:
+        return PLATFORMS
 
 
 def _all_done(meta: dict) -> bool:
-    """Video tabhi poori maani jaati hai jab DONO platform par ja chuki ho."""
-    return all(_platform_done(meta, p) for p in PLATFORMS)
+    """Done only when every required destination has a confirmed receipt."""
+    dests = _required_destinations(meta)
+    if not dests:
+        return False
+    posted = meta.get("posted") or {}
+    if any(posted.get(f"{p}_status") in ("unknown", "rejected", "permanent_error")
+           for p in dests if not posted.get(p)):
+        return False
+    return all(_platform_done(meta, p) for p in dests)
 
 
 def _post_error(meta: dict) -> str:
@@ -177,8 +192,15 @@ def _record_posted(meta: dict) -> None:
     log = _posted_log()
     for entry in log:
         if entry.get("slug") == slug:
-            entry["posted"] = posted
-            entry["gave_up"] = [p for p in PLATFORMS if posted.get(p + "_gave_up")]
+            old = dict(entry.get("posted") or {})
+            for key, value in posted.items():
+                if value or key not in old:
+                    old[key] = value
+            entry["posted"] = old
+            entry["gave_up"] = [p for p in PLATFORMS if old.get(p + "_gave_up")]
+            entry["scheduled_job_id"] = meta.get("scheduled_job_id") or entry.get("scheduled_job_id")
+            entry["target_date"] = meta.get("target_date") or entry.get("target_date")
+            entry["generation_id"] = meta.get("generation_id") or entry.get("generation_id")
             break
     else:
         log.append({
@@ -187,6 +209,9 @@ def _record_posted(meta: dict) -> None:
             "posted": posted,
             "gave_up": [p for p in PLATFORMS if posted.get(p + "_gave_up")],
             "uploaded_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "scheduled_job_id": meta.get("scheduled_job_id"),
+            "target_date": meta.get("target_date"),
+            "generation_id": meta.get("generation_id"),
         })
     try:
         _atomic_write(POSTED_LOG, json.dumps(log, indent=2, ensure_ascii=False))
@@ -261,7 +286,9 @@ def ready_videos() -> list[dict]:
         saved = log_posted.get(meta.get("slug"))
         if saved:
             merged = dict(meta.get("posted") or {})
-            merged.update(saved)
+            for key, value in saved.items():
+                if value or key not in merged:
+                    merged[key] = value
             meta["posted"] = merged
         video = Path(meta.get("video") or "")
         # ready/ copies keep the mp4; meta["video"] still points at docmachine/videos/<slug>
@@ -281,15 +308,69 @@ def pending_videos() -> list[dict]:
     return [m for m in ready_videos() if not _all_done(m)]
 
 
-def _next_for(platform: str, skip: set[str] | None = None) -> dict | None:
-    """Sabse purani video jis par ye platform baaki hai (dobara wahi try)."""
+def _next_for(platform: str, skip: set[str] | None = None,
+              now: datetime | None = None) -> dict | None:
+    """Only a video whose job identity matches today's Shorts slot."""
     skip = skip or set()
     for meta in ready_videos():
         if meta.get("slug") in skip:
             continue
-        if not _platform_done(meta, platform):
+        if _platform_done(meta, platform):
+            continue
+        if platform not in _required_destinations(meta):
+            continue
+        ok, _errors = job_identity.is_eligible(
+            meta, pipeline="shorts", now=now, platforms=[platform])
+        if ok:
             return meta
     return None
+
+
+def queue_report(now: datetime | None = None) -> dict:
+    """Report eligible, expired, legacy and wrong-pipeline ready items.
+
+    Expired/legacy items are listed in ready/_QUARANTINE.json and never
+    deleted. None of them can be selected for today's publish job.
+    """
+    now = schedule_clock.now_ist(now)
+    today = now.date().isoformat()
+    eligible, expired, legacy, wrong, future = [], [], [], [], []
+    for meta in ready_videos():
+        if _all_done(meta):
+            continue
+        ptype = meta.get("pipeline_type")
+        errors = job_identity.validate_identity(meta) if ptype else ["missing identity"]
+        if ptype != "shorts":
+            (wrong if ptype else legacy).append({"slug": meta.get("slug"), "title": meta.get("title")})
+            continue
+        if errors:
+            legacy.append({"slug": meta.get("slug"), "title": meta.get("title"), "errors": errors})
+            continue
+        target = str(meta.get("target_date") or "")[:10]
+        if target < today:
+            expired.append({"slug": meta.get("slug"), "title": meta.get("title"),
+                            "target_date": target})
+        elif target == today:
+            eligible.append({"slug": meta.get("slug"), "title": meta.get("title")})
+        else:
+            future.append({"slug": meta.get("slug"), "title": meta.get("title"),
+                           "target_date": target})
+    report = {"expected_date_ist": today, "eligible": eligible, "expired": expired,
+              "legacy": legacy, "wrong_pipeline": wrong, "future": future,
+              "quarantined_count": len(expired) + len(legacy) + len(wrong)}
+    if report["quarantined_count"]:
+        try:
+            state_io.atomic_write_json(READY / "_QUARANTINE.json", {
+                "expected_date_ist": today, "expired": expired,
+                "legacy": legacy, "wrong_pipeline": wrong,
+                "recovery": ("Use python -m autopost.quality_migration --check/--quarantine/"
+                             "--revalidate. Old items are never published as today's video."),
+            })
+        except OSError:
+            pass
+        print(f"[queue] quarantined={report['quarantined_count']} "
+              f"(expired={len(expired)} legacy={len(legacy)} wrong_pipeline={len(wrong)})")
+    return report
 
 
 def buffer_target() -> int:
@@ -461,69 +542,78 @@ def _maybe_weekly_learn(state: dict) -> None:
     _save_state(state)
 
 
-def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None) -> int:
-    """Ek din ka upload: har platform par max 1 video.
+def _configured_platforms() -> tuple[str, ...]:
+    try:
+        from . import preflight
+        return tuple(preflight.configured_destinations("shorts"))
+    except Exception:
+        return PLATFORMS
 
-    - YouTube: sabse purani video jis par YouTube baaki hai.
-    - Instagram: sabse purani video jis par Instagram baaki hai.
-      Isliye kal Instagram fail hua ho to aaj WAHI video Instagram par
-      dobara jayegi, aur YouTube par aaj ki nayi video — dono atakti nahi.
-    - Video tabhi delete hoti hai jab DONO platform par upload ho jaye.
-    """
+
+def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None) -> int:
+    """Publish only today's eligible Shorts job; each platform is independent."""
+    now = datetime.fromisoformat(today_key + "T12:00:00").replace(tzinfo=schedule_clock.IST)
     if not pending_videos():
         print("[upload] buffer empty, pehle video banao")
         try:
             top_up()
         except BuildFailure as exc:
             print(f"[buffer] top-up failed: {exc}")
-    # Privacy config ek hi jagah padho. Galat value ho to upload hi na karo.
     try:
         privacy = config.yt_privacy()
     except ValueError as exc:
         print(f"[upload] config error (stage=upload_prepare): {exc}")
         return 2
     print(f"[upload] youtube privacy: {privacy}")
-    posted_any = False
-    last_slug = ""
-    failed: list[str] = []
-    for platform in (only or PLATFORMS):
-        meta = _next_for(platform)
-        if not meta:
-            continue
-        print(f"[upload] {platform}: {meta.get('title')}")
-        try:
-            result = dm_pipeline.post(meta, privacy, platform == "youtube", platform == "instagram")
-        except Exception as exc:  # noqa: BLE001 - ek file ki galti se din ruke nahi
-            print(f"[upload] {platform} crash (slug={meta.get('slug')}): "
-                  f"{type(exc).__name__}: {exc}")
-            continue
-        if _platform_done(result, platform):
-            _record_posted(result)
-            posted_any = True
-            last_slug = meta.get("slug", last_slug)
-            print(f"[upload] {platform} done: {meta.get('title')}")
-            if _all_done(result):
-                print("[upload] dono platform done, folder saaf kiya ja raha hai")
-                _remove_posted_video(result)
+    platforms = tuple(only or _configured_platforms())
+    try:
+        with state_io.exclusive_lock(ROOT / ".publish.lock"):
+            posted_any = False
+            last_slug = ""
+            failed: list[str] = []
+            for platform in platforms:
+                meta = _next_for(platform, now=now)
+                if not meta:
+                    continue
+                print(f"[upload] {platform}: {meta.get('title')}")
+                try:
+                    result = dm_pipeline.post(
+                        meta, privacy, platform == "youtube", platform == "instagram")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[upload] {platform} crash (slug={meta.get('slug')}): "
+                          f"{type(exc).__name__}: {exc}")
+                    failed.append(platform)
+                    continue
+                if _platform_done(result, platform):
+                    _record_posted(result)
+                    posted_any = True
+                    last_slug = meta.get("slug", last_slug)
+                    print(f"[upload] {platform} confirmed: {meta.get('title')}")
+                    if _all_done(result):
+                        print("[upload] all required platforms confirmed, cleaning folder")
+                        _remove_posted_video(result)
+                    else:
+                        print(f"[upload] {platform} done, other required platform pending — kept")
+                else:
+                    failed.append(platform)
+                    print(f"[upload] {platform} not confirmed (slug={meta.get('slug')}): "
+                          f"{_post_error(result)}")
+            if failed:
+                state["fail_day"] = today_key
+                state["fail_platforms"] = failed
             else:
-                print(f"[upload] {platform} done, doosra platform pending — video rakhi")
-        else:
-            failed.append(platform)
-            print(f"[upload] {platform} fail (slug={meta.get('slug')}), agle run par dobara: {_post_error(result)}")
-    # Fail wala platform yaad rakho: shaam wale slot me sirf wahi dobara try hoga.
-    if failed:
-        state["fail_day"] = today_key
-        state["fail_platforms"] = failed
-    else:
-        state["fail_day"] = ""
-        state["fail_platforms"] = []
-    if not posted_any:
-        _save_state(state)
+                state["fail_day"] = ""
+                state["fail_platforms"] = []
+            if not posted_any:
+                _save_state(state)
+                return 1
+            state["last_upload_day"] = today_key
+            state["last_upload_slug"] = last_slug
+            _save_state(state)
+            return 0
+    except state_io.LockBusyError as exc:
+        print(f"[upload] {exc}")
         return 1
-    state["last_upload_day"] = today_key
-    state["last_upload_slug"] = last_slug
-    _save_state(state)
-    return 0
 
 
 def _derive_failed_today(state: dict, today_key: str) -> None:
@@ -624,36 +714,42 @@ def _top_up_safe() -> bool:
 
 
 def catchup() -> int:
-    """PC ON hote hi chalao: owed upload (max 1 per platform) + buffer top-up."""
+    """Daily Shorts work: publish only today's eligible job, then top up buffer.
+
+    Long-form is a separate workflow with its own timeout; this function never
+    builds or uploads Long-form. Missed days are reported and quarantined, not
+    published late as today's content.
+    """
     state = _load_state()
-
     _purge_blacklisted()
-
     _maybe_weekly_learn(state)
-
-    now = datetime.now()
-    today_key = now.strftime("%Y-%m-%d")
+    now = schedule_clock.now_ist()
+    today_key = now.date().isoformat()
     owed = _owed_upload_days(state, now)
     print(f"[catchup] owed upload days: {owed or 'none'} buffer={len(pending_videos())}/{buffer_target()}")
     _weekly_analytics()
-    # Ek din mein max ek upload, chahe kitne din miss hue hon
-    if not owed or state.get("last_upload_day", "") == today_key:
+    queue_report(now)
+    missed = [d for d in owed if d != today_key]
+    today_is_upload_day = now.date().weekday() in upload_days()
+    already = state.get("last_upload_day", "") == today_key
+    if missed:
+        print(f"[catchup] missed upload day(s) {missed}: expired items are quarantined, "
+              "not published as today's content")
+    if not today_is_upload_day or already:
         print("[catchup] no upload owed today")
         _retry_failed_today(state, today_key)
         ok = _top_up_safe()
-        long_ok = _maybe_weekly_long()
-        return 0 if (ok and long_ok) else 1
+        return 0 if ok else 1
     code = _upload_day(state, today_key)
     ok = _top_up_safe()
-    long_ok = _maybe_weekly_long()
-    return code or (0 if (ok and long_ok) else 1)
+    return code or (0 if ok else 1)
 
 
 def tick(force: bool = False) -> int:
-    """Upload the oldest buffered video if an upload slot is due (or --force)."""
+    """Publish today's eligible Shorts job when due (or --force); no stale item."""
     state = _load_state()
-    now = datetime.now()
-    today_key = now.strftime("%Y-%m-%d")
+    now = schedule_clock.now_ist()
+    today_key = now.date().isoformat()
     last_day = state.get("last_upload_day", "")
     due = force or (last_day != today_key and now.weekday() in upload_days()
                     and (now.hour, now.minute) >= (upload_hour(), upload_minute()))

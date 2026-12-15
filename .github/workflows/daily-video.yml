@@ -6,17 +6,13 @@ name: Daily video
 # Buffer top up so a late/dropped run never means a missed upload day. Runs only from the default branch.
 # GitHub fires schedules in waves and can run them hours late or drop them, so the run
 # may start late, but there is exactly one scheduled trigger per day.
-# One day = one upload because catchup only uploads when today is owed (state last_upload_day).
-# Long-form piggybacks on this same trigger on Wednesdays only (LONG_DAYS, clamped
-# in code to Wednesday), so 5 PM IST is also the weekly Long-form slot.
-
-# SCHEDULE NOTE (14 Dec 2026): is repo par 21 run hue, sab workflow_dispatch.
-# GitHub ka cron kabhi register nahi hua (naye private repo ki jani-mai problem).
-# Fix: workflow file me change push karo, isse GitHub schedule dobara register karta hai.
-# Backup raasta: repository_dispatch se bahar se bhi trigger ho sakta hai.
+# One day = one Shorts upload. Catchup publishes only today's eligible job.
+# Long-form is separate: longform-build.yml (Tuesday 17:00 IST) builds it and
+# longform-publish.yml (Wednesday 17:00 IST) publishes it. This workflow never
+# builds or publishes Long-form.
 on:
   schedule:
-    - cron: "30 11 * * *"   # 17:00 IST - the one daily slot (Shorts daily; Long-form Wednesdays)
+    - cron: "30 11 * * *"   # 17:00 IST - daily Shorts slot
   repository_dispatch:
     types: [daily]
   workflow_dispatch:
@@ -35,7 +31,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: daily-video
+  group: production-publish
   cancel-in-progress: false
 
 jobs:
@@ -49,6 +45,8 @@ jobs:
       BUFFER_TARGET: "3"
       RENDER_WORKERS: "2"
       PAPER_WORKERS: "2"
+      QUALITY_GATE: "1"
+      SHORTS_DESTINATIONS: ${{ vars.SHORTS_DESTINATIONS || 'youtube,instagram' }}
       # Upload privacy. Repo variable YT_PRIVACY set hona chahiye (public/unlisted/private).
       # Variable na ho to private: galti se public upload na ho.
       YT_PRIVACY: ${{ vars.YT_PRIVACY || 'private' }}
@@ -188,9 +186,26 @@ jobs:
           chmod 600 .env youtube_token.json youtube_client_secret.json
           grep -q NVIDIA_API_KEY .env && echo "env ok" || { echo "FACELESS_ENV secret missing NVIDIA_API_KEY"; exit 1; }
 
-      - name: Instagram access check (Meta block jaldi dikhe)
-        continue-on-error: true
-        run: python -c "from autopost import instagram; print('[instagram] access ok' if instagram.access_ok() else '[instagram] BLOCKED by Meta')"
+      - name: Record run context (event, schedule, date)
+        run: |
+          python - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+          from autopost import schedule_clock
+          ctx = schedule_clock.run_context()
+          ctx["written_at"] = datetime.now(timezone.utc).isoformat()
+          with open(".last-run.json", "w", encoding="utf-8") as fh:
+              json.dump(ctx, fh, indent=2)
+          print(json.dumps(ctx, indent=2))
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              body = "## Run context" + chr(10)*2 + "```json" + chr(10) + json.dumps(ctx, indent=2) + chr(10) + "```" + chr(10)
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write(body)
+          PY
+
+      - name: Preflight (credentials, storage, TTS, destinations)
+        run: python -m autopost.preflight --pipeline shorts --live --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Run (catchup / build)
         env:
@@ -201,6 +216,17 @@ jobs:
           else
             python -m autopost.scheduler catchup
           fi
+
+      - name: Queue report (visible skipped/stale items)
+        if: always()
+        run: |
+          python - <<'PY'
+          from autopost import scheduler
+          try:
+              print(scheduler.queue_report())
+          except Exception as exc:
+              print(f"[queue] report skipped: {type(exc).__name__}: {exc}")
+          PY
 
       - name: Save buffer for tomorrow
         if: always()
@@ -221,7 +247,7 @@ jobs:
           date -u +"%Y-%m-%d %H:%M UTC" > .last-run.txt
           git config user.name "faceless-bot"
           git config user.email "faceless-bot@users.noreply.github.com"
-          for f in .last-run.txt buffer_state.json posted_log.json topics_used.txt \
+          for f in .last-run.txt .last-run.json buffer_state.json posted_log.json topics_used.txt \
             topics_used_long.txt learnings.json style_trials.json channel_lessons.json long_state.json; do
             [ -f "$f" ] && git add "$f"
           done
@@ -229,5 +255,6 @@ jobs:
             echo "nothing to commit"
           else
             git commit -m "chore: daily run $(date -u +%Y-%m-%d)"
+            git pull --rebase || true
             git push
           fi

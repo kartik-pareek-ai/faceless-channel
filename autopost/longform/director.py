@@ -12,6 +12,7 @@ for the whole script, measured against the real voice rate (about
 from __future__ import annotations
 
 import json
+import os
 import re
 
 from .. import config, llm, motion_presets, scene_schema, sketch, voice
@@ -25,22 +26,15 @@ Research rules: use facts only from the research brief in the notes above. Do no
 Write a 2 to 5 minute LONG DOCUMENTARY in PAPER COLLAGE style (aged cream paper,
 torn cards, tape, halftone dots, ink wash, one crimson accent, big condensed type).
 Calm and premium, not loud. Landscape YouTube video.
-Narration: Hindi (Devanagari script) natural narrator style. Simple words. One idea per scene.
+Narration: natural spoken English only. Simple words. One idea per scene.
 Tell a full story with turns, not a list of facts.
 Structure:
-- 5 chapters. Har chapter 4 scenes. Total 20 scenes.
-- Pehla scene: title (hook). Aakhri scene: end (Follow for more).
-- Har chapter ke beech me ek "big" scene (PART 2 / naya turn) lagao.
-EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor lagao, Devanagari Hindi me):
-- [NORMAL] = aam baat, kahani sunana, samjhana.
-- [EXCITED] = khushi, jeet, wow moment, energy wali line.
-- [SAD] = dukh, bichhadna, haar, emotional line.
-- [ANGRY] = gussa, faisla, tension/suspense wali line.
-- Tag ke baad asli Hindi line likho. Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, [FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, [SHOUT]=chetaavni. Example: "[EXCITED] वाह! कमाल हो गया!"
-- Poora "say" shuddh Hindi (Devanagari) me likho. English words kam se kam rakho.
-Har scene ka "say": 1-2 sentences, 20-24 words. Poori script 450-550 words total (2-5 min window, target 3-4 min).
-Numbers words me likho ("eighteen fifty three"), digits sirf value/year fields me.
-Scene templates (sirf yehi t use karo, har scene me ek):
+- 5 chapters. Four scenes per chapter. Twenty scenes total.
+- Open with the title/hook. Close with the end card.
+- Start every chapter after the first with a "big" PART card.
+Every scene's "say": 1-2 sentences, 20-24 words. Total script 450-550 words.
+Spell out numbers in English; digits are allowed only in value/year fields.
+Use only these scene templates, one per scene:
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
 - draw:     {{"t":"draw","kicker":"THE PICTURE","title":"two to four words","icons":["ship","port"],"labels":["a port","cargo"]}}
 - map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}}],"highlight":["IND"],"caption":"Region"}}
@@ -52,20 +46,21 @@ Scene templates (sirf yehi t use karo, har scene me ek):
 - points:   {{"t":"points","kicker":"WHY IT HAPPENED","title":"short title","items":[{{"text":"short point"}}]}}
 - big:      {{"t":"big","n":1,"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new long story every week"}}
-Rules (Shorts wale hi rules, bas lambe video ke liye):
-- Har chapter me kam se kam 2 draw scenes, 1 map ya journey, 1 fact/quote/timeline.
-- Ek hi type ke 2 scenes peeche-peeche mat rakho.
+Rules:
+- Each chapter should include at least 2 draw scenes, 1 map or journey, and
+  1 fact/quote/timeline.
+- Do not repeat the same scene type consecutively.
 - DRAW icons: {draw_icons}
 - LIVING CREATURES: jab narration me logon/bheed/jaanwar/action aaye, draw me
   person_wave, person_run, crowd, flock, bird, horse, elephant, camel, fish, snake lagao.
   Stick figures ke chehre par aankh dot + smile code khud banta hai.
 - JOURNEY: jab cheez ek jagah se dusri jagah jati hai to journey scene lagao.
 - YEAR: jab saal aaye to year scene, bada saal screen par.
-- Har text short: title 2-5 words, label 2-5 words.
-- Output EXACTLY ek JSON object, no markdown:
+- Keep all text short: titles and labels should be 2-5 words.
+- Output exactly one JSON object with no markdown:
 {{"title":"under 60 chars","hook":"one sentence","tags":["t1","t2"],
   "chapters":[{{"title":"Chapter 1","scenes":[{{"say":"...","show":{{"t":"title",...}}}}}}]}}
-Lessons (pehle ke videos se seekha, follow karo):
+Lessons from earlier videos:
 {lessons}"""
 
 CHAPTER_PROMPT = """Topic: {topic}
@@ -75,9 +70,9 @@ Chapter {num} of {total}: "{chapter_title}"
 Previous chapters (do NOT repeat): {prev_titles}
 Story so far (last lines): {story_so_far}
 Write ONLY this chapter: {min_scenes} to {max_scenes} scenes (never fewer than {min_scenes},
-never more than {max_scenes}), each 1-2 sentences (20-24 words) IN HINDI (Devanagari script),
-narrator style. Numbers words me likho ("अठारह सौ तिरपन"), digits sirf value/year fields me.
-Scene templates (sirf yehi t, har scene me ek):
+never more than {max_scenes}), each 1-2 sentences (20-24 words) IN ENGLISH,
+narrator style. Spell out numbers in English; digits are allowed only in value/year fields.
+Scene templates (use only these values for t, one per scene):
 - title:    {{"t":"title","kicker":"A STORY IN PAPER","title":"BIG TITLE","sub":"one short line","places":[{{"name":"Delhi"}},{{"name":"Jaipur"}}]}}
 - draw:     {{"t":"draw","kicker":"THE PICTURE","title":"two to four words","icons":["ship","port"],"labels":["a port","cargo"]}}
 - map:      {{"t":"map","kicker":"ON THE MAP","places":[{{"name":"Place"}}],"highlight":["IND"],"caption":"Region"}}
@@ -94,10 +89,10 @@ Scene templates (sirf yehi t, har scene me ek):
 - big:      {{"t":"big","n":{num},"kicker":"PART","title":"short title","sub":"one short line"}}
 - end:      {{"t":"end","title":"Follow for more","sub":"one new long story every week"}}
 Rules:
-- Pehla scene: chapter 1 me title, sirf aakhri chapter me end. Beech me har chapter ki
-  shuruaat big scene se karo (naya PART).
-- Har chapter me kam se kam 2 draw scenes (jo cheez narration me aaye, usi ki drawing),
-  1 map/journey, 1 fact/quote/timeline. Drawing pehle rakho.
+- Chapter 1 starts with title; only the last chapter ends with end. Start every later
+  chapter with a big scene for its new PART.
+- Each chapter should include at least 2 draw scenes related to narration,
+  1 map/journey, and 1 fact/quote/timeline. Place the drawing first.
 - compare aur chart sirf tab jab narration me sach me tulna (do cheezein) ya do se zyada
   aankde hon. Warna wahi purane templates rakho. Har chapter me compare/chart zaroori nahi.
 - Ek hi type peeche-peeche mat rakho.
@@ -105,11 +100,9 @@ Rules:
 - Jab logon/bheed/jaanwar/action aaye to draw me person_wave, crowd, flock, bird,
   horse, elephant lagao.
 - Jab cheez ek jagah se dusri jaye to journey. Jab saal aaye to year scene.
-- Har text short: title 2-5 words.
-EMOTION TAGS (har "say" ke bilkul shuruat me ek tag zaroor):
-- [NORMAL] = aam baat / samjhana. [EXCITED] = khushi/jeet/wow.
-- [SAD] = dukh/bichhadna. [ANGRY] = gussa/tension.
-- Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, [FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, [SHOUT]=chetaavni. Example: "[EXCITED] वाह! कमाल हो गया!"
+- Keep every on-screen text field short: titles and labels should be 2-5 words.
+- Do not add emotion tags; write every narration line in English only.
+  Example: "That discovery changed the course of the journey."
 - Output EXACTLY ek JSON object, no markdown:
 {{"scenes":[{{"say":"...","show":{{...}}}}]}}
 Lessons: {lessons}"""
@@ -149,16 +142,26 @@ def long_days() -> set[int]:
     so a stale ``LONG_DAYS=2,6`` in secrets cannot resurrect the old
     twice-a-week schedule.
     """
-    raw = (config.get("LONG_DAYS", "2") or "2").strip()
+    if "LONG_DAYS" in os.environ:
+        raw = os.environ["LONG_DAYS"].strip()
+    else:
+        raw = (config.get("LONG_DAYS", "2") or "2").strip()
+    if not raw:
+        raise ValueError("LONG_DAYS is empty; Wednesday only (2) is allowed")
     days = set()
     for part in raw.split(","):
         part = part.strip()
-        if part.isdigit():
-            d = int(part)
-            if 0 <= d <= 6:
-                days.add(d)
-    days.discard(6)  # Sunday schedule removed completely
-    return days or {2}
+        if not part.isdigit():
+            raise ValueError(f"LONG_DAYS={raw!r} has invalid day {part!r}; use 2 (Wednesday) only")
+        d = int(part)
+        if not 0 <= d <= 6:
+            raise ValueError(f"LONG_DAYS={raw!r} has out-of-range day {d}; use 2 (Wednesday) only")
+        days.add(d)
+    if days != {2}:
+        raise ValueError(
+            f"LONG_DAYS={raw!r} is invalid: long-form runs Wednesday only (2); "
+            "Sunday (6) and other days are not allowed")
+    return {2}
 
 def slug(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:52]
@@ -281,20 +284,23 @@ def fallback_chapter_scenes_en(topic: str, ci: int, total_ch: int) -> list[dict]
                                     topic, start=ci, total=total_ch)[0]["scenes"]
 
 def en_prompt(text: str) -> str:
-    """Swap Hindi narration paragraphs in prompts to English (always on)."""
-    return (text
-        .replace("IN HINDI (Devanagari script),",
-                 "IN ENGLISH,")
-        .replace('Numbers words me likho ("अठारह सौ तिरपन")',
-                 'Numbers words me likho ("eighteen fifty three")')
-        .replace(
-            "EMOTION TAGS (har \"say\" ke bilkul shuruat me ek tag zaroor):\n"
-            "- [NORMAL] = aam baat / samjhana. [EXCITED] = khushi/jeet/wow.\n"
-            "- [SAD] = dukh/bichhadna. [ANGRY] = gussa/tension.\n"
-            "- Aur bhi tags chalenge: [SURPRISE]=hairani, [WHISPER]=raaz/fusfusana, "
-            "[FIRM]=pakka faisla, [WARM]=dostana sahara, [QUESTION]=sawal hook, "
-            "[SHOUT]=chetaavni. Example: \"[EXCITED] वाह! कमाल हो गया!\"",
-            "EMOTION TAGS: none — English voice, no tags. Har \"say\" seedha English line."))
+    """Return the English-only long-form prompt."""
+    return text
+
+
+def _retry_classification(exc: BaseException | None = None,
+                          reason: str = "") -> tuple[str, str]:
+    if reason:
+        return "invalid_response", reason
+    status = getattr(exc, "status_code", None) or getattr(exc, "status", None)
+    text = str(exc or "").lower()
+    if status == 429 or "429" in text or "rate limit" in text:
+        return "rate_limited", "provider_rate_limit"
+    if status in {500, 502, 503, 504} or any(
+            word in text for word in ("timeout", "timed out", "connection", "temporarily")):
+        return "transient", "provider_unavailable"
+    return "unknown", "provider_or_response_error"
+
 
 def bound_chapter(scenes: list[dict], max_scenes: int = MAX_SCENES_PER_CHAPTER) -> list[dict]:
     """Cut a long chapter to the cap, but always keep its closing scene.
@@ -425,11 +431,31 @@ def build_script(topic: str, notes: str = "", checkpoint_path=None) -> dict:
                 scenes = bound_chapter(scenes)
                 if len(scenes) >= MIN_SCENES_PER_CHAPTER:
                     break
-                print(f"[long] chapter {ci+1} short ({len(scenes)} < "
-                      f"{MIN_SCENES_PER_CHAPTER}), retry...")
+                classification, reason = _retry_classification(
+                    reason="too_few_scenes")
+                print(json.dumps({
+                    "event": "pipeline_retry",
+                    "stage": "script_generation",
+                    "chapter": ci + 1,
+                    "attempt": attempt + 1,
+                    "classification": classification,
+                    "reason": reason,
+                    "scene_count": len(scenes),
+                    "retrying": attempt < 2,
+                }), flush=True)
                 scenes = []
             except Exception as exc:  # noqa: BLE001
-                print(f"[long] chapter {ci+1} fail ({exc}), retry...")
+                classification, reason = _retry_classification(exc)
+                print(json.dumps({
+                    "event": "pipeline_retry",
+                    "stage": "script_generation",
+                    "chapter": ci + 1,
+                    "attempt": attempt + 1,
+                    "classification": classification,
+                    "reason": reason,
+                    "error_type": type(exc).__name__,
+                    "retrying": attempt < 2,
+                }), flush=True)
                 scenes = []
             if attempt < 2:
                 _time.sleep(2 * (attempt + 1))  # bounded backoff for Groq 429 / transient errors

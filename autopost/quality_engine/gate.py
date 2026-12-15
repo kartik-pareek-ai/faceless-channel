@@ -14,6 +14,7 @@ cannot authorize this upload.
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 
 from .models import (
@@ -119,10 +120,15 @@ def validate_report(report, *, expected_profile=None, expected_video_id=None,
 
     if listed_ids != critical_ids:
         _fail("report critical_failures do not match its checks")
+    failed_ids = {entry["check_id"] for entry in checks if entry["status"] == "fail"}
     if critical_ids and overall != OVERALL_FAIL:
         _fail("report is not FAIL but contains critical failures")
-    if overall == OVERALL_FAIL and not critical_ids:
-        _fail("report claims FAIL but contains no critical failures")
+    if failed_ids and overall != OVERALL_FAIL:
+        _fail("report is not FAIL but contains failed checks")
+    if overall == OVERALL_FAIL and not failed_ids:
+        _fail("report claims FAIL but contains no failed checks")
+    if overall == OVERALL_WARN and any(entry["status"] == "fail" for entry in checks):
+        _fail("report claims PASS_WITH_WARNINGS but contains failed checks")
 
     meta = data.get("metadata")
     if not isinstance(meta, dict):
@@ -137,17 +143,17 @@ def validate_report(report, *, expected_profile=None, expected_video_id=None,
     if actual != expected_fingerprint:
         _fail("report artifact fingerprint does not match the file being published")
 
-    # Build generation is mandatory when the gate is on: the caller must
-    # supply the folder's current token and the report must carry that
-    # exact token. There is no bypass: missing, empty, non-string or
-    # wrong values all fail closed.
+    # The report stores a one-way digest; the raw generation token remains
+    # local to the build directory and is never published in an artifact.
     if not isinstance(expected_generation, str) or not expected_generation.strip() \
             or expected_generation == "<missing>":
         _fail("no build generation could be established for this folder")
-    actual_generation = meta.get("build_generation")
+    actual_generation = meta.get("build_generation_sha256")
     if not isinstance(actual_generation, str) or not actual_generation.strip():
-        _fail("report has no build generation")
-    if actual_generation != expected_generation:
+        _fail("report has no build generation digest")
+    expected_generation_digest = hashlib.sha256(
+        expected_generation.encode("utf-8")).hexdigest()
+    if actual_generation != expected_generation_digest:
         _fail("report does not belong to the current build generation")
 
     return overall
@@ -186,9 +192,10 @@ def assert_publishable(report, env=None, *, expected_profile=None,
         expected_generation=expected_generation)
     if overall == OVERALL_FAIL:
         data = report.to_dict() if isinstance(report, QualityReport) else report
-        ids = [c.get("check_id", "?") for c in data.get("critical_failures") or []]
-        raise QualityGateError(
-            "quality gate blocked publishing: " + ", ".join(ids or ["critical failures"]))
+        ids = [c.get("check_id", "?") for c in data.get("checks") or []
+               if c.get("status") == "fail"]
+        raise QualityGateError("quality gate blocked publishing: " +
+                               ", ".join(ids or ["failed checks"]))
     return None
 
 
@@ -213,4 +220,17 @@ def check_report_file(path, env=None, *, expected_profile=None,
                        expected_video_id=expected_video_id,
                        expected_fingerprint=expected_fingerprint,
                        expected_generation=expected_generation)
+    if gate_enabled(env):
+        from .identity import IDENTITY_NAME, validate_identity_manifest
+        try:
+            validate_identity_manifest(
+                p.parent / IDENTITY_NAME, p,
+                expected_video_id=expected_video_id,
+                expected_profile=expected_profile,
+                expected_fingerprint=expected_fingerprint,
+                expected_generation=expected_generation,
+            )
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            raise QualityGateError(
+                f"quality identity manifest is missing, invalid or mismatched: {exc}") from exc
     return None

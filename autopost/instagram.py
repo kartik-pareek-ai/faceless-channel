@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -14,6 +15,10 @@ RUPLOAD = "https://rupload.facebook.com"
 
 class InstagramError(RuntimeError):
     pass
+
+
+class InstagramUnknownError(InstagramError):
+    """Publish was sent but the outcome is unknown; reconcile before retry."""
 
 
 def _version() -> str:
@@ -157,6 +162,64 @@ def access_ok() -> bool:
         return False
 
 
+def _http_post(url, **kwargs):
+    try:
+        return requests.post(url, **kwargs)
+    except requests.RequestException as exc:
+        raise InstagramError(
+            f"transient Meta error (network: {type(exc).__name__})") from exc
+
+
+def _parse_time(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def reconcile_published(caption: str, started_at: str = "", *,
+                        limit: int = 25, window_minutes: int = 180) -> str | None:
+    """Read-only remote check for a possibly-published Reel.
+
+    Needs exact caption, a recent timestamp window around the intent, and a
+    video/reel media type. A caption alone (or no intent time) never matches.
+    """
+    want = (caption or "").strip()[:2200]
+    start = _parse_time(started_at)
+    if not want or start is None:
+        return None
+    token, user_id, version = _token(), _user_id(), _version()
+    try:
+        resp = requests.get(
+            f"{GRAPH}/{version}/{user_id}/media",
+            params={"fields": "id,caption,media_type,permalink,timestamp",
+                    "limit": max(1, min(int(limit), 100)), "access_token": token},
+            timeout=60,
+        )
+        data = _check(resp, "reconcile media")
+    except Exception:  # noqa: BLE001 - reconciliation failure is "not proven"
+        return None
+    lo = start - timedelta(minutes=5)
+    hi = start + timedelta(minutes=window_minutes)
+    for item in data.get("data") or []:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("caption") or "").strip()[:2200] != want:
+            continue
+        if str(item.get("media_type") or "").upper() not in ("VIDEO", "REELS"):
+            continue
+        ts = _parse_time(item.get("timestamp"))
+        if ts is None or not (lo <= ts <= hi):
+            continue
+        return str(item.get("id") or "") or None
+    return None
+
+
 def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
     version = _version()
     token = _token()
@@ -187,19 +250,24 @@ def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
 
     with open(video, "rb") as handle:
         payload = handle.read()
-    _check(
-        requests.post(
-            upload_uri,
-            headers={
-                "Authorization": f"OAuth {token}",
-                "offset": "0",
-                "file_size": str(size),
-                "Content-Type": "application/octet-stream",
-            },
-            data=payload,
-            timeout=600,
+    _with_retry(
+        lambda: _check(
+            _http_post(
+                upload_uri,
+                headers={
+                    "Authorization": f"OAuth {token}",
+                    "offset": "0",
+                    "file_size": str(size),
+                    "Content-Type": "application/octet-stream",
+                },
+                data=payload,
+                timeout=600,
+            ),
+            "upload video",
         ),
         "upload video",
+        tries=4,
+        delay=10.0,
     )
     print("[instagram] video sent, waiting for processing")
 
@@ -221,14 +289,27 @@ def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
     else:
         raise InstagramError("container did not finish in time")
 
-    published = _check(
-        requests.post(
-            f"{GRAPH}/{version}/{user_id}/media_publish",
-            data={"creation_id": container_id, "access_token": token},
-            timeout=120,
-        ),
-        "publish",
-    )
-    media_id = published["id"]
+    try:
+        published = _check(
+            requests.post(
+                f"{GRAPH}/{version}/{user_id}/media_publish",
+                data={"creation_id": container_id, "access_token": token},
+                timeout=120,
+            ),
+            "publish",
+        )
+    except InstagramError as exc:
+        text = str(exc)
+        retryable = "transient Meta error" in text
+        if retryable:
+            raise InstagramUnknownError(
+                f"publish outcome unknown (may have succeeded remotely): {text[:240]}"
+            ) from exc
+        raise
+    except requests.RequestException as exc:
+        raise InstagramUnknownError(
+            f"publish outcome unknown (network: {type(exc).__name__}); "
+            "reconcile before any retry") from exc
+    media_id = str(published["id"])
     print(f"[instagram] published media id {media_id}")
     return media_id
