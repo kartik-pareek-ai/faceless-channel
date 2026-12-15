@@ -6,6 +6,8 @@ name: Schedule watchdog
 on:
   schedule:
     - cron: "0 14 * * *"   # 19:30 IST, after the 17:00 IST publish slot
+    - cron: "0 16 * * *"   # backup check
+    - cron: "0 18 * * *"   # last backup check (23:30 IST)
   workflow_dispatch:
 
 permissions:
