@@ -1,8 +1,10 @@
 {
   "last_learn_day": "2026-12-12",
-  "last_upload_day": "2026-12-16",
-  "last_upload_slug": "india-us-trade-routes-2026-20261215-173322",
-  "fail_day": "",
-  "fail_platforms": [],
+  "last_upload_day": "2026-12-17",
+  "last_upload_slug": "india-s-new-export-routes-across-states-20261215-173701",
+  "fail_day": "2026-12-17",
+  "fail_platforms": [
+    "instagram"
+  ],
   "retry_day": ""
 }
