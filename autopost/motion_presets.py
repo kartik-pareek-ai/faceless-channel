@@ -23,12 +23,14 @@ KINDS = ("title", "big", "fact", "timeline", "points", "quote",
 
 # __AUTO_MOTION_START__
 AUTO_MOTION: dict = {
-    "fact": {"speed": 1.15, "ease": "ease_out", "pop": 0.06},
-    "timeline": {"speed": 1.0, "ease": "ease_in_out", "delay": 0.05},
-    "points": {"speed": 1.1, "ease": "back_out", "pop": 0.04},
-    "year": {"speed": 0.9, "ease": "ease_out", "pop": 0.08},
-    "quote": {"speed": 0.85, "ease": "ease_in_out"},
-    "end": {"speed": 1.0, "ease": "bounce_out", "pop": 0.05},
+    'fact': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.05},
+    'timeline': {'speed': 1.0, 'ease': 'ease_in_out', 'delay': 0.05},
+    'points': {'speed': 1.1, 'ease': 'back_out', 'pop': 0.04},
+    'quote': {'speed': 0.85, 'ease': 'ease_in_out'},
+    'map': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.0},
+    'journey': {'speed': 1.2, 'ease': 'ease_out', 'pop': 0.1, 'delay': 0.05},
+    'year': {'speed': 1.2, 'ease': 'ease_out', 'pop': 0.05, 'delay': 0.0},
+    'end': {'speed': 1.0, 'ease': 'bounce_out', 'pop': 0.05},
 }
 # __AUTO_MOTION_END__
 

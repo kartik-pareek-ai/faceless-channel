@@ -37,48 +37,19 @@
     "Replace the generic map scene with a named map that pins each major coal‑mine disaster location (e.g., Dhanbad, Raniganj) and animate a zoom‑in line as the year is spoken.",
     "Display a bold, large year label (e.g., “1936”) when the narration mentions the year, using a quick fade‑in and smooth 30 fps motion, keeping the text short (2‑5 words).",
     "DESIGN: Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
-    "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps."
+    "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
+    "AUTO ICON: 'broken_plane_desert' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'cargo_ship' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'trader_stick_figure' bot ne banaya aur test pass kiya",
+    "AUTO ANIMATION: 'journey_ship_path(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'route_trace_zoom(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'ship_route(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'investigator_markers(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'rail_route_animation(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'year_label_fade_in(year)' bot ne preset banaya aur test pass kiya"
   ],
-  "design_queue": [
-    {
-      "name": "cargo_ship",
-      "how": "draw a side‑profile hull with a rectangular deck, a tall smokestack, and a small flag on top; use bold outlines and simple shading"
-    },
-    {
-      "name": "broken_plane_desert",
-      "how": "Draw a simple silhouette of a plane split in two, with jagged wing pieces and dust clouds, placed on a sandy base."
-    },
-    {
-      "name": "trader_stick_figure",
-      "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
-    }
-  ],
-  "animation_queue": [
-    {
-      "name": "journey_ship_path",
-      "how": "Animate a ship icon moving along the traced line from Houston to Mumbai, then zoom into Indian ports, matching the 'new hubs' narration."
-    },
-    {
-      "name": "route_trace_zoom",
-      "how": "Map zooms from world view to the Ahmedabad‑London segment while a glowing line draws the route over 2 seconds, timed to the voiceover"
-    },
-    {
-      "name": "ship_route",
-      "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
-    },
-    {
-      "name": "investigator_markers",
-      "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
-    },
-    {
-      "name": "rail_route_animation",
-      "how": "After the sea route, animate a smooth 30 fps train icon moving along a highlighted rail line from Gujarat to Delhi, timed with the voiceover."
-    },
-    {
-      "name": "year_label_fade_in",
-      "how": "Fade in a large bold '2024' year label over the map as the crash year is spoken, hold for 2 seconds, using 30 fps smooth motion."
-    }
-  ],
+  "design_queue": [],
+  "animation_queue": [],
   "last_design_plan": {
     "design_fixes": [
       "Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
@@ -88,5 +59,18 @@
     "new_animations": [],
     "topic": "India's deadliest coal mine disasters since 1936",
     "checked_at": "2026-12-16"
-  }
+  },
+  "built_icons": [
+    "broken_plane_desert",
+    "cargo_ship",
+    "trader_stick_figure"
+  ],
+  "built_animations": [
+    "investigator_markers(fact)",
+    "journey_ship_path(journey)",
+    "rail_route_animation(journey)",
+    "route_trace_zoom(map)",
+    "ship_route(journey)",
+    "year_label_fade_in(year)"
+  ]
 }
