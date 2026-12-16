@@ -51,5 +51,21 @@
     "scheduled_job_id": "shorts-2026-12-16",
     "target_date": "2026-12-16",
     "generation_id": null
+  },
+  {
+    "title": "India US Trade Routes 2026",
+    "slug": "india-us-trade-routes-2026-20261215-173322",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "CwS6jSJa7po",
+      "youtube_url": "https://www.youtube.com/watch?v=CwS6jSJa7po",
+      "instagram_status": "confirmed",
+      "instagram": "18135211222892734"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-16 11:57:26",
+    "scheduled_job_id": "shorts-2026-12-16",
+    "target_date": "2026-12-16",
+    "generation_id": "3078208ab7443988c2fff84a904dc37f41336425e2194ae5baa1976a66c6945d"
   }
 ]
