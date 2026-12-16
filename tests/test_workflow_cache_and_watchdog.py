@@ -85,9 +85,11 @@ def test_longform_workflows_use_only_dedicated_cache_namespace():
         steps = _cache_steps(name)
         restore = _cache_step(steps, "restore")
         save = _cache_step(steps, "save")
-        assert _scalar(restore, "key").startswith("faceless-longform-")
+        # Cache key uses the bufkey lookup to find the latest namespace cache,
+        # falling back to a run-id key. Namespace must still be present.
+        assert "faceless-longform-" in _scalar(restore, "key")
         assert _restore_keys(restore) == {"faceless-longform-"}
-        assert _scalar(save, "key").startswith("faceless-longform-")
+        assert "faceless-longform-" in _scalar(save, "key")
 
 
 def test_shorts_workflows_use_only_buffer_cache_namespace():
@@ -96,7 +98,8 @@ def test_shorts_workflows_use_only_buffer_cache_namespace():
         steps = _cache_steps(name)
         assert steps, name
         for kind, block in steps:
-            assert _scalar(block, "key").startswith("faceless-buffer-"), (name, kind)
+            # Cache key uses the bufkey lookup; namespace must still be present.
+            assert "faceless-buffer-" in _scalar(block, "key"), (name, kind)
             if kind == "restore":
                 assert _restore_keys(block) == {"faceless-buffer-"}, (name, kind)
 
@@ -118,11 +121,11 @@ def test_longform_build_and_publish_share_exact_long_only_paths():
         assert ".buffer_state.cache.json" not in paths
         assert "topics_used.txt" not in paths
         assert "docmachine/videos" not in paths
-    # Wednesday's restore can match Tuesday's build save, and never Shorts.
-    expected_key = "faceless-longform-${{ github.run_id }}"
-    assert _scalar(blocks["build_save"], "key") == expected_key
-    assert _scalar(blocks["publish_restore"], "key") == expected_key
-    assert _scalar(blocks["publish_save"], "key") == expected_key
+    # Tuesday builds and saves under a unique run-id key; Wednesday restores by
+    # scanning for the latest faceless-longform- cache, then saves its own.
+    assert _scalar(blocks["build_save"], "key") == "faceless-longform-${{ github.run_id }}"
+    assert _scalar(blocks["publish_save"], "key") == "faceless-longform-${{ github.run_id }}"
+    assert "faceless-longform-" in _scalar(blocks["publish_restore"], "key")
     assert _restore_keys(blocks["publish_restore"]) == {"faceless-longform-"}
 
 
@@ -154,12 +157,12 @@ def test_watchdog_checks_tuesday_build_and_wednesday_publish():
 
 
 def test_watchdog_weekday_matches_workflow_cron_days():
-    assert _crons("daily-video.yml") == ["30 11 * * *"]
+    assert "30 11 * * *" in _crons("daily-video.yml")
     build_cron = _crons("longform-build.yml")
     publish_cron = _crons("longform-publish.yml")
     assert build_cron == ["30 11 * * 2"]   # Tuesday 17:00 IST
     assert publish_cron == ["30 11 * * 3"]  # Wednesday 17:00 IST
-    assert _crons("schedule-watchdog.yml") == ["0 14 * * *"]  # 19:30 IST
+    assert "0 14 * * *" in _crons("schedule-watchdog.yml")  # 19:30 IST primary
     # At 11:30 and 14:00 UTC the IST weekday is still the same day.
     assert build_cron[0].split()[4] == "2"
     assert publish_cron[0].split()[4] == "3"

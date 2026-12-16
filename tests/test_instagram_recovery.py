@@ -134,9 +134,13 @@ def test_next_day_retry_runs_once_per_day(buffer, monkeypatch):
         return out
 
     monkeypatch.setattr(scheduler.dm_pipeline, "post", fake_post)
-    today = "2026-12-15"
-    state = {"fail_day": "2026-12-14", "fail_platforms": ["instagram"],
-             "retry_day": "2026-12-14"}
+    from datetime import timedelta
+    from autopost import schedule_clock
+    _today = schedule_clock.today_ist()
+    today = _today.isoformat()
+    yesterday = (_today - timedelta(days=1)).isoformat()
+    state = {"fail_day": yesterday, "fail_platforms": ["instagram"],
+             "retry_day": yesterday}
     scheduler._retry_failed_today(state, today)
     assert calls == ["old"]  # yesterday's failure retries today, once
     assert state["retry_day"] == today
