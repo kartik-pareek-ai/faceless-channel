@@ -37,7 +37,10 @@
     "Replace the generic map scene with a named map that pins each major coal‑mine disaster location (e.g., Dhanbad, Raniganj) and animate a zoom‑in line as the year is spoken.",
     "Display a bold, large year label (e.g., “1936”) when the narration mentions the year, using a quick fade‑in and smooth 30 fps motion, keeping the text short (2‑5 words).",
     "DESIGN: Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
-    "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps."
+    "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
+    "Swap the generic map for a named map that labels the top dairy states (e.g., Gujarat, Punjab, Rajasthan) and animate a zoom‑in line tracing milk flow to markets, synced with the voiceover.",
+    "Display the latest production year in a large bold font (e.g., “2023”) with a quick fade‑in and keep the animation smooth at 30 fps, ensuring the text is brief (2‑5 words).",
+    "DESIGN: Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration"
   ],
   "design_queue": [
     {
@@ -77,16 +80,24 @@
     {
       "name": "year_label_fade_in",
       "how": "Fade in a large bold '2024' year label over the map as the crash year is spoken, hold for 2 seconds, using 30 fps smooth motion."
+    },
+    {
+      "name": "milk_flow_line",
+      "how": "A thin curving line sprouts from each state pin, travels toward market icons, fading out on arrival, timed precisely with the voiceover"
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
-      "Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps."
+      "Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration"
     ],
     "new_icons": [],
-    "new_animations": [],
-    "topic": "India's deadliest coal mine disasters since 1936",
+    "new_animations": [
+      {
+        "name": "milk_flow_line",
+        "how": "A thin curving line sprouts from each state pin, travels toward market icons, fading out on arrival, timed precisely with the voiceover"
+      }
+    ],
+    "topic": "India's Milk Production Rise: Map of Top Producing States",
     "checked_at": "2026-12-16"
   }
 }
