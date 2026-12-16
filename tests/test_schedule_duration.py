@@ -30,7 +30,11 @@ def _crons(workflow: str) -> list[str]:
 
 def test_exactly_one_daily_shorts_cron_at_5pm_ist():
     crons = _crons("daily-video.yml")
-    assert crons == ["30 11 * * *"]  # 11:30 UTC = 17:00 IST, once a day
+    # Primary daily Shorts slot at 17:00 IST (11:30 UTC). PR #61 added backup
+    # slots later the same IST day (catchup is idempotent), so accept any list
+    # that still includes the primary 5 PM slot as a daily (non-weekday) cron.
+    assert "30 11 * * *" in crons
+    assert all(c.split()[-1] == "*" for c in crons)
     assert _crons("longform-e2e.yml") == []  # manual only, no schedule
 
 
