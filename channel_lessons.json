@@ -1,11 +1,5 @@
 {
   "lessons": [
-    "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
-    "Swap the generic map for a named map that labels the top dairy states (e.g., Gujarat, Punjab, Rajasthan) and animate a zoom‑in line tracing milk flow to markets, synced with the voiceover.",
-    "Display the latest production year in a large bold font (e.g., “2023”) with a quick fade‑in and keep the animation smooth at 30 fps, ensuring the text is brief (2‑5 words).",
-    "DESIGN: Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration",
-    "Swap the static Key West map for a named map that pins Key West and a second location (e.g., a modern crypto hub); animate a zoom‑in line tracing the discovery path, synced to voiceover.",
-    "Draw Alice and Bob as simple stick‑figures with clear hand gestures (one holding a key, the other a lock) and overlay a brief “Shared Secret” label; keep motion smooth at 30 fps.",
     "DESIGN: Replace the opening static Key West map with a named map pinning Key West and a crypto hub (e.g., San Francisco) and animate a zoom‑in line tracing the discovery path synced to narration.",
     "Swap the generic Key West map for a named map that pins Key West and a crypto hub (e.g., San Francisco); animate a smooth zoom‑in line tracing the route synced to the voiceover.",
     "Draw Alice and Bob as stick‑figures with dot eyes, smiley faces and clear hand gestures (one holding a key, the other a lock) and overlay a brief “Shared Secret” label; keep animation at 30 fps.",
@@ -59,7 +53,13 @@
     "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound.",
     "Begin with a 2‑second hook of the mansion’s walls shifting, paired with a low suspense thump, to grab viewers before any narration.",
     "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
-    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
+    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting.",
+    "Show a labeled world map with continent names; animate a plane tracing the route synced to narration, add a bold “29,000 miles” caption (48pt white on dark bar) fading in 0.4 s.",
+    "Display 1991 and 2012 as large on‑screen year labels with line‑open animation; illustrate the bank loss with a clear bar‑chart diagram instead of only narration.",
+    "DESIGN: Add an animated number counter that counts from 2 B to 6 B in sync with the bank‑loss narration, using 48 pt white text on a semi‑transparent dark bar.",
+    "Open with a 2‑second visual hook of a spinning vinyl record snapping to the beat, then cut to narration to boost immediate retention.",
+    "When the Tony Awards moment appears, overlay a brief applause sound and a gold‑glow burst on the award icon, syncing with the ‘shone’ line for impact.",
+    "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration."
   ],
   "design_queue": [
     {
@@ -117,6 +117,14 @@
     {
       "name": "hidden_room",
       "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
+    },
+    {
+      "name": "currency_stack",
+      "how": "A small isometric stack of three bills with a faint ‘$’ sign on the top bill, sized 64×64 px, clean line art."
+    },
+    {
+      "name": "dancing_note",
+      "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
     }
   ],
   "animation_queue": [
@@ -211,25 +219,33 @@
     {
       "name": "room_shift",
       "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
+    },
+    {
+      "name": "number_counter_animation",
+      "how": "The counter starts at 2 B, increments smoothly over 1.2 s to 6 B, each digit rolling like an odometer, triggered when the loss fact is spoken."
+    },
+    {
+      "name": "confetti_burst",
+      "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
+      "Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration."
     ],
     "new_icons": [
       {
-        "name": "hidden_room",
-        "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
+        "name": "dancing_note",
+        "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
       }
     ],
     "new_animations": [
       {
-        "name": "room_shift",
-        "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
+        "name": "confetti_burst",
+        "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
       }
     ],
-    "topic": "Room puzzle",
+    "topic": "Happy ending",
     "checked_at": "2026-12-17"
   }
 }
