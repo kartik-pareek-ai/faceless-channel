@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Replace the generic map scene with a named map that pins each major coal‑mine disaster location (e.g., Dhanbad, Raniganj) and animate a zoom‑in line as the year is spoken.",
-    "Display a bold, large year label (e.g., “1936”) when the narration mentions the year, using a quick fade‑in and smooth 30 fps motion, keeping the text short (2‑5 words).",
-    "DESIGN: Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
     "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
     "Swap the generic map for a named map that labels the top dairy states (e.g., Gujarat, Punjab, Rajasthan) and animate a zoom‑in line tracing milk flow to markets, synced with the voiceover.",
     "Display the latest production year in a large bold font (e.g., “2023”) with a quick fade‑in and keep the animation smooth at 30 fps, ensuring the text is brief (2‑5 words).",
@@ -59,7 +56,10 @@
     "DESIGN: Add a soft outer glow to the folded_note icon to improve visibility against the parchment background.",
     "Start with a 2‑second hook of the torn map being unrolled, accompanied by a subtle heartbeat sound, to grab attention before the voiceover.",
     "Use a labeled world map with continent names and a bold “29,000 miles” caption (48pt white on dark bar) that fades in 0.4 s with subtle parallax depth.",
-    "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound."
+    "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound.",
+    "Begin with a 2‑second hook of the mansion’s walls shifting, paired with a low suspense thump, to grab viewers before any narration.",
+    "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
+    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
   ],
   "design_queue": [
     {
@@ -113,6 +113,10 @@
     {
       "name": "airplane_silhouette",
       "how": "Simple side‑view silhouette: streamlined fuselage, swept wings, small tail fin, single color fill."
+    },
+    {
+      "name": "hidden_room",
+      "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
     }
   ],
   "animation_queue": [
@@ -203,25 +207,29 @@
     {
       "name": "airplane_route_trace",
       "how": "Airplane follows the drawn route path at constant speed, easing in/out at continent waypoints, completing the trace as the distance fact is spoken."
+    },
+    {
+      "name": "room_shift",
+      "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound."
+      "Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
     ],
     "new_icons": [
       {
-        "name": "airplane_silhouette",
-        "how": "Simple side‑view silhouette: streamlined fuselage, swept wings, small tail fin, single color fill."
+        "name": "hidden_room",
+        "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
       }
     ],
     "new_animations": [
       {
-        "name": "airplane_route_trace",
-        "how": "Airplane follows the drawn route path at constant speed, easing in/out at continent waypoints, completing the trace as the distance fact is spoken."
+        "name": "room_shift",
+        "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
       }
     ],
-    "topic": "Library clue",
+    "topic": "Room puzzle",
     "checked_at": "2026-12-17"
   }
 }
