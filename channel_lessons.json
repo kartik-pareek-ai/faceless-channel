@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Animate the locker door swinging open with a subtle creak and zoom into the folded note, then overlay a brief “Meeting after English” label that fades in within 0.4 s.",
-    "DESIGN: Replace generic map with a labeled school map showing the locker location and hallway, animate a smooth zoom‑in line tracing the route synced to narration.",
-    "DESIGN: Animate the locker door swinging open with a subtle creak, then zoom into the folded note and fade in a bold “Meeting after English” label within 0.4 s.",
     "Swap the generic hallway map for a named school map that pins the locker location; animate a smooth zoom‑in line tracing Cordelia’s path synced to narration.",
     "Add a subtle creak sound as the locker door swings open, zoom into the folded note, and fade‑in a bold ‘Meeting after English’ label within 0.4 s for instant clarity.",
     "DESIGN: Increase caption font to 48pt, white text on a semi‑transparent dark bar, and fade‑in within 0.4 s for the bold “Meeting after English” label",
@@ -59,7 +56,10 @@
     "DESIGN: Add a subtle motion‑blur trail on the character during the run‑to‑catch‑up scene to convey urgency.",
     "Add a 2‑second pre‑narration hook: show the folded note being slipped into the locker with a faint heartbeat sound to grab attention instantly.",
     "Insert a labeled school map (Locker Hallway, Classroom, Library) with an animated path line synced to the walk‑home narration.",
-    "DESIGN: Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise."
+    "DESIGN: Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise.",
+    "Overlay a large step‑count number that ticks up in sync with each footfall during the walk scene, using 48 pt white text on a semi‑transparent dark bar.",
+    "Add a subtle silhouette of his feet moving across the screen with a trailing dotted line that marks each step, reinforcing the “counting steps” theme visually.",
+    "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth."
   ],
   "design_queue": [
     {
@@ -157,6 +157,10 @@
     {
       "name": "sticky_note",
       "how": "Small rectangular paper with a folded corner, pastel yellow fill, thin gray border, and a faint handwritten line texture."
+    },
+    {
+      "name": "footprint_icon",
+      "how": "Simple oval heel with five toe circles, flat color, scalable vector."
     }
   ],
   "animation_queue": [
@@ -291,25 +295,29 @@
     {
       "name": "sticky_note_reveal",
       "how": "Book pages flip open, the sticky note slides out from between pages with a slight spring easing, pausing 0.3 s at center before fading in text."
+    },
+    {
+      "name": "step_pulse_animation",
+      "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise."
+      "Add a subtle parallax scroll of street storefronts synced to step rhythm for depth."
     ],
     "new_icons": [
       {
-        "name": "sticky_note",
-        "how": "Small rectangular paper with a folded corner, pastel yellow fill, thin gray border, and a faint handwritten line texture."
+        "name": "footprint_icon",
+        "how": "Simple oval heel with five toe circles, flat color, scalable vector."
       }
     ],
     "new_animations": [
       {
-        "name": "sticky_note_reveal",
-        "how": "Book pages flip open, the sticky note slides out from between pages with a slight spring easing, pausing 0.3 s at center before fading in text."
+        "name": "step_pulse_animation",
+        "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
       }
     ],
-    "topic": "Exchanging a book in the library",
+    "topic": "Counting steps on the street",
     "checked_at": "2026-12-17"
   }
 }
