@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Show animated envelopes or data packets moving between Alice and Bob during the ‘secret travels’ line to visually depict offline secret transfer.",
-    "DESIGN: Animate the grimoire scene with an ancient book icon: pages turn slowly, a glowing key symbol on the cover pulses when 'opening hidden doors' is spoken, synced to narration at 30 fps.",
-    "Swap the generic journey visual for a named map that pins the tropical island and the tech hub; animate a smooth zoom‑in line tracing the path synced to narration (30 fps).",
     "Draw Alice and Bob as simple stick‑figures—one holding a key, the other a lock—and overlay a brief “Public Key” label during their exchange; keep motion smooth at 30 fps.",
     "DESIGN: Increase caption font to 48pt, white text on a semi‑transparent dark bar, and keep fade‑in under 0.4 s for all labels.",
     "Add a bottom timeline bar with brief century labels (1300s, 2000s) that fade in as each era is discussed, keeping each label under 3 words.",
@@ -59,7 +56,10 @@
     "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
     "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
     "Shift the color palette from cool blues in the locker scene to warm amber during the walk home, using a smooth gradient to signal the mood change.",
-    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention."
+    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention.",
+    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker with a faint heartbeat sound.",
+    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” fading in sync with each scene.",
+    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel."
   ],
   "design_queue": [
     {
@@ -137,6 +137,10 @@
     {
       "name": "school_shelf",
       "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
+    },
+    {
+      "name": "library_clock_face",
+      "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
     }
   ],
   "animation_queue": [
@@ -251,25 +255,29 @@
     {
       "name": "shelf_wait_pulse",
       "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
+    },
+    {
+      "name": "walk_path_reveal",
+      "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle vignette that darkens edges when the note is center‑screen to focus attention."
+      "Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel."
     ],
     "new_icons": [
       {
-        "name": "school_shelf",
-        "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
+        "name": "library_clock_face",
+        "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
       }
     ],
     "new_animations": [
       {
-        "name": "shelf_wait_pulse",
-        "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
+        "name": "walk_path_reveal",
+        "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
       }
     ],
-    "topic": "Finding the hidden room",
+    "topic": "Chasing clues in the city",
     "checked_at": "2026-12-17"
   }
 }
