@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Front page par sirf dot/pin nahi: proper NAMED map aana chahiye (Bombay-Thane jaisi 2 jagah, naam ke saath).",
-    "Safar ho to poora journey scene: map zoom, track bichhna, phir train track par chalti hui - audio ke saath sync.",
-    "Saal ka scene bada saal screen par (jaise 1853), label neeche, line-open jaisa alag animation.",
     "Steam engine bada aur saaf diagram banao: lambi boiler, oonchi chimney, dhuwe ke gol, bade pahije, rod. Chhoti/car-jaisi train na ho.",
     "Log/bheed wale draw me stick-figure painting style: aankhon me dot, chehre par smiley, haath ke poses (wave/cheer/dance) - ye jaan laata hai.",
     "Animation smooth 30fps hona chahiye. Static card + sirf zoom cheap lagta hai.",
@@ -40,7 +37,29 @@
     "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
     "Swap the generic map for a named map that labels the top dairy states (e.g., Gujarat, Punjab, Rajasthan) and animate a zoom‑in line tracing milk flow to markets, synced with the voiceover.",
     "Display the latest production year in a large bold font (e.g., “2023”) with a quick fade‑in and keep the animation smooth at 30 fps, ensuring the text is brief (2‑5 words).",
-    "DESIGN: Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration"
+    "DESIGN: Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration",
+    "Swap the static Key West map for a named map that pins Key West and a second location (e.g., a modern crypto hub); animate a zoom‑in line tracing the discovery path, synced to voiceover.",
+    "Draw Alice and Bob as simple stick‑figures with clear hand gestures (one holding a key, the other a lock) and overlay a brief “Shared Secret” label; keep motion smooth at 30 fps.",
+    "DESIGN: Replace the opening static Key West map with a named map pinning Key West and a crypto hub (e.g., San Francisco) and animate a zoom‑in line tracing the discovery path synced to narration.",
+    "Swap the generic Key West map for a named map that pins Key West and a crypto hub (e.g., San Francisco); animate a smooth zoom‑in line tracing the route synced to the voiceover.",
+    "Draw Alice and Bob as stick‑figures with dot eyes, smiley faces and clear hand gestures (one holding a key, the other a lock) and overlay a brief “Shared Secret” label; keep animation at 30 fps.",
+    "DESIGN: Replace generic map with a named map pinning Key West and San Francisco, animate a smooth zoom‑in line tracing the route synced to narration.",
+    "Swap the static Key West map for a named map pinning Key West and San Francisco, then animate a smooth zoom‑in line tracing the route synced to narration.",
+    "Keep each on‑screen title to 2‑5 words in large bold font and avoid animated text blocks; use brief static captions for clarity.",
+    "DESIGN: Replace the static journey visual with a named map that pins Key West and San Francisco, adding a smooth zoom‑in line tracing the discovery path synced to the voiceover.",
+    "DESIGN: Illustrate Alice and Bob as simple stick‑figures with dot eyes, one holding a key and the other a lock, and overlay a brief “Shared Secret” label during the secret computation scene.",
+    "When mentioning public‑key exchange, overlay a concise ‘Public Key’ caption (2‑3 words, large bold font) that fades in within 0.5 s for instant clarity.",
+    "Show animated envelopes or data packets moving between Alice and Bob during the ‘secret travels’ line to visually depict offline secret transfer.",
+    "DESIGN: Animate the grimoire scene with an ancient book icon: pages turn slowly, a glowing key symbol on the cover pulses when 'opening hidden doors' is spoken, synced to narration at 30 fps.",
+    "Swap the generic journey visual for a named map that pins the tropical island and the tech hub; animate a smooth zoom‑in line tracing the path synced to narration (30 fps).",
+    "Draw Alice and Bob as simple stick‑figures—one holding a key, the other a lock—and overlay a brief “Public Key” label during their exchange; keep motion smooth at 30 fps.",
+    "DESIGN: Increase caption font to 48pt, white text on a semi‑transparent dark bar, and keep fade‑in under 0.4 s for all labels.",
+    "Add a bottom timeline bar with brief century labels (1300s, 2000s) that fade in as each era is discussed, keeping each label under 3 words.",
+    "Show Alice as a key icon and Bob as a lock icon, then animate a small data packet moving between them during the secret‑share line for clear visual cue.",
+    "DESIGN: Replace the static Key West map with a named map pinning Key West and San Francisco, adding a smooth zoom‑in line that traces the discovery path in sync with the voiceover.",
+    "Swap static map for a labeled map pinning Key West and a crypto hub (e.g., San Francisco) and animate a smooth zoom‑in line tracing the route with narration.",
+    "Illustrate Alice and Bob as simple stick‑figures—one holding a key, the other a lock—and overlay a brief “Shared Secret” label when they exchange public keys.",
+    "DESIGN: Add subtle parallax depth to the map zoom: background islands move slower than the foreground route line, synced to voiceover at 30 fps."
   ],
   "design_queue": [
     {
@@ -54,6 +73,30 @@
     {
       "name": "trader_stick_figure",
       "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
+    },
+    {
+      "name": "crypto_hub",
+      "how": "Simple skyscraper silhouette with a glowing blockchain node on top, minimal lines, scalable vector."
+    },
+    {
+      "name": "ancient_key",
+      "how": "Draw a stylized old key with a curved bow, a central star motif, and a long shaft, using thick outlines for visibility."
+    },
+    {
+      "name": "grimoire_key",
+      "how": "Old leather-bound book, gold corner brackets, large ornate key embossed on cover, pages slightly fanned showing faint geometric sigils."
+    },
+    {
+      "name": "crypto_hub_icon",
+      "how": "Simple server tower silhouette with three glowing nodes on top, flat style, teal accent."
+    },
+    {
+      "name": "ancient_book",
+      "how": "Draw a simple rectangular book with a glowing key emblem on the cover and subtle page lines to suggest an old grimoire."
+    },
+    {
+      "name": "crypto_hub_silhouette",
+      "how": "Simple cluster of three stylized skyscrapers with a glowing central node, flat‑color, 64×64 px, used as the map pin for the modern crypto hub."
     }
   ],
   "animation_queue": [
@@ -84,20 +127,53 @@
     {
       "name": "milk_flow_line",
       "how": "A thin curving line sprouts from each state pin, travels toward market icons, fading out on arrival, timed precisely with the voiceover"
+    },
+    {
+      "name": "zoom_in_route",
+      "how": "Camera zooms to Key West, then a curved line draws from Key West to the crypto hub over 1.5 s, matching voiceover timing, at 30 fps."
+    },
+    {
+      "name": "alice_bob_key_exchange",
+      "how": "Animate Alice raising a key and Bob raising a lock, both moving toward center while a glowing ‘Shared Secret’ label fades in above them."
+    },
+    {
+      "name": "shared_secret_label_fade",
+      "how": "Fade in the “Shared Secret” label quickly as the compute scene starts, keep it on screen for 2 seconds, then fade out, all at 30 fps."
+    },
+    {
+      "name": "treasure_island_hop",
+      "how": "Small treasure chest bounces along a dotted curved path between two island silhouettes, leaving a brief glow trail, timed to 'hidden treasure moving between islands'."
+    },
+    {
+      "name": "key_pulse_animation",
+      "how": "When the narration mentions the hidden key, the key icon scales 1.0→1.2 and glows for 0.8 s, then returns."
+    },
+    {
+      "name": "data_packet_move",
+      "how": "Animate a small glowing packet sliding from Alice’s stick‑figure to Bob’s over ~0.8 s when the ‘secret travels’ line is spoken."
+    },
+    {
+      "name": "secret_packet_flow",
+      "how": "A small encrypted packet icon travels along a curved path from Alice to Bob, pulsing bright when the shared secret is computed, timed to the narration at 30 fps."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Replace the generic map with a named map pinning Gujarat, Punjab, and Rajasthan and animate a zoom‑in line tracing milk flow to markets synced to narration"
+      "Add subtle parallax depth to the map zoom: background islands move slower than the foreground route line, synced to voiceover at 30 fps."
     ],
-    "new_icons": [],
-    "new_animations": [
+    "new_icons": [
       {
-        "name": "milk_flow_line",
-        "how": "A thin curving line sprouts from each state pin, travels toward market icons, fading out on arrival, timed precisely with the voiceover"
+        "name": "crypto_hub_silhouette",
+        "how": "Simple cluster of three stylized skyscrapers with a glowing central node, flat‑color, 64×64 px, used as the map pin for the modern crypto hub."
       }
     ],
-    "topic": "India's Milk Production Rise: Map of Top Producing States",
-    "checked_at": "2026-12-16"
+    "new_animations": [
+      {
+        "name": "secret_packet_flow",
+        "how": "A small encrypted packet icon travels along a curved path from Alice to Bob, pulsing bright when the shared secret is computed, timed to the narration at 30 fps."
+      }
+    ],
+    "topic": "Discovery",
+    "checked_at": "2026-12-17"
   }
 }
