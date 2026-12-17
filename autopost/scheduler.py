@@ -138,6 +138,48 @@ def _purge_blacklisted() -> None:
                     print(f"[purge] purani bina-drawing video hata di: {folder.name}")
 
 
+def _purge_stale_story() -> int:
+    """Remove buffer videos that belong to an older story.
+
+    When the multi-part story changes, ready/ can still hold videos from the
+    previous story. Those stale videos claim future upload slots and delay the
+    new story, so drop them before top-up or upload.
+    """
+    removed = 0
+    try:
+        from . import story_state
+
+        st = story_state.load_state()
+        story = story_state.current_story(st)
+        current_id = (story or {}).get("story_id") or (story or {}).get("id")
+    except Exception:  # noqa: BLE001 - no current story means nothing to purge
+        return 0
+    if not current_id or not READY.exists():
+        return 0
+    for d in list(READY.iterdir()):
+        if not d.is_dir() or d.name == "long":
+            continue
+        meta_file = d / "meta.json"
+        if not meta_file.exists():
+            continue
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if meta.get("pipeline_type") == "longform":
+            continue
+        sid = meta.get("story_id")
+        if sid in (None, "", current_id):
+            continue
+        slug = meta.get("slug") or d.name
+        for folder in (d, VIDEOS_DIR / slug if slug else None):
+            if folder and Path(folder).exists() and Path(folder).is_dir():
+                shutil.rmtree(folder, ignore_errors=True)
+                print(f"[purge] stale-story video hata di: {Path(folder).name}")
+        removed += 1
+    return removed
+
+
 def _load_state() -> dict:
     # Primary: buffer_state.json (git committed hai, har run me).
     # Cache file ab nahi aata, lekin purana cache wali file backup hai.
@@ -512,6 +554,9 @@ def top_up(target: int | None = None) -> int:
     purged = _purge_old_style()
     if purged:
         print(f"[purge] {purged} old-style (pre-inkreel) video(s) hata di")
+    purged_stale = _purge_stale_story()
+    if purged_stale:
+        print(f"[purge] {purged_stale} stale-story video(s) hata di")
     resumed = _resume_pending_shorts()
     if resumed:
         print(f"[buffer] {resumed} pending video(s) resume ho gayi")
@@ -736,6 +781,86 @@ def _retry_failed_today(state: dict, today_key: str) -> None:
     _upload_day(state, today_key, only=platforms)
 
 
+def upload_now(slug: str | None = None) -> int:
+    """Upload one pending video immediately, ignoring its target date.
+
+    Manual recovery helper: use when a scheduled upload missed its slot but the
+    video is already in the buffer. Records the posted receipts and updates
+    state so the same video is not uploaded twice.
+    """
+    state = _load_state()
+    _purge_blacklisted()
+    _purge_old_style()
+    _purge_stale_story()
+    today_key = schedule_clock.today_ist().isoformat()
+    privacy = config.yt_privacy()
+    platforms = _configured_platforms()
+    candidates = [m for m in ready_videos() if not _all_done(m)]
+    if slug:
+        candidates = [m for m in candidates
+                      if m.get("slug") == slug or slug in str(m.get("slug") or "")]
+    # Prefer videos from the current story.
+    try:
+        from . import story_state
+
+        st = story_state.load_state()
+        story = story_state.current_story(st)
+        current_id = (story or {}).get("story_id") or (story or {}).get("id")
+        if current_id:
+            romantic = [m for m in candidates if m.get("story_id") == current_id]
+            if romantic:
+                candidates = romantic
+    except Exception:  # noqa: BLE001
+        pass
+    if not candidates:
+        print("[upload-now] koi pending video nahi mila")
+        return 0
+    meta = candidates[0]
+    print(f"[upload-now] {meta.get('title')} ({meta.get('slug')})")
+    try:
+        with state_io.exclusive_lock(ROOT / ".publish.lock"):
+            posted_any = False
+            failed: list[str] = []
+            last_slug = meta.get("slug", "")
+            for platform in platforms:
+                if _platform_done(meta, platform):
+                    continue
+                if platform not in _required_destinations(meta):
+                    continue
+                try:
+                    result = dm_pipeline.post(
+                        meta, privacy, platform == "youtube", platform == "instagram")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[upload-now] {platform} crash: {type(exc).__name__}: {exc}")
+                    failed.append(platform)
+                    continue
+                if _platform_done(result, platform):
+                    _record_posted(result)
+                    posted_any = True
+                    meta = result
+                    last_slug = meta.get("slug", last_slug)
+                    print(f"[upload-now] {platform} confirmed")
+                    if _all_done(result):
+                        _remove_posted_video(result)
+                else:
+                    failed.append(platform)
+                    print(f"[upload-now] {platform} not confirmed: {_post_error(result)}")
+            if failed:
+                state["fail_day"] = today_key
+                state["fail_platforms"] = failed
+            else:
+                state["fail_day"] = ""
+                state["fail_platforms"] = []
+            if posted_any:
+                state["last_upload_day"] = today_key
+                state["last_upload_slug"] = last_slug
+            _save_state(state)
+            return 0 if not failed else 1
+    except state_io.LockBusyError as exc:
+        print(f"[upload-now] {exc}")
+        return 1
+
+
 def _weekly_analytics() -> None:
     """Hafton me ek baar views analysis (10+ din purani videos). Fail-safe."""
     try:
@@ -796,6 +921,7 @@ def catchup() -> int:
     state = _load_state()
     _purge_blacklisted()
     _purge_old_style()
+    _purge_stale_story()
     _maybe_weekly_learn(state)
     now = schedule_clock.now_ist()
     today_key = now.date().isoformat()
@@ -881,6 +1007,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p_catchup = sub.add_parser("catchup", help="on PC ON: upload one owed video (if any) + top up buffer")
     p_catchup.set_defaults(func=lambda a: catchup())
+
+    p_upload_now = sub.add_parser("upload-now", help="upload one pending buffer video now (manual recovery)")
+    p_upload_now.add_argument("--slug", default="", help="optional slug to upload")
+    p_upload_now.set_defaults(func=lambda a: upload_now(a.slug or None))
 
     p_clean = sub.add_parser("clean", help="purane posted videos hatao, space saaf karo")
     p_clean.set_defaults(func=lambda a: clean_space())

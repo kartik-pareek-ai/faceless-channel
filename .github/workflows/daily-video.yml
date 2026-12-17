@@ -26,7 +26,7 @@ on:
       mode:
         description: "catchup = buffer + upload due video | build = only top up buffer"
         type: choice
-        options: [catchup, build]
+        options: [catchup, build, upload-now]
         default: catchup
       count:
         description: "build only: buffer target to reach (4 = one extra video now, empty = 3)"
@@ -226,12 +226,15 @@ jobs:
       - name: Preflight (credentials, storage, TTS, destinations)
         run: python -m autopost.preflight --pipeline shorts --live --summary "$GITHUB_STEP_SUMMARY"
 
-      - name: Run (catchup / build)
+      - name: Run (catchup / build / upload-now)
         env:
           COUNT: ${{ github.event.inputs.count }}
         run: |
           if [ "${{ github.event.inputs.mode || 'catchup' }}" = "build" ]; then
             python -m autopost.scheduler build ${COUNT:+--count "$COUNT"}
+          elif [ "${{ github.event.inputs.mode || 'catchup' }}" = "upload-now" ]; then
+            python -m autopost.scheduler upload-now
+            python -m autopost.scheduler top_up 2>/dev/null || true
           else
             python -m autopost.scheduler catchup
           fi
