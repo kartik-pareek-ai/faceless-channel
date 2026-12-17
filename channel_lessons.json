@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "When the 2026 trade pact is mentioned, overlay a bold “2026” label (large font, quick fade‑in) and keep animation smooth at 30 fps.",
-    "DESIGN: Replace the opening static map with a named map that marks Mumbai and Houston, adds labeled pins, and animates a zoom‑in line tracing the new cargo lane synced to the narration.",
-    "DESIGN: Overlay a large bold ‘2026’ year label when the trade pact is mentioned, using a quick fade‑in and keeping motion smooth at 30 fps.",
     "Swap the opening static map for a named map pinning Mumbai and Houston, then animate a zoom‑in line tracing the cargo lane synced with the narration.",
     "Add a large bold '2024' label when the trade pact is mentioned, using a quick fade‑in and keep animation at smooth 30 fps.",
     "DESIGN: Replace opening static map with a labeled map showing Mumbai and Houston pins and animate a zoom‑in line tracing the cargo lane synced to narration.",
@@ -59,7 +56,10 @@
     "DESIGN: Animate locker door swing with a subtle creak, zoom into the folded note, and fade‑in a bold “Meeting after English” label (48pt white on semi‑transparent dark bar, 0.4 s) while a labeled school map shows the loc",
     "Begin with a 2‑second visual hook of the folded note being slipped into the locker before narration, adding a faint heartbeat sound for tension.",
     "Add synchronized sound effects: a subtle creak for the locker door swing and a paper‑rustle when the note zooms in, enhancing the secret reveal.",
-    "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar."
+    "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar.",
+    "Add a subtle question‑mark pop‑up animation when the student reads the note, fading in 0.3 s to highlight curiosity.",
+    "Apply a light parallax effect to the hallway background (walls move slower than locker) during the map‑to‑locker transition for depth.",
+    "DESIGN: Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover"
   ],
   "design_queue": [
     {
@@ -101,6 +101,10 @@
     {
       "name": "folded_note",
       "how": "A thin rectangle with a crease line down the middle, slight shadow to show thickness, corners slightly rounded."
+    },
+    {
+      "name": "unfolded_note",
+      "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
     }
   ],
   "animation_queue": [
@@ -187,21 +191,21 @@
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar."
+      "Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover"
     ],
     "new_icons": [
       {
-        "name": "folded_note",
-        "how": "draw a rectangle with a folded top‑right corner, thin border, and three faint horizontal lines to suggest text."
+        "name": "unfolded_note",
+        "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
       }
     ],
     "new_animations": [
       {
-        "name": "locker_open_zoom",
-        "how": "animate the locker door swinging open with a subtle creak, then quickly zoom into the folded_note while a bold \"Meeting after English\" label fades in over 0.4 s."
+        "name": "note_unfold",
+        "how": "Note scales up, crease line rotates open revealing text lines over 0.6s, timed to narration"
       }
     ],
-    "topic": "locker, note, textbook, classroom",
+    "topic": "Locker discovery sparks curiosity",
     "checked_at": "2026-12-17"
   }
 }
