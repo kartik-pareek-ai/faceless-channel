@@ -129,6 +129,10 @@ def _edge_scene(sid: str, clean_text: str, emotion: str, out_dir: Path,
 def build(vdir: Path) -> int:
     """Voice every scene in script.json. Returns number of scenes voiced."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
+    if isinstance(script, dict) and script.get("voice") != config.voice():
+        script["voice"] = config.voice()
+        (vdir / "script.json").write_text(
+            json.dumps(script, indent=2, ensure_ascii=False), encoding="utf-8")
     out = vdir / "voice"
     out.mkdir(parents=True, exist_ok=True)
     engine = voice.engine()
