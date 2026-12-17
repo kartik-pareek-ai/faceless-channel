@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "DESIGN: Replace the opening static Key West map with a named map pinning Key West and a crypto hub (e.g., San Francisco) and animate a zoom‑in line tracing the discovery path synced to narration.",
-    "Swap the generic Key West map for a named map that pins Key West and a crypto hub (e.g., San Francisco); animate a smooth zoom‑in line tracing the route synced to the voiceover.",
-    "Draw Alice and Bob as stick‑figures with dot eyes, smiley faces and clear hand gestures (one holding a key, the other a lock) and overlay a brief “Shared Secret” label; keep animation at 30 fps.",
     "DESIGN: Replace generic map with a named map pinning Key West and San Francisco, animate a smooth zoom‑in line tracing the route synced to narration.",
     "Swap the static Key West map for a named map pinning Key West and San Francisco, then animate a smooth zoom‑in line tracing the route synced to narration.",
     "Keep each on‑screen title to 2‑5 words in large bold font and avoid animated text blocks; use brief static captions for clarity.",
@@ -59,7 +56,10 @@
     "DESIGN: Add an animated number counter that counts from 2 B to 6 B in sync with the bank‑loss narration, using 48 pt white text on a semi‑transparent dark bar.",
     "Open with a 2‑second visual hook of a spinning vinyl record snapping to the beat, then cut to narration to boost immediate retention.",
     "When the Tony Awards moment appears, overlay a brief applause sound and a gold‑glow burst on the award icon, syncing with the ‘shone’ line for impact.",
-    "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration."
+    "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration.",
+    "Replace generic country map with labeled port map (Mumbai, Mundra, Rotterdam, Hamburg) and animate a curved route line synced to narration with subtle ship icon movement.",
+    "Display \"2026\" as large on-screen year label with line-open animation; for 1806 sanctions history, show period-accurate map borders with ISO3 highlights.",
+    "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration."
   ],
   "design_queue": [
     {
@@ -125,6 +125,10 @@
     {
       "name": "dancing_note",
       "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
+    },
+    {
+      "name": "container_ship",
+      "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
     }
   ],
   "animation_queue": [
@@ -227,25 +231,29 @@
     {
       "name": "confetti_burst",
       "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
+    },
+    {
+      "name": "milestone_highlight",
+      "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration."
+      "Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration."
     ],
     "new_icons": [
       {
-        "name": "dancing_note",
-        "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
+        "name": "container_ship",
+        "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
       }
     ],
     "new_animations": [
       {
-        "name": "confetti_burst",
-        "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
+        "name": "milestone_highlight",
+        "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
       }
     ],
-    "topic": "Happy ending",
+    "topic": "Mapping the India-EU Trade Corridor 2026",
     "checked_at": "2026-12-17"
   }
 }
