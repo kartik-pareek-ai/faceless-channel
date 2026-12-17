@@ -23,6 +23,24 @@ SCENE_IDS = [
     "hana_golden", "hana_sill", "hana_clouds", "hana_city", "hana_hug",
     "hana_end",
 ]
+
+# Romantic school love story scenes the LLM may bind to (subset of SCENE_IDS).
+ROMANTIC_SCENES = [
+    "locker", "note", "class", "textbook", "library", "book", "door",
+    "room", "laugh", "street",
+]
+ROMANTIC_SCENE_DESCRIPTIONS = {
+    "locker": "a boy opens his locker and a folded note falls out",
+    "note": "the note opens, revealing her handwriting",
+    "class": "classroom: boy and girl sit apart, he sinks, she writes",
+    "textbook": "open textbook page with her taped note",
+    "library": "library at 4 PM, clock, shelves, he waits",
+    "book": "open book with her sticky note",
+    "door": "music room door opens",
+    "room": "music room, girl on the window seat",
+    "laugh": "both laughing together",
+    "street": "next morning walk to school, he runs to catch up",
+}
 MUSIC_BED = ROOT / "assets" / "music_bed.wav"
 
 
@@ -54,7 +72,9 @@ def build_story_py(vdir: Path, script: dict) -> Path:
     lines.append("COVER = " + repr(str(script.get("hook") or script.get("title") or vdir.name)))
     lines.append("")
     for i, sc in enumerate(scenes, 1):
-        sid = SCENE_IDS[(i - 1) % len(SCENE_IDS)]
+        sid = sc.get("scene") if isinstance(sc, dict) else None
+        if sid not in ROMANTIC_SCENES:
+            sid = SCENE_IDS[(i - 1) % len(SCENE_IDS)]
         text_value = _say(sc)
         if not text_value:
             continue

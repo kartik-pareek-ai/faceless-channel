@@ -97,7 +97,7 @@ def test_short_script_carries_shorts_pacing(monkeypatch):
     script = shorts_director.build_script("A topic")
     assert script["style"] == "paper9x16"
     assert script["pacing"] == shorts_pacing.SHORTS_PACING.as_dict()
-    assert len(script["chapters"][0]["scenes"]) == 8          # 7 scenes plus the end card
+    assert len(script["chapters"][0]["scenes"]) == 5          # inkreel romantic scenes, 4-5 per part
 
 
 def test_long_script_carries_long_pacing(monkeypatch):
