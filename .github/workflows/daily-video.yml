@@ -273,6 +273,20 @@ jobs:
               print(f"[queue] report skipped: {type(exc).__name__}: {exc}")
           PY
 
+      - name: Temp export Kokoro buffer parts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kokoro-buffer
+          path: |
+            ready/*/*.mp4
+            ready/*/meta.json
+            ready/*/script.json
+            ready/*/voice/*.json
+            ready/*/voice/*.txt
+          retention-days: 7
+          if-no-files-found: warn
+
       - name: Save buffer for tomorrow
         if: always()
         uses: actions/cache/save@v4
