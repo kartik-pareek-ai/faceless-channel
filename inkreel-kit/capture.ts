@@ -35,7 +35,8 @@ if (!CHROME) { console.error('No Chrome found. Set CHROME=/path/to/chrome (or `n
 mkdirSync(outDir, { recursive: true });
 const port = 9400 + Math.floor(Math.random() * 400);
 const proc = spawn(CHROME, [`--remote-debugging-port=${port}`, '--headless', `--window-size=${W},${H}`, '--hide-scrollbars',
-  '--force-device-scale-factor=1', `--user-data-dir=${join(outDir, '.profile')}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  '--force-device-scale-factor=1', `--user-data-dir=${join(outDir, '.profile')}`, '--no-first-run', '--no-sandbox',
+  '--disable-setuid-sandbox', '--disable-dev-shm-usage', 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const quit = (code: number): never => { try { proc.kill(); } catch {} return process.exit(code); };
 
