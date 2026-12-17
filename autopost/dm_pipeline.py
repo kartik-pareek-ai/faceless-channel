@@ -440,8 +440,8 @@ def resume_build(vdir) -> dict:
     _assert_english(script, "shorts script")
     voice_scenes(vdir)
     if style == "paper9x16":
-        from . import paper
-        paper.build(vdir)
+        from . import inkreel_render
+        inkreel_render.build(vdir)
     else:
         _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
         workers = os.environ.get("RENDER_WORKERS", "4")
@@ -597,7 +597,16 @@ def build(topic: str | None = None, style: str = "") -> dict:
     timings = telemetry.PipelineTimings()
     with timings.stage("topic_selection"):
         if not topic:
-            topic = research.pick_topic()
+            try:
+                from . import story_state
+
+                _state, _story, _created = story_state.ensure_story()
+                _part = story_state.part_info(_story)
+                topic = _part.get("topic") or _story.get("title") or research.pick_topic()
+                print(f"[dm] story part {_part.get('part_number')}/{_part.get('total_parts')}: {_part.get('title')}")
+            except Exception as exc:  # noqa: BLE001 - fallback to normal topic
+                print(f"[dm] story system fallback ({exc})")
+                topic = research.pick_topic()
     print(f"[dm] topic: {topic}")
     brief = None
     try:
@@ -679,10 +688,10 @@ def build(topic: str | None = None, style: str = "") -> dict:
 
     with timings.stage("video_render"):
         if style == "paper9x16":
-            # Paper-collage renderer: Pillow + ffmpeg, no browser needed.
-            from . import paper
+            # Ink reel renderer: headless Chrome frames + ffmpeg (no captions overlay).
+            from . import inkreel_render
 
-            paper.build(vdir)
+            inkreel_render.build(vdir)
         else:
             _run(["node", str(STUDIO / "bin" / "plan.mjs"), str(vdir)])
             workers = os.environ.get("RENDER_WORKERS", "4")
@@ -753,6 +762,12 @@ def build(topic: str | None = None, style: str = "") -> dict:
     meta["timings"] = timings.as_dict()
     state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
     state_io.atomic_write_json(dest / "meta.json", meta, backup=True)
+    try:
+        from . import story_state
+
+        story_state.advance_part()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[dm] story advance failed: {exc}")
     return meta
 
 def _upload_days_from_config() -> list[int]:
@@ -1111,7 +1126,12 @@ _last_design_note = director_notes.last_design_note
 _record_design_ideas = director_notes.record_design_ideas
 _record_day_lessons = director_notes.record_day_lessons
 voice_engine = voice.engine
-voice_scenes = voice.speak_scenes
+voice_scenes = None
+try:
+    from . import edge_voice as _edge_voice
+    voice_scenes = _edge_voice.build
+except Exception:
+    voice_scenes = voice.speak_scenes
 _direct_visuals = shorts_director.direct_visuals
 
 
