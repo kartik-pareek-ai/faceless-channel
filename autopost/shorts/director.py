@@ -106,7 +106,7 @@ Characters: only "boy" and "girl". Story: a simple, emotional, romantic school l
 (ladka, ladki, school me milna, notes, books, classroom, library, street). 4 to 5 scenes.
 Each scene's "say" must describe what that scene's visual shows (match the scene id).
 No mystery, no mansion, no global race, no random plot. Simple English, one idea per scene.
-Narration: natural spoken English only. No emotion tags.
+Narration: natural spoken English only, with contractions (I'm, you're, don't), short speakable sentences, commas and ellipses where a breath is needed. No emotion tags, no stage directions.
 
 Output EXACTLY this JSON shape:
 {{

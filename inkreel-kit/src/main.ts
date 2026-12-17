@@ -60,7 +60,9 @@ run((t, dt) => {
     s.outer.setAttribute('opacity', f(s.fin > 0 ? smooth(a, s.start + s.fin / 2, t) : 1));
     s.b.draw(t, dt);
     const [k, fx, fy] = s.b.cam ? s.b.cam(t) : [1, W / 2, H / 2];
-    s.cam.setAttribute('transform', `translate(${f(fx)} ${f(fy)}) scale(${f(k)}) translate(${f(-fx)} ${f(-fy)})`);
+    // subtle continuous live motion: a tiny breath on every shot, even when the scene itself is still
+    const breath = 1 + 0.0012 * Math.sin(t * 0.9 + s.start);
+    s.cam.setAttribute('transform', `translate(${f(fx)} ${f(fy)}) scale(${f(k * breath)}) translate(${f(-fx)} ${f(-fy)})`);
   }
   const night = t >= CUT;
   for (const c of capList) {
