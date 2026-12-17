@@ -1,11 +1,5 @@
 {
   "lessons": [
-    "DESIGN: Replace generic map with a named map pinning Key West and San Francisco, animate a smooth zoom‑in line tracing the route synced to narration.",
-    "Swap the static Key West map for a named map pinning Key West and San Francisco, then animate a smooth zoom‑in line tracing the route synced to narration.",
-    "Keep each on‑screen title to 2‑5 words in large bold font and avoid animated text blocks; use brief static captions for clarity.",
-    "DESIGN: Replace the static journey visual with a named map that pins Key West and San Francisco, adding a smooth zoom‑in line tracing the discovery path synced to the voiceover.",
-    "DESIGN: Illustrate Alice and Bob as simple stick‑figures with dot eyes, one holding a key and the other a lock, and overlay a brief “Shared Secret” label during the secret computation scene.",
-    "When mentioning public‑key exchange, overlay a concise ‘Public Key’ caption (2‑3 words, large bold font) that fades in within 0.5 s for instant clarity.",
     "Show animated envelopes or data packets moving between Alice and Bob during the ‘secret travels’ line to visually depict offline secret transfer.",
     "DESIGN: Animate the grimoire scene with an ancient book icon: pages turn slowly, a glowing key symbol on the cover pulses when 'opening hidden doors' is spoken, synced to narration at 30 fps.",
     "Swap the generic journey visual for a named map that pins the tropical island and the tech hub; animate a smooth zoom‑in line tracing the path synced to narration (30 fps).",
@@ -59,7 +53,13 @@
     "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration.",
     "Replace generic country map with labeled port map (Mumbai, Mundra, Rotterdam, Hamburg) and animate a curved route line synced to narration with subtle ship icon movement.",
     "Display \"2026\" as large on-screen year label with line-open animation; for 1806 sanctions history, show period-accurate map borders with ISO3 highlights.",
-    "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration."
+    "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration.",
+    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker, paired with a faint heartbeat sound to boost retention.",
+    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene, using 48pt white on semi‑transparent dark bar.",
+    "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
+    "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
+    "Shift the color palette from cool blues in the locker scene to warm amber during the walk home, using a smooth gradient to signal the mood change.",
+    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention."
   ],
   "design_queue": [
     {
@@ -129,6 +129,14 @@
     {
       "name": "container_ship",
       "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
+    },
+    {
+      "name": "library_clock",
+      "how": "Round clock face with bold hour/minute hands, a subtle second‑hand tick mark, and a faint glow around the 4 pm position."
+    },
+    {
+      "name": "school_shelf",
+      "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
     }
   ],
   "animation_queue": [
@@ -235,25 +243,33 @@
     {
       "name": "milestone_highlight",
       "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
+    },
+    {
+      "name": "note_typing_reveal",
+      "how": "Each word of the note appears sequentially with a soft typewriter sound, completing just as the narrator reads it."
+    },
+    {
+      "name": "shelf_wait_pulse",
+      "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration."
+      "Add a subtle vignette that darkens edges when the note is center‑screen to focus attention."
     ],
     "new_icons": [
       {
-        "name": "container_ship",
-        "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
+        "name": "school_shelf",
+        "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
       }
     ],
     "new_animations": [
       {
-        "name": "milestone_highlight",
-        "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
+        "name": "shelf_wait_pulse",
+        "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
       }
     ],
-    "topic": "Mapping the India-EU Trade Corridor 2026",
+    "topic": "Finding the hidden room",
     "checked_at": "2026-12-17"
   }
 }

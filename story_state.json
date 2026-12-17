@@ -1,24 +1,70 @@
 {
-  "current_story": null,
+  "current": null,
+  "used": [],
+  "current_story": {
+    "title": "The Hidden Tally",
+    "concept": "A boy discovers a mysterious note in his locker that contains a cryptic tally, leading him and a girl on a puzzle-filled journey through school and the city, culminating in an unexpected twist and a hopeful resolution.",
+    "theme": "Mystery",
+    "characters": [
+      "boy",
+      "girl"
+    ],
+    "parts_total": 5,
+    "parts": [
+      {
+        "part": 1,
+        "title": "Locker Note",
+        "summary": "The boy opens his locker, finds a folded note with a cryptic tally. He shows it to the girl in class.",
+        "topic": "Discovery in the locker"
+      },
+      {
+        "part": 2,
+        "title": "Library Puzzle",
+        "summary": "In the library, the girl matches the tally to a specific textbook and a hidden book behind a door. They open the door to a secret room.",
+        "topic": "Finding the hidden room"
+      },
+      {
+        "part": 3,
+        "title": "City Chase",
+        "summary": "The tally leads them to the street, where they see a bustling hana_crowd and the girl checks her hana_phone for coordinates. They race back to the school.",
+        "topic": "Chasing clues in the city"
+      },
+      {
+        "part": 4,
+        "title": "Golden Twist",
+        "summary": "Inside the secret room, they find a hana_golden envelope on the hana_sill. Opening it reveals a twist: the note was written by the girl’s future self. They share a laugh, but a black warning looms.",
+        "topic": "Unexpected twist"
+      },
+      {
+        "part": 5,
+        "title": "Final Hug",
+        "summary": "The girl uses hana_typing to send a message to the future, then they share a hana_hug as hana_clouds drift over the hana_city skyline. The story ends with a hopeful hana_end.",
+        "topic": "Resolution and hope"
+      }
+    ],
+    "story_id": "The Hidden Tally",
+    "part_number": 3,
+    "created_at": "2026-12-17T07:59:35.889235+00:00"
+  },
   "used_concepts": [
     {
-      "story_id": "Hidden Notes",
-      "concept": "A boy discovers a mysterious note in his locker that leads him and a girl on a puzzle-filled adventure through school, a library, and the city, ending with a heartfelt reunion.",
-      "title": "Hidden Notes",
-      "topic": "A boy discovers a mysterious note in his locker that leads him and a girl on a puzzle-filled adventure through school, a library, and the city, ending with a heartfelt reunion.",
+      "story_id": "The Hidden Tally",
+      "concept": "A boy discovers a mysterious note in his locker that contains a cryptic tally, leading him and a girl on a puzzle-filled journey through school and the city, culminating in an unexpected twist and a hopeful resolution.",
+      "title": "The Hidden Tally",
+      "topic": "A boy discovers a mysterious note in his locker that contains a cryptic tally, leading him and a girl on a puzzle-filled journey through school and the city, culminating in an unexpected twist and a hopeful resolution.",
       "topics": [
-        "Mysterious note discovered",
-        "Library clue",
-        "Room puzzle",
-        "Twist chase",
-        "Happy ending"
+        "Discovery in the locker",
+        "Finding the hidden room",
+        "Chasing clues in the city",
+        "Unexpected twist",
+        "Resolution and hope"
       ],
       "theme": "Mystery",
       "characters": [
         "boy",
         "girl"
       ],
-      "used_at": "2026-12-17T05:58:20.762756+00:00"
+      "used_at": "2026-12-17T07:59:35.889235+00:00"
     }
   ]
 }
