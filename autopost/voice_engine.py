@@ -1,6 +1,7 @@
-"""Phase 5 voice engine: shared Edge TTS primitives for both pipelines.
+"""Phase 5 voice engine: shared Edge TTS primitives (emergency fallback).
 
-Edge TTS, English voice only, is the production engine. This module owns
+Kokoro TTS (``autopost.kokoro_voice``) is the default production engine.
+Edge TTS stays here as the free emergency fallback. This module owns
 everything around one narration text: preparation, segmentation, bounded
 retries, audio validation, caching, and atomic file writes. ``voice.py``
 keeps the scene-level contract (per-scene wav + sidecar) and the Dhvani path

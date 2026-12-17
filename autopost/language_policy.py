@@ -5,8 +5,10 @@ on-screen label produced by Shorts and Long-form must be English.
 This module is the single source of that rule:
 
 - ``SYSTEM_RULE`` / ``prompt_rule()`` text goes into generation prompts.
-- ``voice()`` always returns the English Edge TTS voice.
-- ``engine()`` always returns ``"edge"``.
+- ``voice()`` returns the English Kokoro voice (af_heart); Edge TTS is the
+  emergency fallback when ``VOICE_ENGINE=edge`` is set.
+- ``engine()`` returns ``"kokoro"`` by default, or ``"edge"`` for the
+  emergency fallback.
 - ``find_non_english()`` validates generated text before it is published:
   it flags sentences in a non-Latin script (Devanagari etc.) but allows
   Latin-script proper nouns, place names, brand names, URLs and
@@ -17,8 +19,9 @@ from __future__ import annotations
 import re
 
 LANGUAGE_NAME = "english"
-VOICE_NAME = "en-IN-PrabhatNeural"
-ENGINE_NAME = "edge"
+VOICE_NAME = "af_heart"
+EDGE_VOICE_NAME = "en-IN-PrabhatNeural"
+ENGINE_NAME = "kokoro"
 
 SYSTEM_RULE = (
     "LANGUAGE RULE (highest priority): write every value — narration, "
@@ -45,13 +48,18 @@ def is_english_only() -> bool:
     return True
 
 
-def voice() -> str:
-    """The one production voice. Language settings can never change it."""
-    return VOICE_NAME
-
-
 def engine() -> str:
+    """Default is free Kokoro TTS; edge is only the emergency fallback."""
+    from . import config
+
+    if (config.get("VOICE_ENGINE") or "").strip().lower() == "edge":
+        return "edge"
     return ENGINE_NAME
+
+
+def voice() -> str:
+    """The one English production voice. Language settings never change it."""
+    return EDGE_VOICE_NAME if engine() == "edge" else VOICE_NAME
 
 
 def prompt_rule() -> str:

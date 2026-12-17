@@ -47,3 +47,10 @@ def test_voice_strips_emotion_tag_from_text():
     assert emotion == "excited"
     assert "[EXCITED]" not in clean
     assert "She smiled." in clean
+
+
+def test_kokoro_speed_varies_by_mood():
+    from autopost import kokoro_voice
+    assert kokoro_voice.speed_for("excited") > kokoro_voice.speed_for("normal")
+    assert kokoro_voice.speed_for("sad") < kokoro_voice.speed_for("normal")
+    assert 0.9 <= kokoro_voice.speed_for("excited") <= 1.05

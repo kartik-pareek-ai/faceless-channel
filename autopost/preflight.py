@@ -289,23 +289,34 @@ def check_edge_tts(env, result: PreflightResult) -> None:
         engine = voice.engine()
     except Exception as exc:  # noqa: BLE001
         engine = f"error:{type(exc).__name__}"
-    if engine == "edge":
-        result.items.append(PreflightItem("tts.engine", "ok", "Edge TTS engine is active"))
+    if engine == "kokoro":
+        result.items.append(PreflightItem("tts.engine", "ok", "Kokoro TTS engine is active"))
+        if importlib.util.find_spec("kokoro") is None:
+            result.items.append(PreflightItem(
+                "tts.kokoro_package", "missing", "kokoro package is not installed"))
+        else:
+            result.items.append(PreflightItem(
+                "tts.kokoro_package", "ok", "kokoro package is available"))
+    elif engine == "edge":
+        result.items.append(PreflightItem("tts.engine", "ok", "Edge TTS fallback engine is active"))
+        if importlib.util.find_spec("edge_tts") is None:
+            result.items.append(PreflightItem(
+                "tts.edge_tts_package", "missing", "edge_tts package is not installed"))
+        else:
+            result.items.append(PreflightItem(
+                "tts.edge_tts_package", "ok", "edge_tts package is available"))
     else:
         result.items.append(PreflightItem(
-            "tts.engine", "insufficient", f"Edge TTS is not active (engine={engine})"))
-    if importlib.util.find_spec("edge_tts") is None:
+            "tts.engine", "insufficient", f"unknown voice engine (engine={engine})"))
+    if language_policy.voice() == "af_heart" and language_policy.engine() == "kokoro":
         result.items.append(PreflightItem(
-            "tts.edge_tts_package", "missing", "edge_tts package is not installed"))
+            "tts.voice", "ok", "production voice is af_heart via Kokoro"))
+    elif language_policy.voice() == "en-IN-PrabhatNeural" and language_policy.engine() == "edge":
+        result.items.append(PreflightItem(
+            "tts.voice", "ok", "emergency fallback voice is en-IN-PrabhatNeural via edge"))
     else:
         result.items.append(PreflightItem(
-            "tts.edge_tts_package", "ok", "edge_tts package is available"))
-    if language_policy.voice() == "en-IN-PrabhatNeural" and language_policy.engine() == "edge":
-        result.items.append(PreflightItem(
-            "tts.voice", "ok", "production voice is en-IN-PrabhatNeural via edge"))
-    else:
-        result.items.append(PreflightItem(
-            "tts.voice", "insufficient", "production voice/engine is not the fixed English Edge voice"))
+            "tts.voice", "insufficient", "production voice/engine is not the fixed English voice"))
 
 
 def check_storage(env, result: PreflightResult, *, root: Path) -> None:

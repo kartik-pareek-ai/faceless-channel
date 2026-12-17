@@ -180,6 +180,44 @@ def _purge_stale_story() -> int:
     return removed
 
 
+def _rebuild_legacy_voice_parts() -> int:
+    """Rebuild pending buffer parts that still use the old edge voice.
+
+    Keeps the same slug, story part and target date, so the pending sequence
+    stays unchanged. A part that cannot be rebuilt is removed so an unused
+    old-voice video can never upload.
+    """
+    try:
+        from . import language_policy
+
+        if language_policy.engine() != "kokoro":
+            return 0
+        expected_voice = language_policy.voice()
+    except Exception:  # noqa: BLE001
+        return 0
+    rebuilt = 0
+    for meta in pending_videos():
+        if meta.get("voice_engine") == "kokoro" and meta.get("voice") == expected_voice:
+            continue
+        slug = meta.get("slug") or ""
+        folder = Path(meta.get("_ready_dir") or meta.get("ready_dir") or (READY / slug))
+        print(f"[voice] old-voice buffer part rebuild with Kokoro: {slug or folder.name}")
+        try:
+            if not (folder / "script.json").is_file():
+                raise FileNotFoundError("script.json missing")
+            dm_pipeline.rebuild_ready_part(folder)
+            rebuilt += 1
+        except Exception as exc:  # noqa: BLE001 - never keep an unused edge part
+            print(f"[voice] rebuild fail ({type(exc).__name__}: {exc}); "
+                  f"old edge-voice part hata diya: {slug}")
+            for path in (folder, VIDEOS_DIR / slug if slug else None):
+                if path and Path(path).exists() and Path(path).is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+    if rebuilt:
+        print(f"[voice] {rebuilt} pending part(s) rebuilt with Kokoro")
+    return rebuilt
+
+
 def _load_state() -> dict:
     # Primary: buffer_state.json (git committed hai, har run me).
     # Cache file ab nahi aata, lekin purana cache wali file backup hai.
@@ -557,6 +595,7 @@ def top_up(target: int | None = None) -> int:
     purged_stale = _purge_stale_story()
     if purged_stale:
         print(f"[purge] {purged_stale} stale-story video(s) hata di")
+    _rebuild_legacy_voice_parts()
     resumed = _resume_pending_shorts()
     if resumed:
         print(f"[buffer] {resumed} pending video(s) resume ho gayi")
@@ -792,6 +831,7 @@ def upload_now(slug: str | None = None) -> int:
     _purge_blacklisted()
     _purge_old_style()
     _purge_stale_story()
+    _rebuild_legacy_voice_parts()
     today_key = schedule_clock.today_ist().isoformat()
     privacy = config.yt_privacy()
     platforms = _configured_platforms()
@@ -922,6 +962,7 @@ def catchup() -> int:
     _purge_blacklisted()
     _purge_old_style()
     _purge_stale_story()
+    _rebuild_legacy_voice_parts()
     _maybe_weekly_learn(state)
     now = schedule_clock.now_ist()
     today_key = now.date().isoformat()

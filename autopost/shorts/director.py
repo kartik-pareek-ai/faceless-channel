@@ -317,7 +317,7 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     return {
         "title": title,
         "style": "paper9x16",
-        "voice": "en-IN-PrabhatNeural",
+        "voice": config.voice(),
         "speed": 0.95,
         "music": "auto",
         "musicVolume": 0.17,

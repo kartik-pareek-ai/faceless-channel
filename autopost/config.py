@@ -74,7 +74,7 @@ def hindi_mode() -> bool:
 
 
 def voice() -> str:
-    """The single production voice: English Edge TTS.
+    """The single production voice: Kokoro af_heart (Edge fallback).
 
     A TTS_VOICE setting may only tune rate/pitch/volume elsewhere; it
     can never select another language or voice.

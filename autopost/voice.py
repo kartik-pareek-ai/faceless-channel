@@ -1,8 +1,8 @@
 """Voiceover for one scene list. Shared by Shorts and long videos.
 
-Edge TTS (English, en-IN-PrabhatNeural) is the only production engine.
-The legacy clone helpers below are kept for import compatibility only;
-they are never called by the production path (see language_policy).
+Default engine: free Kokoro TTS (English, af_heart). Edge TTS stays as the
+emergency fallback (VOICE_ENGINE=edge). The legacy clone helpers below are
+kept for import compatibility only; they are never called by production.
 
 Every scene becomes ``voice/<id>.wav`` plus a sidecar ``<id>.json`` with the
 real duration and word timings, because the renderer reads those.
@@ -108,14 +108,13 @@ def synth_edge(text: str, out_wav: Path, voice: str, rate: str = "+8%",
     return result.words
 
 def engine() -> str:
-    """Always "edge" (English Edge TTS). The old Dhvani/Hindi switch is
-    removed by the English-only policy; see autopost.language_policy."""
+    """Default "kokoro"; "edge" only as explicit emergency fallback."""
     from . import language_policy
 
     return language_policy.engine()
 
 def speak_scenes(vdir: Path) -> None:
-    """Voice: Edge TTS English only (en-IN-PrabhatNeural)."""
+    """Voice: Kokoro af_heart by default; Edge TTS emergency fallback."""
     script = json.loads((vdir / "script.json").read_text(encoding="utf-8"))
     scenes = all_scenes(script)
     voice_speed = script.get("speed")
@@ -170,7 +169,43 @@ def speak_scenes(vdir: Path) -> None:
     if not jobs:
         print(f"[voice] sab scenes ready: {len(scenes)}")
         return
-    if engine() == "edge":
+    engine_name = engine()
+    if engine_name == "kokoro":
+        from . import kokoro_voice, language_policy, voice_engine
+
+        ev = language_policy.VOICE_NAME
+        base_speed = voice_speed or kokoro_voice.BASE_SPEED
+        telemetry = {"engine": "kokoro", "voice": ev, "generated": 0,
+                     "failed": 0, "failures": []}
+        fallback_ok = (config.get("KOKORO_EDGE_FALLBACK", "1") or "1").strip() != "0"
+        for job in jobs:
+            sid = job["id"]
+            out_wav = vout / f"{sid}.wav"
+            print(f"[voice] {sid} kokoro ({ev}): {job['text'][:48]}...")
+            try:
+                dur = kokoro_voice.synthesize_cached(
+                    job["text"], out_wav, emotion=job.get("emotion") or "normal",
+                    base_speed=base_speed)
+                words = _estimate_words(job["text"], dur)
+                _sidecar(sid, job["text"], out_wav, f"kokoro:{ev}", words=words)
+                telemetry["generated"] += 1
+            except Exception as exc:  # noqa: BLE001 - fallback keeps the video alive
+                telemetry["failed"] += 1
+                telemetry["failures"].append({"stage": "kokoro", "error": type(exc).__name__})
+                print(f"[voice] {sid} kokoro fail ({type(exc).__name__}: {exc})")
+                if not fallback_ok:
+                    continue
+                settings = voice_engine.load_settings()
+                settings.voice = language_policy.EDGE_VOICE_NAME
+                words = synth_edge(job["text"], out_wav, settings.voice,
+                                   rate=settings.rate, settings=settings,
+                                   telemetry=telemetry)
+                if words is not None:
+                    _sidecar(sid, job["text"], out_wav, f"edge:{settings.voice}", words=words)
+                    print(f"[voice] {sid} edge fallback used")
+        print(f"[voice] telemetry: {telemetry}")
+        script["voice_telemetry"] = telemetry
+    elif engine_name == "edge":
         # Phase 5: shared engine settings (one voice, configured rate/pitch/
         # volume, bounded timeout/retries) + a validated on-disk cache. One
         # telemetry dict collects attempts, retries, cache hits/misses and
@@ -199,6 +234,6 @@ def speak_scenes(vdir: Path) -> None:
     still = [j["id"] for j in jobs if not (vout / f"{j['id']}.wav").exists()]
     if still:
         raise RuntimeError(
-            f"Voice failed for scenes {still}: engine=edge. Network/TTS check karo."
+            f"Voice failed for scenes {still}: engine={engine_name}. TTS check karo."
         )
     print(f"[voice] scenes ready: {len(scenes)}")
