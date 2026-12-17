@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Draw Alice and Bob as simple stick‑figures—one holding a key, the other a lock—and overlay a brief “Public Key” label during their exchange; keep motion smooth at 30 fps.",
-    "DESIGN: Increase caption font to 48pt, white text on a semi‑transparent dark bar, and keep fade‑in under 0.4 s for all labels.",
-    "Add a bottom timeline bar with brief century labels (1300s, 2000s) that fade in as each era is discussed, keeping each label under 3 words.",
     "Show Alice as a key icon and Bob as a lock icon, then animate a small data packet moving between them during the secret‑share line for clear visual cue.",
     "DESIGN: Replace the static Key West map with a named map pinning Key West and San Francisco, adding a smooth zoom‑in line that traces the discovery path in sync with the voiceover.",
     "Swap static map for a labeled map pinning Key West and a crypto hub (e.g., San Francisco) and animate a smooth zoom‑in line tracing the route with narration.",
@@ -59,7 +56,10 @@
     "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention.",
     "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker with a faint heartbeat sound.",
     "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” fading in sync with each scene.",
-    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel."
+    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel.",
+    "Add a 2‑second pre‑narration hook: show the folded note slipping into the locker with a faint heartbeat sound to grab attention instantly.",
+    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene (48 pt white on semi‑transparent dark bar).",
+    "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth."
   ],
   "design_queue": [
     {
@@ -141,6 +141,10 @@
     {
       "name": "library_clock_face",
       "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
+    },
+    {
+      "name": "running_shoes",
+      "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
     }
   ],
   "animation_queue": [
@@ -259,25 +263,29 @@
     {
       "name": "walk_path_reveal",
       "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
+    },
+    {
+      "name": "street_run_pan",
+      "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel."
+      "Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth."
     ],
     "new_icons": [
       {
-        "name": "library_clock_face",
-        "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
+        "name": "running_shoes",
+        "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
       }
     ],
     "new_animations": [
       {
-        "name": "walk_path_reveal",
-        "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
+        "name": "street_run_pan",
+        "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
       }
     ],
-    "topic": "Chasing clues in the city",
+    "topic": "Unexpected twist",
     "checked_at": "2026-12-17"
   }
 }
