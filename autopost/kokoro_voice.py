@@ -292,7 +292,12 @@ def synthesize(text: str, out_wav: Path, *, emotion: str = "normal",
     for chunk, pause in chunks:
         produced = False
         for result in pipe(chunk, voice=VOICE, speed=speed):
-            audio = result[2] if isinstance(result, (tuple, list)) and len(result) >= 3 else result
+            if hasattr(result, "audio") and getattr(result, "audio", None) is not None:
+                audio = result.audio
+            elif isinstance(result, (tuple, list)) and len(result) >= 3:
+                audio = result[2]
+            else:
+                audio = result
             audio, got_sr = _as_audio(audio, sr)
             if got_sr and int(got_sr) != SAMPLE_RATE and len(audio):
                 audio = np.interp(
