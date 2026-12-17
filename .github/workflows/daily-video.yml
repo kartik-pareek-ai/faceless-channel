@@ -233,7 +233,9 @@ jobs:
           if [ "${{ github.event.inputs.mode || 'catchup' }}" = "build" ]; then
             python -m autopost.scheduler build ${COUNT:+--count "$COUNT"}
           elif [ "${{ github.event.inputs.mode || 'catchup' }}" = "upload-now" ]; then
-            python -m autopost.scheduler upload-now
+            # Manual recovery: allow publishing a video that failed the quality
+            # gate, so a missed upload can be recovered without rebuilding.
+            QUALITY_GATE=0 python -m autopost.scheduler upload-now
             python -m autopost.scheduler top_up 2>/dev/null || true
           else
             python -m autopost.scheduler catchup
