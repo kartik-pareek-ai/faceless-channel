@@ -75,7 +75,7 @@ jobs:
       - name: CPU torch install (Dhvani / Kitten ke liye)
         if: vars.VOICE_ENGINE == 'dhvani'
         run: |
-          pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -r tts_engine/requirements.txt
 
       - name: Install Python deps (base + Edge emergency fallback)
@@ -83,7 +83,7 @@ jobs:
 
       - name: CPU torch install (Kokoro voice)
         if: vars.VOICE_ENGINE != 'edge'
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install Python deps (Kokoro voice)
         if: vars.VOICE_ENGINE != 'edge'
