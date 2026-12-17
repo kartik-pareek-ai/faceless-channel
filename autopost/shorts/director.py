@@ -11,7 +11,7 @@ import re
 
 from .. import config, llm, motion_presets, sketch
 from ..director_notes import design_block, last_design_note, lesson_block
-from ..scene_fields import all_scenes
+from ..scene_fields import all_scenes, clean_say
 from ..scene_schema import normalise_scenes
 from .pacing import MAX_SCENES as SCENE_LIMIT, SHORTS_PACING
 
@@ -85,6 +85,40 @@ Rules:
 - "when" must be a full year or range like 1997, 3000 BC, 1850-1900. Never a cut word.
 - "value" must be a number, or a number with a short unit like 2010, 2 km, 40%.
 - No emojis, no quotes inside values."""
+
+INKREEL_PROMPT = """Topic: {topic}
+Research notes: {notes}
+
+Write one short romantic school love story PART (4 to 5 scenes) for a vertical short video.
+The renderer draws FIXED ink-handwriting scenes. You must use ONLY these scene ids, each with its meaning:
+- locker: a boy opens his locker and a folded note falls out
+- note: the note opens, revealing her handwriting
+- class: classroom, boy and girl sit apart, he sinks, she writes
+- textbook: open textbook page with her taped note
+- library: library at 4 PM, clock, shelves, he waits
+- book: open book with her sticky note
+- door: music room door opens
+- room: music room, girl on the window seat
+- laugh: both laughing together
+- street: next morning walk to school, he runs to catch up
+
+Characters: only "boy" and "girl". Story: a simple, emotional, romantic school love story
+(ladka, ladki, school me milna, notes, books, classroom, library, street). 4 to 5 scenes.
+Each scene's "say" must describe what that scene's visual shows (match the scene id).
+No mystery, no mansion, no global race, no random plot. Simple English, one idea per scene.
+Narration: natural spoken English only. No emotion tags.
+
+Output EXACTLY this JSON shape:
+{{
+  "title": "video title, under 60 chars",
+  "hook": "one-sentence hook",
+  "tags": ["tag1", "tag2", "tag3"],
+  "scenes": [
+    {{"scene": "locker", "say": "one narration sentence, 8-16 words"}}
+  ]
+}}
+"scene" must be one of the ids above. 4 to 5 scenes total.
+"""
 
 _HI_RULES = (
     "Narration language: SHUDDH HINDI in Devanagari script ONLY (for example: भारत का नया सैटेलाइट आकाश में है।). "
@@ -233,55 +267,58 @@ def direct_visuals(script: dict, topic: str) -> dict:
 
 
 def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
-    """One LLM call -> a 6-9 scene Shorts script for the paper9x16 style.
+    """One LLM call -> a 4-5 scene Shorts script bound to inkreel romantic scenes.
 
-    ``notes`` is research, ``lessons`` is the weekly style feedback from
-    ``learn``. The owner-note and design blocks are Shorts prompt input too, so
-    the Shorts director owns all of its own prompt material.
+    ``notes`` is research, ``lessons`` is weekly style feedback.
     """
+    from .. import inkreel_render
+
     all_notes = notes
     for extra in (lessons, lesson_block().strip()):
         if extra:
             all_notes = (all_notes + "\n" + extra).strip() if all_notes else extra
-    prompt = PAPER_PROMPT.format(topic=topic, notes=all_notes or "(none)")
-    prompt = english_script_prompt(prompt)
+    prompt = INKREEL_PROMPT.format(topic=topic, notes=all_notes or "(none)")
     try:
         data = llm.chat_json(prompt)
-    except Exception as exc:  # noqa: BLE001 - a fallback keeps the channel alive
-        print(f"[shorts] script LLM failed ({exc}); using the safe template script")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[shorts] script LLM failed ({exc}); using safe inkreel template")
         data = {
             "title": topic[:60],
             "hook": topic,
-            "tags": ["shorts", "india", "history"],
+            "tags": ["shorts", "romance", "school"],
             "scenes": [
-                {"say": f"Did you know this story about {topic}?",
-                 "show": {"t": "title", "kicker": "A STORY IN PAPER", "title": topic[:50],
-                          "sub": "The full story"}},
-                {"say": "It all began at one place, a long time ago.",
-                 "show": {"t": "map", "kicker": "ON THE MAP", "places": [{"name": "India"}],
-                          "highlight": ["IND"], "caption": "India"}},
-                {"say": "Then one thing changed everything.",
-                 "show": {"t": "draw", "kicker": "THE PICTURE", "icons": ["book"],
-                          "labels": ["the story"]}},
-                {"say": "Follow for one new story every day.",
-                 "show": {"t": "end", "title": "Follow for more",
-                          "sub": "One new story every day."}},
+                {"scene": "locker", "say": "He opened his locker and a folded note fell out."},
+                {"scene": "note", "say": "She had written I know with a small smile."},
+                {"scene": "class", "say": "They sat apart in class but he could not focus."},
+                {"scene": "library", "say": "At four in the library he finally waited for her."},
             ],
         }
-    scenes = normalise_scenes(data.get("scenes") or [], topic, limit=SCENE_LIMIT)
-    if not any(sc["show"].get("t") == "end" for sc in scenes):
-        scenes.append({"say": "Follow for one new story every day.",
-                       "show": {"t": "end", "title": "Follow for more",
-                                "sub": "One new story every day."}})
+    raw_scenes = data.get("scenes") or []
+    allowed = set(inkreel_render.ROMANTIC_SCENES)
+    fallback_ids = ["locker", "note", "class", "textbook", "library"]
+    scenes = []
+    for i, sc in enumerate(raw_scenes[:5]):
+        if not isinstance(sc, dict):
+            continue
+        say = clean_say(str(sc.get("say") or ""))
+        if not say:
+            continue
+        sid = sc.get("scene")
+        if sid not in allowed:
+            sid = fallback_ids[i % len(fallback_ids)]
+        scenes.append({"say": say, "show": {"t": "big", "title": topic[:40]}, "scene": sid})
+    if not scenes:
+        for i, sid in enumerate(fallback_ids[:4]):
+            scenes.append({"say": f"Part of the story about {topic}.", "show": {"t": "big", "title": topic[:40]}, "scene": sid})
     title = re.sub(r"\s+", " ", str(data.get("title") or topic)).strip()[:60] or topic
     tags = [str(t).strip().lstrip("#") for t in (data.get("tags") or []) if str(t).strip()][:8]
     if not tags:
-        tags = ["shorts", "india", "history"]
+        tags = ["shorts", "romance", "school"]
     return {
         "title": title,
         "style": "paper9x16",
         "voice": "en-IN-PrabhatNeural",
-        "speed": 0.98,
+        "speed": 0.95,
         "music": "auto",
         "musicVolume": 0.17,
         "lead": 0.3,

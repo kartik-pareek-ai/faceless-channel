@@ -24,25 +24,25 @@ def test_build_script_falls_back_when_llm_fails(monkeypatch):
     def boom(prompt):
         raise RuntimeError("no LLM key")
 
-    monkeypatch.setattr(dm, "_dm_chat", boom)
+    monkeypatch.setattr(dm.shorts_director.llm, "chat_json", boom)
     script = dm.build_script("A test topic", style="paper9x16")
     scenes = script["chapters"][0]["scenes"]
     assert scenes
-    assert scenes[0]["show"]["t"] == "title"
-    assert scenes[-1]["show"]["t"] == "end"
+    assert all("say" in sc for sc in scenes)
+    assert all("scene" in sc for sc in scenes)
     assert script["title"]
 
 
 def test_build_script_handles_missing_scenes(monkeypatch):
-    monkeypatch.setattr(dm, "_dm_chat", lambda prompt: {"title": "Only a title"})
+    monkeypatch.setattr(dm.shorts_director.llm, "chat_json", lambda prompt: {"title": "Only a title"})
     script = dm.build_script("topic")
     scenes = script["chapters"][0]["scenes"]
-    assert scenes[0]["show"]["t"] == "title"
-    assert scenes[-1]["show"]["t"] == "end"
+    assert scenes
+    assert all("say" in sc for sc in scenes)
 
 
 def test_build_script_handles_malformed_json_from_provider(monkeypatch):
-    monkeypatch.setattr(dm, "_dm_chat", lambda prompt: {})
+    monkeypatch.setattr(dm.shorts_director.llm, "chat_json", lambda prompt: {})
     script = dm.build_script("topic")
     assert script["chapters"][0]["scenes"]
     assert script["style"] == "paper9x16"

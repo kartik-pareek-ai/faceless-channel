@@ -19,7 +19,21 @@ from pathlib import Path
 
 import edge_tts
 
-from . import config
+from . import config, voice
+
+
+def _emotion_and_rate(say: str):
+    """Return (emotion, clean_text, rate, pitch) for a narration line."""
+    emotion, clean = voice.emotion_and_text(say)
+    emotion = (emotion or "normal").lower()
+    rate_map = {"normal": "-2%", "excited": "+3%", "sad": "-5%", "angry": "+0%",
+                "surprise": "+2%", "whisper": "-8%", "warm": "-2%", "question": "-1%"}
+    pitch_map = {"normal": "-2Hz", "excited": "+2Hz", "sad": "-4Hz", "angry": "+0Hz",
+                 "surprise": "+1Hz", "whisper": "-6Hz", "warm": "-3Hz", "question": "-1Hz"}
+    rate = rate_map.get(emotion, "-2%")
+    pitch = pitch_map.get(emotion, "-2Hz")
+    return emotion, clean, rate, pitch
+
 
 
 def _scenes(script: dict):
@@ -40,10 +54,10 @@ def _rate(speed: float) -> str:
     return f"{pct:+d}%" if pct else "+0%"
 
 
-async def _speak(text: str, voice: str, rate: str, mp3: Path) -> tuple[list[dict], list[dict]]:
+async def _speak(text: str, voice: str, rate: str, mp3: Path, pitch: str = "+0Hz") -> tuple[list[dict], list[dict]]:
     words: list[dict] = []
     sentences: list[dict] = []
-    communicate = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+    communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, boundary="WordBoundary")
     with open(mp3, "wb") as handle:
         async for chunk in communicate.stream():
             kind = chunk.get("type")
@@ -94,12 +108,13 @@ def build(vdir: Path) -> int:
             if not say:
                 continue
             sc_speed = float(sc.get("speed", speed) or speed)
-            stamp = f"{voice}|{sc_speed}|{say}"
+            emotion, clean_text, rate, pitch = _emotion_and_rate(say)
+            stamp = f"{voice}|{rate}|{pitch}|{clean_text}"
             wav, js, txt = out / f"{sid}.wav", out / f"{sid}.json", out / f"{sid}.txt"
             if wav.exists() and js.exists() and txt.exists():
                 continue
             mp3 = Path(tmp) / f"{sid}.mp3"
-            words, sentences = asyncio.run(_speak(say, voice, _rate(sc_speed), mp3))
+            words, sentences = asyncio.run(_speak(clean_text, voice, rate, mp3, pitch))
             if not words and sentences:
                 # Voice reported only sentences: spread each over its words.
                 spread: list[dict] = []
