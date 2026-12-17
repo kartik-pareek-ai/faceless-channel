@@ -140,6 +140,35 @@ jobs:
             python -m autopost.long_state_guard .long_state.checkout.json long_state.json
           fi
 
+      - name: Inspect buffer (debug)
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("ready")
+          if not root.exists():
+              print("NO ready dir")
+          else:
+              for d in sorted(root.iterdir()):
+                  if not d.is_dir():
+                      continue
+                  mf = d / "meta.json"
+                  print("===", d.name)
+                  if mf.exists():
+                      try:
+                          m = json.loads(mf.read_text())
+                          print(json.dumps({k: m.get(k) for k in ("slug","title","style","created","pipeline_type","target_date")}, indent=2))
+                          print("inkreel_timeline:", (d/"inkreel_timeline.json").exists(), "inkreel_story:", (d/"inkreel_story.py").exists())
+                      except Exception as e:
+                          print("meta err", e)
+                  else:
+                      print("no meta.json")
+                  print("files:", sorted(p.name for p in d.iterdir()))
+          PY
+          echo "---story_state---"; cat story_state.json 2>/dev/null || echo "no story_state"
+          echo "---buffer_state---"; cat buffer_state.json 2>/dev/null
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
