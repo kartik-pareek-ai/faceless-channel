@@ -21,10 +21,10 @@ def _clean(value: Any) -> str:
 
 def _fallback_story(parts: int, attempt: int = 0) -> dict:
     suffix = f" {attempt + 1}" if attempt else ""
-    title = f"The Notebook in the Library{suffix}"
+    title = f"Secret Notes in the Library{suffix}"
     concept = (
-        f"A boy and girl exchange secret notes across a school year, "
-        f"learning to speak up{suffix}."
+        f"A shy boy and a warm-hearted girl exchange secret notes across a school year, "
+        f"learning to speak up and fall in love{suffix}."
     )
     part_count = max(4, min(5, parts))
     part_list = []
@@ -51,20 +51,25 @@ def generate_story(parts: int = 5, used: list | None = None, attempt: int = 0,
     used_text = "\n".join(
         f"- {u.get('title') or u.get('concept') or u.get('topic')}" for u in used if isinstance(u, dict)
     ) or "(none yet)"
-    prompt = f"""Create one original multi-part short story for a vertical video series.
+    prompt = f"""Create one original multi-part ROMANTIC SCHOOL LOVE STORY for a vertical video series.
+
+The story must be a simple, emotional romantic school love story: a boy and a girl meet at school,
+exchange notes, share books and moments in classroom, library and street. No mystery, no mansion,
+no global race, no random plot. Simple English.
 
 The story must use ONLY these inkreel scenes: {", ".join(INKREEL_SCENES)}
 The story must use ONLY these characters: {", ".join(INKREEL_CHARACTERS)}
 
 Write the story in {parts} parts (4 to 5 parts). Each part becomes one short video.
+Each part title/topic must sound romantic and school-related (notes, books, classroom, library, street).
 Avoid repeating any concept/title/theme/characters from this used list:
 {used_text}
 
 Return JSON only:
 {{
-  "title": "short series title",
+  "title": "short romantic series title",
   "concept": "one paragraph plot summary",
-  "theme": "one word theme",
+  "theme": "romance",
   "characters": ["boy", "girl"],
   "parts_total": {parts},
   "parts": [
