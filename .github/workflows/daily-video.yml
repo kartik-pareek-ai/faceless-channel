@@ -82,8 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-"))] | sort_by(.created_at) | last | .key // empty')
+          key="faceless-buffer-49987138669"
           echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "latest faceless-buffer cache: ${key:-none}"
 
