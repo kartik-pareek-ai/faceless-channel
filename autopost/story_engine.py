@@ -6,7 +6,7 @@ from typing import Any
 
 # Scenes and characters available in inkreel-kit (src/scenes.ts + hana_scenes.ts).
 INKREEL_SCENES = [
-    "locker", "note", "classroom", "textbook", "library", "bookScene", "door",
+    "locker", "note", "class", "textbook", "library", "book", "door",
     "room", "tally", "twist", "laugh", "black", "street", "back",
     "hana_crowd", "hana_phone", "hana_typing", "hana_room", "hana_face",
     "hana_golden", "hana_sill", "hana_clouds", "hana_city", "hana_hug",
