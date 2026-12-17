@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Swap the generic hallway map for a named school map that pins the locker location; animate a smooth zoom‑in line tracing Cordelia’s path synced to narration.",
-    "Add a subtle creak sound as the locker door swings open, zoom into the folded note, and fade‑in a bold ‘Meeting after English’ label within 0.4 s for instant clarity.",
-    "DESIGN: Increase caption font to 48pt, white text on a semi‑transparent dark bar, and fade‑in within 0.4 s for the bold “Meeting after English” label",
     "Swap the generic hallway map for a labeled school map that pins the locker’s exact spot; animate a smooth zoom‑in line tracing Cordelia’s path synced to narration.",
     "Add a subtle creak as the locker door swings open, then zoom into the folded note and fade‑in a bold “Meeting after English” label within 0.4 s for instant clarity.",
     "DESIGN: Add a subtle parchment texture overlay with slight parallax depth to the background to reinforce the aged paper aesthetic without affecting foreground elements.",
@@ -59,7 +56,10 @@
     "DESIGN: Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise.",
     "Overlay a large step‑count number that ticks up in sync with each footfall during the walk scene, using 48 pt white text on a semi‑transparent dark bar.",
     "Add a subtle silhouette of his feet moving across the screen with a trailing dotted line that marks each step, reinforcing the “counting steps” theme visually.",
-    "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth."
+    "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth.",
+    "Add a gentle echo/reverb to the voiceover when the note’s text is spoken, creating a dreamy, intimate feel without adding extra visuals.",
+    "Apply a brief slow‑motion effect on his sprint to catch up, synced with a subtle whoosh SFX, to heighten urgency and visual impact.",
+    "DESIGN: Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood."
   ],
   "design_queue": [
     {
@@ -161,6 +161,10 @@
     {
       "name": "footprint_icon",
       "how": "Simple oval heel with five toe circles, flat color, scalable vector."
+    },
+    {
+      "name": "light_leak",
+      "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
     }
   ],
   "animation_queue": [
@@ -299,25 +303,29 @@
     {
       "name": "step_pulse_animation",
       "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
+    },
+    {
+      "name": "light_leak_transition",
+      "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle parallax scroll of street storefronts synced to step rhythm for depth."
+      "Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood."
     ],
     "new_icons": [
       {
-        "name": "footprint_icon",
-        "how": "Simple oval heel with five toe circles, flat color, scalable vector."
+        "name": "light_leak",
+        "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
       }
     ],
     "new_animations": [
       {
-        "name": "step_pulse_animation",
-        "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
+        "name": "light_leak_transition",
+        "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
       }
     ],
-    "topic": "Counting steps on the street",
+    "topic": "A golden hug to end the day",
     "checked_at": "2026-12-17"
   }
 }

@@ -1,51 +1,7 @@
 {
   "current": null,
   "used": [],
-  "current_story": {
-    "title": "Whispers Between the Lockers",
-    "concept": "A shy boy and an artistic girl discover each other through secret notes, shared textbooks, and quiet moments in class, the library, and on the street, leading to a tender hug that marks the start of their school romance.",
-    "theme": "romance",
-    "characters": [
-      "boy",
-      "girl"
-    ],
-    "parts_total": 5,
-    "parts": [
-      {
-        "part": 1,
-        "title": "Locker Note Surprise",
-        "summary": "The boy slips a handwritten note into the locker beside the girl. She reads it, laughs softly, and leaves a reply note in the same locker.",
-        "topic": "First secret note in the locker"
-      },
-      {
-        "part": 2,
-        "title": "Classroom Chapter",
-        "summary": "During class the girl passes a textbook to the boy. They whisper about the story, share a quiet laugh, and exchange a quick note under the desk.",
-        "topic": "Sharing a textbook in class"
-      },
-      {
-        "part": 3,
-        "title": "Library Pages",
-        "summary": "They meet in the library, swap a favorite book, sit near the door, and talk about their dreams while turning pages together.",
-        "topic": "Exchanging a book in the library"
-      },
-      {
-        "part": 4,
-        "title": "Street Sunset",
-        "summary": "After school they walk down the street, counting steps with a tally on a scrap of paper. The girl giggles, and they share a brief laugh before parting.",
-        "topic": "Counting steps on the street"
-      },
-      {
-        "part": 5,
-        "title": "Golden Hug",
-        "summary": "At the end of the day they meet in a quiet room, the golden light spilling in. The boy and girl share a gentle hug, sealing their new bond.",
-        "topic": "A golden hug to end the day"
-      }
-    ],
-    "story_id": "Whispers Between the Lockers",
-    "part_number": 5,
-    "created_at": "2026-12-17T08:44:16.521920+00:00"
-  },
+  "current_story": null,
   "used_concepts": [
     {
       "story_id": "Whispers Between the Lockers",
