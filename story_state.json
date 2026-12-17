@@ -1,0 +1,68 @@
+{
+  "current_story": {
+    "title": "Hidden Notes",
+    "concept": "A boy discovers a mysterious note in his locker that leads him and a girl on a puzzle-filled adventure through school, a library, and the city, ending with a heartfelt reunion.",
+    "theme": "Mystery",
+    "characters": [
+      "boy",
+      "girl"
+    ],
+    "parts_total": 5,
+    "parts": [
+      {
+        "part": 1,
+        "title": "The Secret in the Locker",
+        "summary": "The boy opens his locker, finds a cryptic note, and shows it to the girl during class.",
+        "topic": "Mysterious note discovered"
+      },
+      {
+        "part": 2,
+        "title": "Clues in the Textbook",
+        "summary": "In the library, the girl flips through a textbook and a hidden book reveals a map.",
+        "topic": "Library clue"
+      },
+      {
+        "part": 3,
+        "title": "Counting the Steps",
+        "summary": "They follow the map to a locked door, enter a hidden room, and tally symbols on the wall.",
+        "topic": "Room puzzle"
+      },
+      {
+        "part": 4,
+        "title": "The Unexpected Twist",
+        "summary": "A sudden black flash, a chase down the street, a laugh echo, and a twist forces them to backtrack.",
+        "topic": "Twist chase"
+      },
+      {
+        "part": 5,
+        "title": "Hana's Reveal",
+        "summary": "Amid a bustling hana_crowd, the girl checks her hana_phone, hana_typing a reply, returns to her hana_room, looks out the hana_sill at hana_golden clouds over hana_city, shares a hana_hug with the boy, and the story ends with hana_end.",
+        "topic": "Happy ending"
+      }
+    ],
+    "story_id": "Hidden Notes",
+    "part_number": 4,
+    "created_at": "2026-12-17T05:58:20.762756+00:00"
+  },
+  "used_concepts": [
+    {
+      "story_id": "Hidden Notes",
+      "concept": "A boy discovers a mysterious note in his locker that leads him and a girl on a puzzle-filled adventure through school, a library, and the city, ending with a heartfelt reunion.",
+      "title": "Hidden Notes",
+      "topic": "A boy discovers a mysterious note in his locker that leads him and a girl on a puzzle-filled adventure through school, a library, and the city, ending with a heartfelt reunion.",
+      "topics": [
+        "Mysterious note discovered",
+        "Library clue",
+        "Room puzzle",
+        "Twist chase",
+        "Happy ending"
+      ],
+      "theme": "Mystery",
+      "characters": [
+        "boy",
+        "girl"
+      ],
+      "used_at": "2026-12-17T05:58:20.762756+00:00"
+    }
+  ]
+}

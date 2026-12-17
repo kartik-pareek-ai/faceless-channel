@@ -67,6 +67,64 @@ def _is_blacklisted(meta: dict) -> bool:
     return (meta.get("slug") or "") in SKIP_SLUGS
 
 
+def _is_old_style(meta: dict, ready_dir=None) -> bool:
+    """True for pre-inkreel buffer entries (no ink handwriting renderer).
+
+    New inkreel videos carry ``inkreel_timeline.json`` / ``inkreel_story.py``
+    in their ready folder or a ``renderer == "inkreel"`` meta field. Anything
+    else in the Shorts buffer is the legacy paper renderer and must not upload.
+    """
+    if not isinstance(meta, dict):
+        return False
+    if (meta.get("pipeline_type") or "") == "long":
+        return False
+    if meta.get("renderer") == "inkreel":
+        return False
+    rd = None
+    if ready_dir is not None:
+        rd = Path(ready_dir)
+    else:
+        for key in ("_ready_dir", "ready_dir"):
+            if meta.get(key):
+                rd = Path(meta[key])
+                break
+    if rd is not None and (
+        (rd / "inkreel_timeline.json").exists()
+        or (rd / "inkreel_story.py").exists()
+    ):
+        return False
+    ptype = meta.get("pipeline_type")
+    if ptype not in (None, "shorts"):
+        return False
+    return True
+
+
+def _purge_old_style() -> int:
+    """Remove legacy (pre-inkreel) videos from the buffer. Returns count."""
+    removed = 0
+    if not READY.exists():
+        return 0
+    for d in list(READY.iterdir()):
+        if not d.is_dir() or d.name == "long":
+            continue
+        meta_file = d / "meta.json"
+        if not meta_file.exists():
+            continue
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not _is_old_style(meta, d):
+            continue
+        slug = meta.get("slug") or d.name
+        for folder in (d, VIDEOS_DIR / slug if slug else None):
+            if folder and Path(folder).exists() and Path(folder).is_dir():
+                shutil.rmtree(folder, ignore_errors=True)
+                print(f"[purge] old-style (pre-inkreel) video hata di: {Path(folder).name}")
+        removed += 1
+    return removed
+
+
 def _purge_blacklisted() -> None:
     # ready_videos() blacklist wale videos pehle se skip kar deti hai,
     # isliye yahan seedha READY folder scan karo.
@@ -297,7 +355,7 @@ def ready_videos() -> list[dict]:
             if candidates:
                 video = candidates[0]
                 meta["video"] = str(video)
-        if video.exists() and not _is_blacklisted(meta):
+        if video.exists() and not _is_blacklisted(meta) and not _is_old_style(meta, d):
             meta["_ready_dir"] = str(d)
             out.append(meta)
     return out
@@ -451,6 +509,9 @@ def top_up(target: int | None = None) -> int:
     made = 0
     tries = 0
     failures: list[str] = []
+    purged = _purge_old_style()
+    if purged:
+        print(f"[purge] {purged} old-style (pre-inkreel) video(s) hata di")
     resumed = _resume_pending_shorts()
     if resumed:
         print(f"[buffer] {resumed} pending video(s) resume ho gayi")
@@ -734,6 +795,7 @@ def catchup() -> int:
     """
     state = _load_state()
     _purge_blacklisted()
+    _purge_old_style()
     _maybe_weekly_learn(state)
     now = schedule_clock.now_ist()
     today_key = now.date().isoformat()

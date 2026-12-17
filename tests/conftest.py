@@ -47,6 +47,7 @@ def make_ready_video(root: Path, slug: str, posted: dict | None = None,
         "slug": slug,
         "title": title or slug.replace("-", " "),
         "video": str(video),
+        "renderer": "inkreel",
         "posted": posted or {},
         "created": "2026-12-14 00:00:00",
     }

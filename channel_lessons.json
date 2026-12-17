@@ -1,14 +1,5 @@
 {
   "lessons": [
-    "Swap the opening static map for a named map pinning Mumbai and Houston, then animate a zoom‑in line tracing the cargo lane synced with the narration.",
-    "Add a large bold '2024' label when the trade pact is mentioned, using a quick fade‑in and keep animation at smooth 30 fps.",
-    "DESIGN: Replace opening static map with a labeled map showing Mumbai and Houston pins and animate a zoom‑in line tracing the cargo lane synced to narration.",
-    "Swap the opening static map for a named map that pins Ahmedabad and London, then animate a zoom‑in line tracing the flight route in exact sync with the voiceover.",
-    "When the crash year is spoken, overlay a large bold '2024' label that fades in quickly and stays on screen, ensuring smooth 30 fps animation.",
-    "DESIGN: Replace opening static map with a named map marking Ahmedabad and London, add labeled pins, and animate a smooth zoom‑in line tracing the flight route synced to narration.",
-    "Replace the generic map scene with a named map that pins each major coal‑mine disaster location (e.g., Dhanbad, Raniganj) and animate a zoom‑in line as the year is spoken.",
-    "Display a bold, large year label (e.g., “1936”) when the narration mentions the year, using a quick fade‑in and smooth 30 fps motion, keeping the text short (2‑5 words).",
-    "DESIGN: Replace the generic map with a named map pinning major coal‑mine disaster sites (Dhanbad, Raniganj, Jharia) and animate a smooth zoom‑in line tracing each location as its year is spoken.",
     "DESIGN: Show the disaster year as a large bold “1936” (or respective year) label that fades in quickly, placed at top with a short 2‑word subtitle below, keeping motion at 30 fps.",
     "Swap the generic map for a named map that labels the top dairy states (e.g., Gujarat, Punjab, Rajasthan) and animate a zoom‑in line tracing milk flow to markets, synced with the voiceover.",
     "Display the latest production year in a large bold font (e.g., “2023”) with a quick fade‑in and keep the animation smooth at 30 fps, ensuring the text is brief (2‑5 words).",
@@ -59,7 +50,16 @@
     "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar.",
     "Add a subtle question‑mark pop‑up animation when the student reads the note, fading in 0.3 s to highlight curiosity.",
     "Apply a light parallax effect to the hallway background (walls move slower than locker) during the map‑to‑locker transition for depth.",
-    "DESIGN: Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover"
+    "DESIGN: Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover",
+    "Start with a 2‑second visual hook of the note being discovered (e.g., slipped into a mailbox) plus a faint heartbeat sound to grab attention instantly.",
+    "Show a labeled map of the small town, pin the exact location, and animate a smooth zoom‑in line to the police station synced with the narration.",
+    "DESIGN: Add a soft outer glow to the folded_note icon to improve visibility against the parchment background.",
+    "Start with a 2‑second hook of the torn map being unrolled, accompanied by a subtle heartbeat sound, to grab attention before the voiceover.",
+    "Use a labeled world map with continent names and a bold “29,000 miles” caption (48pt white on dark bar) that fades in 0.4 s with subtle parallax depth.",
+    "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound.",
+    "Begin with a 2‑second hook of the mansion’s walls shifting, paired with a low suspense thump, to grab viewers before any narration.",
+    "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
+    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
   ],
   "design_queue": [
     {
@@ -105,6 +105,18 @@
     {
       "name": "unfolded_note",
       "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
+    },
+    {
+      "name": "vanished_silhouette",
+      "how": "Draw a simple dark silhouette of a person with fading edges to suggest disappearance."
+    },
+    {
+      "name": "airplane_silhouette",
+      "how": "Simple side‑view silhouette: streamlined fuselage, swept wings, small tail fin, single color fill."
+    },
+    {
+      "name": "hidden_room",
+      "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
     }
   ],
   "animation_queue": [
@@ -187,25 +199,37 @@
     {
       "name": "locker_open_zoom",
       "how": "animate the locker door swinging open with a subtle creak, then quickly zoom into the folded_note while a bold \"Meeting after English\" label fades in over 0.4 s."
+    },
+    {
+      "name": "cryptic_text_glitch",
+      "how": "Make the cryptic message letters flicker and glitch for 0.5 s before settling, timed with the voiceover."
+    },
+    {
+      "name": "airplane_route_trace",
+      "how": "Airplane follows the drawn route path at constant speed, easing in/out at continent waypoints, completing the trace as the distance fact is spoken."
+    },
+    {
+      "name": "room_shift",
+      "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover"
+      "Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting."
     ],
     "new_icons": [
       {
-        "name": "unfolded_note",
-        "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
+        "name": "hidden_room",
+        "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
       }
     ],
     "new_animations": [
       {
-        "name": "note_unfold",
-        "how": "Note scales up, crease line rotates open revealing text lines over 0.6s, timed to narration"
+        "name": "room_shift",
+        "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
       }
     ],
-    "topic": "Locker discovery sparks curiosity",
+    "topic": "Room puzzle",
     "checked_at": "2026-12-17"
   }
 }
