@@ -1,11 +1,5 @@
 {
   "lessons": [
-    "Show Alice as a key icon and Bob as a lock icon, then animate a small data packet moving between them during the secret‑share line for clear visual cue.",
-    "DESIGN: Replace the static Key West map with a named map pinning Key West and San Francisco, adding a smooth zoom‑in line that traces the discovery path in sync with the voiceover.",
-    "Swap static map for a labeled map pinning Key West and a crypto hub (e.g., San Francisco) and animate a smooth zoom‑in line tracing the route with narration.",
-    "Illustrate Alice and Bob as simple stick‑figures—one holding a key, the other a lock—and overlay a brief “Shared Secret” label when they exchange public keys.",
-    "DESIGN: Add subtle parallax depth to the map zoom: background islands move slower than the foreground route line, synced to voiceover at 30 fps.",
-    "Replace the generic map with a labeled school map showing the locker location and hallway, animate a zoom‑in line tracing the route synced to narration.",
     "Add a brief on‑screen label like “Meeting after English” when the fact is spoken, using a large bold font that fades in within 0.4 s for instant clarity.",
     "DESIGN: Animate the locker door swinging open with a subtle creak sound sync, then zoom into the folded note instead of a static reveal.",
     "Replace generic map with a labeled school map showing the locker’s hallway location; animate a smooth zoom‑in line synced to narration when the locker is mentioned.",
@@ -59,7 +53,13 @@
     "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel.",
     "Add a 2‑second pre‑narration hook: show the folded note slipping into the locker with a faint heartbeat sound to grab attention instantly.",
     "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene (48 pt white on semi‑transparent dark bar).",
-    "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth."
+    "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth.",
+    "Add ambient school sounds (locker clang, hallway chatter) layered under each scene, synced to narration for immersion.",
+    "Insert a labeled school map with pins for Locker Hallway, Classroom, Library, and animate a smooth path line synced to the walk‑home narration.",
+    "DESIGN: Add a subtle depth‑of‑field blur on the hallway background when the note is center‑screen to keep focus on the handwriting.",
+    "Add a quick page‑turn animation and matching paper‑flip sound when the textbook opens to reveal the taped note, synced to the voiceover.",
+    "Apply a subtle pulse (scale up‑down) on the note’s text as he reads it, paired with a soft heartbeat SFX, to highlight the emotional moment.",
+    "DESIGN: Add a subtle motion‑blur trail on the character during the run‑to‑catch‑up scene to convey urgency."
   ],
   "design_queue": [
     {
@@ -145,6 +145,14 @@
     {
       "name": "running_shoes",
       "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
+    },
+    {
+      "name": "quill_pen",
+      "how": "Slender wooden shaft with metal nib, ink reservoir bulb, and a faint feather tuft at the top."
+    },
+    {
+      "name": "tape_strip",
+      "how": "a thin rectangular strip with serrated edges, slight gloss, shown peeling off the textbook page."
     }
   ],
   "animation_queue": [
@@ -267,25 +275,33 @@
     {
       "name": "street_run_pan",
       "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
+    },
+    {
+      "name": "quill_write",
+      "how": "Quill tip glides across the note paper leaving a continuous ink stroke that appears letter‑by‑letter in sync with the voiceover."
+    },
+    {
+      "name": "tape_peel_reveal",
+      "how": "the tape strip lifts upward frame‑by‑frame syncing with the voiceover line ‘he finds her taped note’, revealing the note underneath."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth."
+      "Add a subtle motion‑blur trail on the character during the run‑to‑catch‑up scene to convey urgency."
     ],
     "new_icons": [
       {
-        "name": "running_shoes",
-        "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
+        "name": "tape_strip",
+        "how": "a thin rectangular strip with serrated edges, slight gloss, shown peeling off the textbook page."
       }
     ],
     "new_animations": [
       {
-        "name": "street_run_pan",
-        "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
+        "name": "tape_peel_reveal",
+        "how": "the tape strip lifts upward frame‑by‑frame syncing with the voiceover line ‘he finds her taped note’, revealing the note underneath."
       }
     ],
-    "topic": "Unexpected twist",
+    "topic": "Sharing a textbook in class",
     "checked_at": "2026-12-17"
   }
 }
