@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sakura park: character sheet</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #ebe8e2; overflow: hidden; }
+  body { display: grid; place-items: center; }
+  #stage { height: 100vh; aspect-ratio: 9 / 16; }
+  #stage svg { display: block; width: 100%; height: 100%; }
+  #stage svg .pp { fill: var(--paper, #fdfdfc); }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script type="module" src="./src/sheet.js"></script>
+</body>
+</html>

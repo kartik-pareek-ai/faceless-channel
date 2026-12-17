@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 48</title>
+<link rel="preload" href="fonts/NanumPenScript-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<style>
+  /* Nanum Pen Script (SIL OFL): the one handwriting used for captions, notes and signs */
+  @font-face { font-family: "NanumPen"; src: url("fonts/NanumPenScript-Regular.ttf") format("truetype"); font-display: block; }
+  html, body { margin: 0; height: 100%; background: #111; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; overflow: hidden; }
+  #stage svg { position: absolute; inset: 0; display: block; width: 1080px; height: 1920px; }
+  #stage svg .pp { fill: var(--paper, #fdfcf8); }
+  #caps { position: absolute; inset: 0; pointer-events: none; }
+  .grp { position: absolute; left: 80px; width: 920px; top: 170px; height: 560px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 0.42em; }
+  .cap { text-wrap: balance; font-family: "NanumPen", "Bradley Hand", cursive; color: #2b2832; text-align: center; line-height: 1.05; letter-spacing: 0.01em; -webkit-text-stroke: 0.7px #2b2832;
+         text-shadow: 0 0 3px #fdfcf8, 0 0 1px #fdfcf8; }
+  .cap.night { color: #efeae0; text-shadow: none; }
+  .cap span { display: inline-block; white-space: pre; }
+</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <div style="position:absolute;left:-9999px;font-family:NanumPen">Aa 가</div>
+  <script>
+    // fit the 1080x1920 stage into any window (capture runs at exactly 1080x1920, scale 1)
+    const fit = () => { const s = Math.min(innerWidth / 1080, innerHeight / 1920); document.getElementById('stage').style.transform = `scale(${s})`; };
+    addEventListener('resize', fit); fit();
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -166,10 +166,10 @@ jobs:
         if: vars.VOICE_ENGINE == 'dhvani'
         run: pip install -r cloud/requirements-cloud.txt
 
-      - name: Setup Node 20
+      - name: Setup Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: docmachine/studio/package-lock.json
 
@@ -187,7 +187,7 @@ jobs:
       - name: Install ffmpeg + Chromium deps
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg lsof
           cd docmachine/studio && npm ci && ./node_modules/.bin/playwright-core install --with-deps chromium-headless-shell
 
       - name: Write secrets (sirf runner par, repo me kabhi nahi)

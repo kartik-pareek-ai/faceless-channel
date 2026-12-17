@@ -5,7 +5,7 @@ import inspect
 
 import pytest
 
-from autopost import dm_pipeline, long_video, pacing, render_spec, scene_schema, voice
+from autopost import dm_pipeline, edge_voice, long_video, pacing, render_spec, scene_schema, voice
 from autopost.longform import director as long_director
 from autopost.longform import pacing as long_pacing
 from autopost.longform import render as long_render
@@ -112,7 +112,7 @@ def test_long_script_carries_long_pacing(monkeypatch):
 
 
 def test_old_module_names_still_work():
-    assert dm_pipeline.voice_scenes is voice.speak_scenes
+    assert dm_pipeline.voice_scenes is edge_voice.build
     assert dm_pipeline.voice_engine is voice.engine
     assert dm_pipeline._normalise_paper_scenes is scene_schema.normalise_scenes
     assert long_video.build_long_script is long_director.build_script
