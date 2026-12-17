@@ -54,7 +54,7 @@ jobs:
 
       - name: CPU torch install (Kokoro voice)
         if: vars.VOICE_ENGINE != 'edge'
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install Python deps (Kokoro voice)
         if: vars.VOICE_ENGINE != 'edge'
@@ -188,7 +188,7 @@ jobs:
           ]
           if findings:
               lines.extend(
-                  f"- **{row.get('status', 'unknown').upper()}** "
+                  f"- **{row.get('status', 'unknown').upper()}" "
                   f"`{row.get('check_id', 'unknown')}` "
                   f"({row.get('reference', 'unspecified')}): "
                   f"{row.get('message', 'no details')}"
@@ -207,6 +207,7 @@ jobs:
           path: |
             ready/long/*/*.mp4
             ready/long/*/meta.json
+            ready/long/*/quality_report.json
             ready/long/*/quality_report.json
             ready/long/*/quality_identity.json
             docmachine/videos/*/script.json
