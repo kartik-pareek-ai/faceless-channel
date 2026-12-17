@@ -143,6 +143,21 @@ jobs:
             python -m autopost.long_state_guard .long_state.checkout.json long_state.json
           fi
 
+      - name: Purge bad buffer (one-off romantic reset)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, glob, os, shutil
+          for p in glob.glob('ready/*'):
+              if os.path.isfile(p) or os.path.islink(p):
+                  os.remove(p)
+              elif os.path.isdir(p):
+                  shutil.rmtree(p)
+          with open('story_state.json','w',encoding='utf-8') as f:
+              json.dump({"current": None, "used": []}, f, indent=2)
+          print("purged ready + reset story_state")
+          PY
+
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
