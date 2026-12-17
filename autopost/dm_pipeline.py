@@ -475,6 +475,7 @@ def resume_build(vdir) -> dict:
         "caption": f"{hook}\n\n" + " ".join(f"#{t}" for t in tags),
         "video": str(video),
         "style": style,
+        "renderer": "inkreel",
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "posted": {},
     }
@@ -595,6 +596,10 @@ def build(topic: str | None = None, style: str = "") -> dict:
     style = style or config.get("VIDEO_STYLE", "paper9x16")
     # Stage timings: ek hi jagah collect hote hain, meta.json me jaate hain.
     timings = telemetry.PipelineTimings()
+    _story_id = None
+    _story_title = None
+    _story_part = None
+    _story_total = None
     with timings.stage("topic_selection"):
         if not topic:
             try:
@@ -603,6 +608,10 @@ def build(topic: str | None = None, style: str = "") -> dict:
                 _state, _story, _created = story_state.ensure_story()
                 _part = story_state.part_info(_story)
                 topic = _part.get("topic") or _story.get("title") or research.pick_topic()
+                _story_id = _story.get("story_id") or _story.get("id")
+                _story_title = _story.get("title")
+                _story_part = _part.get("part_number")
+                _story_total = _part.get("total_parts")
                 print(f"[dm] story part {_part.get('part_number')}/{_part.get('total_parts')}: {_part.get('title')}")
             except Exception as exc:  # noqa: BLE001 - fallback to normal topic
                 print(f"[dm] story system fallback ({exc})")
@@ -720,6 +729,11 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "caption": f"{yt.get('hook') or script['youtube']['hook']}\n\n" + " ".join(f"#{t}" for t in (yt.get('tags') or script['youtube']['tags'])),
         "video": str(video),
         "style": style,
+        "renderer": "inkreel",
+        "story_id": _story_id,
+        "story_title": _story_title,
+        "story_part": _story_part,
+        "story_total_parts": _story_total,
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "posted": {},
         "timings": timings.as_dict(),

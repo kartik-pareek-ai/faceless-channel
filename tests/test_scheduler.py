@@ -116,6 +116,25 @@ def test_retry_touches_only_the_failed_platform(buffer, monkeypatch):
                       "youtube": False, "instagram": True}]
 
 
+def test_old_style_buffer_entries_are_purged(buffer):
+    make_ready_video(buffer, "old-style", title="Old Style")
+    # Simulate a pre-inkreel entry: no inkreel marker.
+    meta_path = buffer / "ready" / "old-style" / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta.pop("renderer", None)
+    meta_path.write_text(json.dumps(meta))
+    (buffer / "ready" / "old-style" / "inkreel_timeline.json").unlink(missing_ok=True)
+    removed = scheduler._purge_old_style()
+    assert removed == 1
+    assert not (buffer / "ready" / "old-style").exists()
+
+
+def test_inkreel_entries_are_kept(buffer):
+    make_ready_video(buffer, "new-inkreel")
+    assert scheduler._purge_old_style() == 0
+    assert (buffer / "ready" / "new-inkreel").exists()
+
+
 def test_top_up_raises_when_every_build_fails(buffer, monkeypatch):
     monkeypatch.setattr(scheduler, "_resume_pending_shorts", lambda: 0)
     monkeypatch.setattr(scheduler, "buffer_target", lambda: 1)
