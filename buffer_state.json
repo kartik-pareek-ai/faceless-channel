@@ -2,7 +2,9 @@
   "last_learn_day": "2026-12-12",
   "last_upload_day": "2026-12-17",
   "last_upload_slug": "first-secret-note-in-the-locker-20261217-084539",
-  "fail_day": "",
-  "fail_platforms": [],
+  "fail_day": "2026-12-17",
+  "fail_platforms": [
+    "instagram"
+  ],
   "retry_day": "2026-12-17"
 }
