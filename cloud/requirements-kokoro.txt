@@ -1,7 +1,7 @@
 # FREE Kokoro TTS (default voice: af_heart, 24 kHz mono wav).
 # Install CPU torch first from the CPU wheel index (see workflows), then:
 #   pip install -r cloud/requirements-kokoro.txt
-torch>=2.2
+torch==2.6.0
 kokoro>=0.9.4
 misaki[en]>=0.8.0
 soundfile>=0.12
