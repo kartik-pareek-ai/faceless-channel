@@ -30,10 +30,10 @@ def test_policy_voice_and_engine_are_fixed(monkeypatch):
     monkeypatch.setenv("TTS_VOICE", "hi-IN-MadhurNeural")
     assert config.language() == "english"
     assert config.hindi_mode() is False
-    assert config.voice() == "en-IN-PrabhatNeural"
-    assert voice.engine() == "edge"
-    assert voice_engine.load_settings().voice == "en-IN-PrabhatNeural"
-    assert lp.voice() == "en-IN-PrabhatNeural" and lp.engine() == "edge"
+    assert config.voice() == "af_heart"
+    assert voice.engine() == "kokoro"
+    assert voice_engine.load_settings().voice == "af_heart"
+    assert lp.voice() == "af_heart" and lp.engine() == "kokoro"
 
 
 def test_proper_nouns_urls_and_tech_terms_stay_valid():
@@ -155,7 +155,7 @@ def test_no_hindi_voice_string_in_production_modules():
     assert "synth_dhvani" not in body and "synth_kitten" not in body
 
 
-def test_dm_voice_engine_helper_is_always_edge(monkeypatch):
+def test_dm_voice_engine_helper_defaults_to_kokoro(monkeypatch):
     monkeypatch.setenv("VOICE_ENGINE", "dhvani")
     monkeypatch.setenv("CONTENT_LANGUAGE", "hindi")
-    assert dm_pipeline.voice_engine() == "edge"
+    assert dm_pipeline.voice_engine() == "kokoro"

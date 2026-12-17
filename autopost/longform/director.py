@@ -15,7 +15,7 @@ import json
 import os
 import re
 
-from .. import config, llm, motion_presets, scene_schema, sketch, voice
+from .. import config, language_policy, llm, motion_presets, scene_schema, sketch, voice
 from ..director_notes import design_block, last_design_note, lesson_block
 from ..scene_schema import LONG_TEMPLATES
 from .pacing import LONG_PACING, MAX_SCENES_PER_CHAPTER, MIN_SCENES_PER_CHAPTER
@@ -114,8 +114,8 @@ DEMO_SCRIPT = {
     "title": "Chandrayaan-3: India's Journey to the Moon",
     "hook": "On 23 August 2023, India's Chandrayaan-3 landed near the Moon's south pole.",
     "tags": ["india", "space", "chandrayaan", "isro", "moon"],
-    "voice_engine": "edge",
-    "voice": "en-IN-PrabhatNeural",
+    "voice_engine": language_policy.engine(),
+    "voice": language_policy.voice(),
     "speed": 0.98,
     "music": "auto",
     "chapters": [

@@ -476,6 +476,8 @@ def resume_build(vdir) -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
+        "voice_engine": voice.engine(),
+        "voice": config.voice(),
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "posted": {},
     }
@@ -730,6 +732,8 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
+        "voice_engine": voice.engine(),
+        "voice": config.voice(),
         "story_id": _story_id,
         "story_title": _story_title,
         "story_part": _story_part,
@@ -783,6 +787,42 @@ def build(topic: str | None = None, style: str = "") -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"[dm] story advance failed: {exc}")
     return meta
+
+def rebuild_ready_part(ready_dir: Path) -> dict:
+    """Re-voice and re-render one ready buffer part in place (same slug/slot).
+
+    Used to move pending edge-voice buffer parts to Kokoro while keeping the
+    story sequence and target dates unchanged.
+    """
+    ready_dir = Path(ready_dir)
+    old = json.loads((ready_dir / "meta.json").read_text(encoding="utf-8"))
+    slug = old.get("slug") or ready_dir.name
+    vdir = VIDEOS / slug
+    if vdir.exists():
+        shutil.rmtree(vdir)
+    vdir.mkdir(parents=True, exist_ok=True)
+    for name in ("script.json", "youtube.json"):
+        src = ready_dir / name
+        if src.is_file():
+            shutil.copy2(src, vdir / name)
+    if (ready_dir / "images").is_dir():
+        shutil.copytree(ready_dir / "images", vdir / "images")
+    if not (vdir / "script.json").is_file():
+        raise FileNotFoundError(f"script.json missing in {ready_dir}")
+    new_meta = resume_build(vdir)
+    for key in ("target_date", "scheduled_job_id", "video_id", "story_id",
+                "story_title", "story_part", "story_total_parts", "created"):
+        if old.get(key) is not None:
+            new_meta[key] = old[key]
+    new_meta["voice_engine"] = voice.engine()
+    new_meta["voice"] = config.voice()
+    state_io.atomic_write_json(vdir / "meta.json", new_meta, backup=True)
+    dest = READY / slug
+    if dest.is_dir():
+        state_io.atomic_write_json(dest / "meta.json", new_meta, backup=True)
+    elif ready_dir.is_dir():
+        state_io.atomic_write_json(ready_dir / "meta.json", new_meta, backup=True)
+    return new_meta
 
 def _upload_days_from_config() -> list[int]:
     raw = config.get("UPLOAD_DAYS", "0,1,2,3,4,5,6") or "0,1,2,3,4,5,6"
@@ -1206,7 +1246,8 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
     return {
         "title": title,
         "style": style,
-        "voice": "en-IN-PrabhatNeural",
+        "voice": config.voice(),
+        "voice_engine": voice.engine(),
         "speed": 0.98,
         "music": "auto",
         "musicVolume": 0.17,
