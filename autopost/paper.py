@@ -31,6 +31,10 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from . import motion_presets, pacing, render_engine, render_spec, sketch
+try:
+    from .stickman import ink_adapter as _stickman_ink
+except Exception:  # pragma: no cover - optional stickman layer
+    _stickman_ink = None
 from .shorts import layouts as shorts_layouts
 from .visual import composition
 
@@ -887,6 +891,22 @@ def scene_draw(img, d, sc, idx, total, progress: float = 1.0):
             a = int(255 * min(1.0, (progress - 0.86) / 0.14))
             _caps_center(ld, bx + gw / 2, box[3] + 22, label, 26, (*GREY, a))
     img.alpha_composite(layer)
+
+    # Stickman-Studio kinematics: a small ink character that keeps moving
+    # through the scene so the frame never feels frozen. Additive layer only.
+    if _stickman_ink is not None:
+        try:
+            _poses = ("STAND", "WALK_RIGHT", "WALK_LEFT", "POINT_RIGHT", "WAVE")
+            _pose = _poses[int(progress * 10) % len(_poses)]
+            _d2 = ImageDraw.Draw(img)
+            cx = int((x0 + x1) / 2)
+            cy = int(y1 - 120)
+            _stickman_ink.draw_ink_stickman(
+                _d2, cx=cx, cy=cy, pose=_pose, scale=0.55,
+                ink_color=INK, time_sec=progress * 2.0,
+            )
+        except Exception:
+            pass
 
     if progress > 0.92:
         y = y1 - 96
