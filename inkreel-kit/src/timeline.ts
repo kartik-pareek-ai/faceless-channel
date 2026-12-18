@@ -4,7 +4,7 @@ export const TL: any = {
   "w": 1080,
   "h": 1920,
   "fps": 30,
-  "dur": 11.933,
+  "dur": 2.933,
   "clock": "reads",
   "register": "handmade",
   "loop": false,
@@ -25,35 +25,11 @@ export const TL: any = {
  ],
  "scenes": [
   {
-   "id": "locker",
-   "builder": "locker",
-   "start": 0.0,
-   "beats": {},
-   "transitionOut": {
-    "type": "cut",
-    "dur": 0.0,
-    "why": "scene 1"
-   },
-   "end": 4.267
-  },
-  {
    "id": "note",
    "builder": "note",
-   "start": 4.267,
+   "start": 0.0,
    "beats": {},
-   "transitionOut": {
-    "type": "cut",
-    "dur": 0.0,
-    "why": "scene 2"
-   },
-   "end": 8.4
-  },
-  {
-   "id": "classroom",
-   "builder": "classroom",
-   "start": 8.4,
-   "beats": {},
-   "end": 11.933
+   "end": 2.933
   }
  ],
  "cuts": [],
@@ -61,52 +37,37 @@ export const TL: any = {
  "silences": [],
  "dips": [],
  "sfx_cues": [],
- "voice": [
-  {
-   "at": 0.0,
-   "file": "/tmp/inktest2/voice/001.wav",
-   "line": "t1"
-  },
-  {
-   "at": 4.28,
-   "file": "/tmp/inktest2/voice/002.wav",
-   "line": "t2"
-  },
-  {
-   "at": 8.396,
-   "file": "/tmp/inktest2/voice/003.wav",
-   "line": "t3"
-  }
- ],
+ "voice": [],
  "texts": [
   {
-   "id": "t1",
-   "text": "This is the first line of the story.",
+   "id": "q1",
+   "text": "Meet me at the library.",
    "arrive": 0.0,
-   "from": 0.567,
-   "to": 3.967,
+   "from": 0.8,
+   "to": 3.3,
+   "px": 76,
+   "hand": true,
+   "lines": [
+    "Meet me",
+    "at the",
+    "library."
+   ]
+  },
+  {
+   "id": "t1",
+   "text": "She wrote a note.",
+   "arrive": 0.0,
+   "from": 0.433,
+   "to": 2.633,
    "px": 96,
    "role": "hook"
-  },
-  {
-   "id": "t2",
-   "text": "Then something happens on the page.",
-   "arrive": 4.267,
-   "from": 4.767,
-   "to": 8.1,
-   "px": 72
-  },
-  {
-   "id": "t3",
-   "text": "Follow for more stories.",
-   "arrive": 8.4,
-   "from": 8.833,
-   "to": 11.633,
-   "px": 72
   }
  ],
- "terms": [],
+ "terms": [
+  "note",
+  "day"
+ ],
  "phone": [],
- "title": "Test Story",
- "cover": "A short test story."
+ "title": "Test",
+ "cover": "Test"
 };

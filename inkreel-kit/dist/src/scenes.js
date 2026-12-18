@@ -251,15 +251,15 @@ const note          = (L, B, start, end) => {
   const lower = sh(g, R(x0, crease, x1 - x0, half), PW);
   const rulesLo = ln(g, Array.from({ length: 4 }, (_, i) => `M${x0 + 40} ${crease + 70 + i * 56} L${x1 - 40} ${crease + 71 + i * 56}`).join(' '), DW * 0.6); rulesLo.setAttribute('opacity', '0.25');
   const nl = noteLines(start, end, ['I know. :)']);   // long notes shrink to fit the sheet
-  const writing = handText(L.plain, L.defs, nl.slice(0, 4), 540, 1200, Math.min(120, 1300 / Math.max(1, nl[0].length)), 120, 'middle');
   const flapG = el('g', {}, L.top);
   const flapInk = el('g', { filter: (L.ink.getAttribute('filter')          ) }, flapG);
   const flap = shape(flapInk, PW), flapRules = pen(flapInk, DW * 0.6), creaseLn = pen(flapInk, DW);
   flapRules.setAttribute('opacity', '0.25');
+  const writing = handText(L.top, L.defs, nl.slice(0, 4), 540, 1200, Math.min(120, 1300 / Math.max(1, nl[0].length)), 120, 'middle');
   return {
     draw(t, dt) {
       boy.draw(t, dt, { pitch: 18, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
-      const phi = Math.PI * (1 - ease(B.unfold, B.unfold + 1.1, t));
+      const phi = 0;
       const ey = crease - half * Math.cos(phi);
       const grow = 8 + 26 * Math.sin(phi);
       flap.setAttribute('d', poly([[x0, crease], [x1, crease], [x1 + grow, ey], [x0 - grow, ey]]));

@@ -89,11 +89,11 @@ export function outside(p         , defs                , x        , y        , 
   ridge(y + h * 0.36, h * 0.12, HILL, o.seed + 2);
   // apartment blocks
   let ax = x - 10 + r(0, 30);
-  const nums = ['101', '102', '103', '104', '105', '106'];
+  const nums           = [];
   let ni = Math.floor(r(0, 3));
   while (ax < x + w) {
     const aw = r(70, 110), ah = h * r(0.38, 0.55);
-    apartment(ink, ax, hor, aw, ah, aw > 85 ? nums[ni++ % nums.length] : '', o.pw * 0.6);
+    apartment(ink, ax, hor, aw, ah, (aw > 85 && nums.length) ? nums[ni++ % nums.length] : '', o.pw * 0.6);
     ax += aw + r(16, 50);
   }
   const ground = paint(ink, '#d9d2bf', o.pw * 0.6); ground.setAttribute('d', R(x - 10, hor, w + 20, h));
