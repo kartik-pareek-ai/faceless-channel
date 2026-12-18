@@ -243,7 +243,7 @@ const note          = (L, B, start, end) => {
   const lf = pa(L.ink, GINKGO, leafPath(90), DW); lf.setAttribute('transform', 'translate(890 1560) rotate(-30)');
   const x0 = 130, x1 = 950, crease = 1180, half = 280;
   const g = L.ink;
-  const boy = createSitter(g, 'boy'); placeFig(boy.g, 80, seatY, S, -1);
+  const boy = createSitter(g, 'boy'); placeFig(boy.g, 960, seatY, S, 1);
   el('path', { d: `M${x0 + 20} ${crease + 24} L${x1 + 18} ${crease + 20} L${x1 + 14} ${crease + half + 18} L${x0 + 24} ${crease + half + 22}Z`, fill: SHADOW }, g);
   const nh = pen(g, 1.5); nh.setAttribute('stroke', HATCH); nh.setAttribute('opacity', '0.5');
   nh.setAttribute('d', Array.from({ length: 80 }, (_, i) => `M${x0 + 30 + i * 10} ${crease + half + 4} l-9 14`).join(' '));
@@ -255,7 +255,7 @@ const note          = (L, B, start, end) => {
   const flapInk = el('g', { filter: (L.ink.getAttribute('filter')          ) }, flapG);
   const flap = shape(flapInk, PW), flapRules = pen(flapInk, DW * 0.6), creaseLn = pen(flapInk, DW);
   flapRules.setAttribute('opacity', '0.25');
-  const writing = handText(L.top, L.defs, nl.slice(0, 4), 540, 1200, Math.min(120, 1300 / Math.max(1, nl[0].length)), 120, 'middle');
+  const writing = handText(L.top, L.defs, nl.slice(0, 4), 540, 1220, Math.min(52, 1300 / Math.max(1, nl[0].length)), 60, 'middle');
   return {
     draw(t, dt) {
       boy.draw(t, dt, { pitch: 18, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
