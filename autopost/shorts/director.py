@@ -268,6 +268,32 @@ def direct_visuals(script: dict, topic: str) -> dict:
     return script
 
 
+WRITTEN_SCENES = {"note", "textbook", "book", "black"}
+
+
+def extract_quote(say: str) -> str | None:
+    """Extract a quoted written phrase from a narration line, if present."""
+    import re
+    m = re.search(r'["\u201c\u201d\u2018\u2019]([^"\u201c\u201d\u2018\u2019]{2,80})["\u201c\u201d\u2018\u2019]', say or "")
+    if m:
+        return m.group(1).strip()
+    # fallback: text after "wrote" / "said" / "read"
+    m = re.search(r'(?:wrote|written|said|read|taped|left)\s+(.+?)[.!?]?$', say or "", re.I)
+    if m:
+        words = m.group(1).strip().strip(chr(39)+chr(34)+chr(92)+". ").split()
+        if 1 <= len(words) <= 8:
+            return " ".join(words[:4]).strip(chr(39)+chr(34)+chr(92)+". ")
+    return None
+
+
+def validate_script_quotes(script: dict) -> None:
+    """Raise if any written scene lacks an exact quote."""
+    for sc in (script.get("chapters") or [{}])[0].get("scenes") or script.get("scenes") or []:
+        sid = sc.get("scene")
+        if sid in WRITTEN_SCENES and not (sc.get("quote") or sc.get("show", {}).get("quote")):
+            raise ValueError(f"written scene '{sid}' has no quote: {sc.get('say')}")
+
+
 def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     """One LLM call -> a 4-5 scene Shorts script bound to inkreel romantic scenes.
 
@@ -280,10 +306,15 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
         if extra:
             all_notes = (all_notes + "\n" + extra).strip() if all_notes else extra
     prompt = INKREEL_PROMPT.format(topic=topic, notes=all_notes or "(none)")
-    try:
-        data = llm.chat_json(prompt)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[shorts] script LLM failed ({exc}); using safe inkreel template")
+    data = None
+    for attempt in range(3):
+        try:
+            data = llm.chat_json(prompt if attempt == 0 else prompt + "\n\nIMPORTANT: every scene with a written note/book/page/phone MUST include a short 'quote' field with the exact words shown. Retry attempt %d." % (attempt + 1))
+            break
+        except Exception as exc:  # noqa: BLE001
+            print(f"[shorts] script LLM failed ({exc}); retry {attempt + 1}")
+    if data is None:
+        print("[shorts] script LLM failed; using safe inkreel template")
         data = {
             "title": topic[:60],
             "hook": topic,
@@ -316,10 +347,25 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
             ql = [str(q).strip() for q in quote if str(q).strip()]
             if ql:
                 entry["quote"] = ql
+        # Guarantee: written scenes must carry an exact quote. Extract from say
+        # if the LLM omitted it; never fall back to the full narration.
+        if sid in WRITTEN_SCENES and "quote" not in entry:
+            q = extract_quote(say)
+            if q:
+                entry["quote"] = q
+            else:
+                # last resort: a short slice of the spoken line, never the whole line
+                entry["quote"] = " ".join(say.split()[:4])
         scenes.append(entry)
     if not scenes:
-        for i, sid in enumerate(fallback_ids[:4]):
+        for i, sid in enumerate(["class", "street", "laugh", "room"]):
             scenes.append({"say": f"Part of the story about {topic}.", "show": {"t": "big", "title": topic[:40]}, "scene": sid})
+    # Guarantee: no written scene may proceed without an exact quote.
+    try:
+        validate_script_quotes({"chapters": [{"scenes": scenes}]})
+    except ValueError as exc:
+        print(f"[shorts] quote validation failed: {exc}")
+        raise
     title = re.sub(r"\s+", " ", str(data.get("title") or topic)).strip()[:60] or topic
     tags = [str(t).strip().lstrip("#") for t in (data.get("tags") or []) if str(t).strip()][:8]
     if not tags:

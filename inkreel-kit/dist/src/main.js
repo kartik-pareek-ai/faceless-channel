@@ -6,6 +6,7 @@ import { smooth, clamp } from '../lib/motion.js';
 import { TL } from './timeline.js';
 import { BUILDERS as KIT,                         } from './scenes.js';
 import { HANA_BUILDERS } from './hana_scenes.js';
+import { createMotionLayer } from './motionlayer.js';
 
 const BUILDERS = { ...KIT, ...HANA_BUILDERS };
 
@@ -14,6 +15,7 @@ const stage = document.querySelector('#stage')                  ;
 const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${TL.title ?? 'A story'}, an illustrated story` });
 stage.appendChild(svg);
 const { defs, filter } = inkDefs(svg, 'k');
+const motionLayer = createMotionLayer(svg);
 
 // ---------------------------------------------------------------- scenes
                                                                                                                                     
@@ -52,6 +54,7 @@ const CUT = TL.scenes.find((s     ) => s.id === 'black')?.start ?? Infinity;   /
 
 // ---------------------------------------------------------------- frame
 run((t, dt) => {
+  let activeScene = '';
   for (const s of scenes) {
     const a = s.start - s.fin / 2, z = s.end + s.fout / 2;
     const on = t >= a && t < z;
@@ -59,9 +62,13 @@ run((t, dt) => {
     if (!on) continue;
     s.outer.setAttribute('opacity', f(s.fin > 0 ? smooth(a, s.start + s.fin / 2, t) : 1));
     s.b.draw(t, dt);
+    if (activeScene === '') activeScene = s.id;
     const [k, fx, fy] = s.b.cam ? s.b.cam(t) : [1, W / 2, H / 2];
-    s.cam.setAttribute('transform', `translate(${f(fx)} ${f(fy)}) scale(${f(k)}) translate(${f(-fx)} ${f(-fy)})`);
+    // subtle continuous live motion: a tiny breath on every shot, even when the scene itself is still
+    const breath = 1 + 0.0012 * Math.sin(t * 0.9 + s.start);
+    s.cam.setAttribute('transform', `translate(${f(fx)} ${f(fy)}) scale(${f(k * breath)}) translate(${f(-fx)} ${f(-fy)})`);
   }
+  motionLayer.update(t, dt, activeScene);
   const night = t >= CUT;
   for (const c of capList) {
     const { arrive, to } = c.t;
