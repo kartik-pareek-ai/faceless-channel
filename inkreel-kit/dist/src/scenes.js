@@ -6,7 +6,7 @@ import { smooth, clamp, lerp, minJerk, seeded } from '../lib/motion.js';
 import { createSitter, oval, SEAT, elbow } from './figure.js';
 import { TL } from './timeline.js';
 import { gait } from '../lib/gait.js';
-import { outside, windowFrame, hangul, taegukgi, bananaMilk, janggu, ginkgoTree, leafPath, GINKGO } from './korea.js';
+import { outside, windowFrame, hangul, ginkgoTree, leafPath, GINKGO } from './korea.js';
 
                                                                                                                                      
                                                                                                        
@@ -287,7 +287,6 @@ const classroom          = (L, B, start, end) => {
   hangul(L.plain, 'Nov 29', 900, 950, 26, { fill: '#eae6da', 'font-weight': 400 });
   hangul(L.plain, 'Study', 900, 1030, 54, { fill: '#eae6da', 'font-weight': 400 });
   ln(g, 'M790 1180 L1080 1180 M790 1170 L1080 1170', PW);
-  taegukgi(g, 950, 830, 96, DW);
   // class timetable between the windows and the board
   sh(g, R(748, 1010, 40, 150), DW);
   ln(g, Array.from({ length: 6 }, (_, i) => `M752 ${1030 + i * 22} l32 0`).join(' '), DW * 0.6);
@@ -308,7 +307,6 @@ const classroom          = (L, B, start, end) => {
   sh(g, R(rows[2] + 25 * S, deskY - 16, 90, 6), DW * 1.2);
   const boy = createSitter(g, 'boy'); placeFig(boy.g, rows[0], seatY, S);
   const girl = createSitter(g, 'girl'); placeFig(girl.g, rows[2], seatY, S);
-  bananaMilk(g, rows[0] + 56 * S, deskY - 10, 1.1, DW * 1.2);
   const t6 = B.sink ?? Infinity;   // optional beat: he sinks lower over his desk
   return {
     draw(t, dt) {
@@ -330,7 +328,6 @@ const textbook          = (L, B, start, end) => {
   const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
   // desk grain
   ln(g, Array.from({ length: 6 }, (_, i) => bow(0, 820 + i * 190, W, 840 + i * 190, 8)).join(' '), DW * 0.6).setAttribute('opacity', '0.3');
-  bananaMilk(g, 930, 860, 2.1, PW);
   pa(g, '#c9a6b8', 'M60 840 Q60 800 100 800 L420 790 Q460 790 460 830 L460 850 L60 860Z', PW);
   ln(g, 'M80 820 L440 812', DW).setAttribute('opacity', '0.6');
   sh(g, R(30, y0 - 4, 1020, y1 - y0 + 20), PW).setAttribute('fill', '#5f6f6a');
@@ -560,8 +557,7 @@ function musicRoom(L        , S        , hx        , floor        , wide        
     sh(g, R(90, 1190, 230, 80), DW * 1.2);
     ln(g, 'M110 1215 l190 0 M110 1235 l190 0 M110 1255 l190 0', DW * 0.6).setAttribute('opacity', '0.6');
     ln(g, `M70 ${floor} l0 -40 M340 ${floor} l0 -40`, DW);
-    janggu(g, 205, 1088, 1.0, PW);
-    hangul(L.plain, '♪ Song', 205, 1247, 32, { 'font-weight': 600 });
+      hangul(L.plain, '♪ Song', 205, 1247, 32, { 'font-weight': 600 });
   }
   return { seatY, view };
 }
