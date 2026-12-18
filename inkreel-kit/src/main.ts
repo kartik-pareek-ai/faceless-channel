@@ -30,7 +30,9 @@ TL.scenes.forEach((s: any, i: number) => {
   const L: Layers = { bg, ink, plain, top, defs, id: s.id };
   const make = BUILDERS[s.builder ?? s.id];
   if (!make) throw new Error(`no scene builder "${s.builder ?? s.id}" (see SKILL.md for the catalogue)`);
-  const b = make(L, s.beats, s.start, s.end);
+  const beats = s.beats || {};
+  const proxied = new Proxy(beats, { get: (t, k) => (Object.prototype.hasOwnProperty.call(t, k) ? (t as any)[k] : s.start) });
+  const b = make(L, proxied as any, s.start, s.end);
   scenes.push({ id: s.id, start: s.start, end: s.end, fin, fout, outer, cam, b });
 });
 
