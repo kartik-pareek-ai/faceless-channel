@@ -215,8 +215,9 @@ def _rebuild_legacy_voice_parts() -> int:
                         break
         except Exception:  # noqa: BLE001
             needs_quote_rebuild = False
+        needs_scene_rebuild = meta.get("render_version") != "inkreel-20261218-3"
         if (meta.get("voice_engine") == "kokoro" and meta.get("voice") == expected_voice
-                and not needs_quote_rebuild):
+                and not needs_quote_rebuild and not needs_scene_rebuild):
             continue
         slug = meta.get("slug") or ""
         folder = Path(meta.get("_ready_dir") or meta.get("ready_dir") or (READY / slug))
