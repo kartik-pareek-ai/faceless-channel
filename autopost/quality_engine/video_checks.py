@@ -128,7 +128,7 @@ def check_video(video_path, profile, planned_duration=None, probe_fn=None) -> li
         if planned_duration is not None:
             tol = max(1.0, duration * AV_TOLERANCE_FRACTION)
             if abs(duration - float(planned_duration)) > tol:
-                out.append(warn("video.duration_alignment", CATEGORY,
+                out.append(fail("video.duration_alignment", CATEGORY,
                                 "video duration disagrees with the render plan",
                                 expected=round(float(planned_duration), 3),
                                 actual=round(duration, 3), ref=ref,

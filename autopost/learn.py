@@ -1,29 +1,14 @@
-"""Khud seekhne wala loop — video quality time ke saath khud badhegi.
+"""Khud seekhne wala loop — faceless romantic school story quality time ke saath badhegi.
 
-Ye sikha hai user ki maang par: "apni video quality ko or improve
-karta rhe timely" aur "khud se sikhta rahe aur khud se develop karta rahe".
+Koi naya paid service nahi, sab isi PC par:
 
-Kaam ye karta hai (koi naya paid service nahi, sab isi PC par):
+  1. RESEARCH — Shorts/Reels best practices (hook first 2 sec, ek line = ek scene,
+     characters + quote visible, scene line se match, story continuity).
+  2. TRIAL — inkreel style par test scripts banao, scene rules par score karo.
+  3. LESSONS — winner aur lessons learnings.json me save; agle scripts me inject.
 
-  1. RESEARCH — YouTube Shorts ke liye jaane-pehchane best practices
-     (hook pehle 2 second me, ek point ek scene, size, caption meri
-     knowledge se likhi hui list — net band ho to bhi kaam karega).
-  2. TRIAL — dono styles (atlas + cartoon) ka same topic par chhota
-     test: script banao, scenes check karo (photo hai ya nahi, route
-     hai ya nahi, follow wala last scene hai ya nahi). Koi fixed rule
-     nahi chalata — score file me save hota hai.
-  3. LESSONS — jo jeeta, jo haara, aur kya badalna hai, ye
-     `learnings.json` me save hota hai. Agli script banate time
-     dm_pipeline.build_script in lessons ko prompt me jodta hai —
-     isliye agla video purane se behtar hota hai.
-
-Honest baat: ye YouTube analytics nahi padhta (wo channel ka data hai,
-abhi upload hi nahi hua). Jab pehli videos upload ho jayengi aur views
-aayenge, tab asli seekh analytics se aayegi. Tab tak ye rules + trial
-par seekhta hai.
-
-  python -m autopost.main learn      ek trial abhi chalao, lessons file banao
-  python -m autopost.scheduler learn weekly trial (PC on ho to)
+  python -m autopost.main learn      ek trial abhi chalao
+  python -m autopost.scheduler learn weekly trial
 """
 from __future__ import annotations
 
@@ -31,118 +16,137 @@ import json
 import time
 
 from . import config
+from .shorts import director as shorts_director
 
 ROOT = config.ROOT
 LEARNINGS_FILE = ROOT / "learnings.json"
 TRIALS_FILE = ROOT / "style_trials.json"
 
+WRITTEN_SCENES = {"note", "textbook", "book", "black"}
+
+ALLOWED_SCENES = {
+    "locker", "note", "class", "textbook", "library", "book", "door", "room",
+    "laugh", "street",
+}
+
 
 class LearnError(RuntimeError):
     """A trial run produced nothing usable, so nothing may be written."""
 
-# --- Research: jaane-pehchane Shorts/Reels rules (ChatGPT knowledge se) ---
+
 BEST_PRACTICES = [
-    "Hook in first 2 seconds: big title on screen + spoken question or surprise.",
-    "One idea per scene. Screen text short (5-7 words), narration one sentence.",
-    "Keep total 35-55 seconds for Shorts/Reels. Last scene = follow CTA.",
-    "Real photos beat cartoons for trust; map+route beats plain text for geography/history.",
-    "Posts every day at 7:00 IST; 1 per day max (no spam ban).",
-    "Captions on (burnt-in SRT is fine) — many watch muted.",
-    "Title under 60 chars, #Shorts at end. 3-5 hashtags max, no stuffed tags.",
-    "No copyrighted photos/music: Wikimedia/Openverse + own Dhvani voice = safe.",
-    "Vary scene type every 1-2 scenes (pin -> route -> stat) to hold attention.",
-    "Numbers spoken as words (nineteen ninety-five) so voice reads them right.",
+    "Hook in first 2 seconds: big on-screen title + spoken question or surprise.",
+    "One idea per scene. Screen text short, narration one sentence.",
+    "Keep total 20-45 seconds for Shorts/Reels.",
+    "Every written surface (note, textbook, book) must show the EXACT quote, fully visible, never clipped.",
+    "Characters must be fully inside the frame; classroom shows full body behind desk; meeting scene shows both facing each other.",
+    "Scene id must match the narration (locker=locker, library=library, street=street).",
+    "Use a MIX of scene ids across one video; never reuse the same id for every line.",
+    "4 to 5 scenes per part; simple English, spoken naturally.",
+    "No mystery/mansion/race plot; simple romantic school story only.",
+    "Numbers as words in narration; short speakable sentences.",
 ]
 
 
 def _score_scenes(scenes: list[dict]) -> dict:
-    """Ek script ko rules par score karo (0-100)."""
+    """Ek faceless script ko rules par score karo (0-100)."""
     if not scenes:
-        return {"score": 0, "photo_scenes": 0, "map_scenes": 0, "reasons": ["empty script"]}
-    photo = sum(1 for s in scenes if (s.get("show") or {}).get("image"))
-    maps = sum(1 for s in scenes if (s.get("show") or {}).get("t") in ("map", "journey", "route", "pin", "globe"))
-    stats = sum(1 for s in scenes if (s.get("show") or {}).get("t") in ("stat", "year", "timeline"))
-    has_follow = "follow" in (scenes[-1].get("say") or "").lower()
-    score = 40
+        return {"score": 0, "reasons": ["empty script"]}
+    scene_ids = [s.get("scene") for s in scenes if isinstance(s, dict)]
     reasons = []
-    if photo >= 2:
-        score += 25; reasons.append("photo scenes >=2 (+25)")
-    elif photo == 1:
-        score += 10; reasons.append("photo scenes =1 (+10)")
+    score = 30
+    if 4 <= len(scenes) <= 5:
+        score += 15; reasons.append("4-5 scenes (+15)")
     else:
-        reasons.append("no photo scene (0) — photos trust badhati hain")
-    if maps >= 2:
-        score += 20; reasons.append("map/route scenes >=2 (+20)")
-    elif maps == 1:
-        score += 8; reasons.append("map scenes =1 (+8)")
-    if stats >= 1:
-        score += 7; reasons.append("stat/year/timeline hai (+7)")
-    if has_follow:
-        score += 8; reasons.append("last scene follow CTA (+8)")
-    return {"score": min(score, 100), "photo_scenes": photo, "map_scenes": maps,
-            "stat_scenes": stats, "has_follow": has_follow, "reasons": reasons}
+        reasons.append(f"scene count {len(scenes)} (want 4-5)")
+    if scene_ids and all(s in ALLOWED_SCENES for s in scene_ids):
+        score += 20; reasons.append("all scene ids allowed (+20)")
+    else:
+        bad = [s for s in scene_ids if s not in ALLOWED_SCENES]
+        reasons.append(f"disallowed scenes {bad}")
+    if len(set(scene_ids)) == len(scene_ids) and scene_ids:
+        score += 10; reasons.append("no duplicate scene ids (+10)")
+    else:
+        reasons.append("duplicate scene ids")
+    written = [s for s in scenes if isinstance(s, dict) and s.get("scene") in WRITTEN_SCENES]
+    quoted = [s for s in written if s.get("quote")]
+    if written:
+        if len(quoted) == len(written):
+            score += 15; reasons.append("all written scenes have quote (+15)")
+        else:
+            score += 5; reasons.append(f"quotes {len(quoted)}/{len(written)}")
+    if "class" in scene_ids:
+        score += 5; reasons.append("classroom scene (+5)")
+    if any(s in scene_ids for s in ("street", "laugh", "room", "library")):
+        score += 5; reasons.append("meeting/romance scene (+5)")
+    if all(isinstance(s, dict) and str(s.get("say") or "").strip() for s in scenes):
+        score += 10; reasons.append("all scenes have narration (+10)")
+    return {
+        "score": min(score, 100),
+        "scene_count": len(scenes),
+        "unique_scenes": len(set(scene_ids)),
+        "written_scenes": len(written),
+        "quoted_scenes": len(quoted),
+        "has_class": "class" in scene_ids,
+        "reasons": reasons,
+    }
 
 
-def run_trial_once(topic: str = "How the internet reached India: the full story") -> dict:
-    """Dono styles par ek trial: script banao (render nahi), score karo, lessons likho."""
-    from . import dm_pipeline
-
+def run_trial_once(topic: str = "A folded note hidden in her textbook") -> dict:
+    """Ek trial: script banao (render nahi), score karo, lessons likho."""
     results = {}
-    for style in ("atlas9x16", "cartoon9x16"):
-        try:
-            script = dm_pipeline.build_script(topic, style=style)
-            scenes = script["chapters"][0]["scenes"]
-            # Cartoon style me photo field nahi hota — score waisa hi aayega (honest).
-            sc = _score_scenes(scenes)
-            results[style] = {**sc, "title": script.get("title", ""), "scenes": len(scenes)}
-            print(f"[learn] {style}: score {sc['score']}/100 photos={sc['photo_scenes']} maps={sc['map_scenes']}")
-        except Exception as exc:  # noqa: BLE001
-            results[style] = {"score": 0, "error": str(exc)}
-            print(f"[learn] {style} trial failed: {exc}")
+    try:
+        script = shorts_director.build_script(topic)
+        scenes = script.get("scenes") or []
+        sc = _score_scenes(scenes)
+        results["inkreel"] = {**sc, "title": script.get("title", ""), "scenes": len(scenes)}
+        print(f"[learn] inkreel: score {sc['score']}/100 scenes={sc['scene_count']} quoted={sc['quoted_scenes']}")
+    except Exception as exc:  # noqa: BLE001
+        results["inkreel"] = {"score": 0, "error": str(exc)}
+        print(f"[learn] inkreel trial failed: {exc}")
 
-    failed = [style for style, res in results.items() if res.get("error")]
-    if len(failed) == len(results):
-        # Dono style fail: winner "0/100" likhna jhoot hai. Caller (scheduler)
-        # ise failure samjhe aur last_learn_day aage na badhaye.
-        detail = "; ".join(f"{s}: {results[s]['error']}" for s in failed)
-        raise LearnError(f"all style trials failed: {detail}")
+    failed = [k for k, v in results.items() if v.get("error")]
+    if failed and len(failed) == len(results):
+        detail = "; ".join(f"{k}: {results[k]['error']}" for k in failed)
+        raise LearnError(f"all trials failed: {detail}")
 
-    winner = max(results, key=lambda s: results[s].get("score", 0))
+    winner = max(results, key=lambda k: results[k].get("score", 0))
     lessons = {
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "best_practices": BEST_PRACTICES,
         "last_trial": {"topic": topic, "results": results, "winner": winner},
         "rules_for_next_script": [
-            f"Winning style so far: {winner}. Default stays atlas9x16 unless trial says otherwise.",
-            "Har video me kam se kam 2 real photo scenes (Wikimedia se) — cartoon se zyada trust.",
-            "Har video me kam se kam 2 map/route/pin scenes.",
-            "Pehla scene title/hook, aakhri scene FOLLOW FOR MORE.",
-            "Numbers bolne me words me (nineteen ninety five), screen par digits.",
+            "Use 4-5 scenes per part with a MIX of scene ids.",
+            "Every written surface (note, textbook, book) must include a short 'quote' field with exact words.",
+            "Keep characters fully inside frame; classroom full body; meeting scenes face-to-face.",
+            "Scene id must match narration; no duplicate scene ids in one part.",
+            "Simple English, spoken naturally, no emotion tags.",
         ],
     }
     try:
         LEARNINGS_FILE.write_text(json.dumps(lessons, indent=2, ensure_ascii=False), encoding="utf-8")
     except OSError as exc:
         raise LearnError(f"learnings.json write failed: {exc}") from exc
-    # Trial history bhi rakho (chhoti file, har trial par ek line)
-    hist = []
-    if TRIALS_FILE.exists():
-        try:
-            hist = json.loads(TRIALS_FILE.read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            hist = []
-    hist.append({"at": lessons["updated_at"], "topic": topic, "winner": winner,
-                 "scores": {k: v.get("score", 0) for k, v in results.items()}})
     try:
+        hist = []
+        if TRIALS_FILE.exists():
+            try:
+                hist = json.loads(TRIALS_FILE.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                hist = []
+        if not isinstance(hist, list):
+            hist = []
+        hist.append({"topic": topic, "results": results, "winner": winner,
+                    "at": time.strftime("%Y-%m-%d %H:%M:%S")})
         TRIALS_FILE.write_text(json.dumps(hist[-30:], indent=2, ensure_ascii=False), encoding="utf-8")
     except OSError as exc:
-        raise LearnError(f"style_trials.json write failed: {exc}") from exc
+        raise LearnError(f"trials.json write failed: {exc}") from exc
     print(f"[learn] winner={winner} -> learnings.json updated")
     return lessons
 
 
 def lessons_for_prompt() -> str:
-    """dm_pipeline prompt ke liye chhota lessons text. File na ho to khaali."""
+    """shorts_director prompt ke liye chhota lessons text."""
     if not LEARNINGS_FILE.exists():
         return ""
     try:

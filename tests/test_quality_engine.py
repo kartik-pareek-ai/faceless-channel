@@ -505,7 +505,7 @@ def test_video_checks_reject_corrupt_missing_and_wrong(tmp_path):
     assert by["video.dimensions"].status == FAIL
     assert by["video.codec"].status == FAIL
     assert by["video.fps"].status == FAIL
-    assert by["video.duration_alignment"].status == WARNING
+    assert by["video.duration_alignment"].status == FAIL
 
     tmp_file = tmp_path / "clip.mp4.tmp"
     tmp_file.write_bytes(b"x" * 4096)
