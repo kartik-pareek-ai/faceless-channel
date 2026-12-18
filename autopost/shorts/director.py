@@ -105,6 +105,8 @@ The renderer draws FIXED ink-handwriting scenes. You must use ONLY these scene i
 Characters: only "boy" and "girl". Story: a simple, emotional, romantic school love story
 (ladka, ladki, school me milna, notes, books, classroom, library, street). 4 to 5 scenes.
 Each scene's "say" must describe what that scene's visual shows (match the scene id).
+Use a MIX of scenes so the video shows different places and the boy/girl characters (classroom, library, street, room, laugh) - do not reuse the same scene id for every line.
+If a scene shows a written thing (note, textbook, book, blackboard, phone, letter), include a "quote" field with the EXACT words that appear on that written thing, matching what the narration says. The quote must be short (1-3 lines). Otherwise omit "quote".
 No mystery, no mansion, no global race, no random plot. Simple English, one idea per scene.
 Narration: natural spoken English only, with contractions (I'm, you're, don't), short speakable sentences, commas and ellipses where a breath is needed. No emotion tags, no stage directions.
 
@@ -114,7 +116,7 @@ Output EXACTLY this JSON shape:
   "hook": "one-sentence hook",
   "tags": ["tag1", "tag2", "tag3"],
   "scenes": [
-    {{"scene": "locker", "say": "one narration sentence, 8-16 words"}}
+    {{"scene": "locker", "say": "one narration sentence, 8-16 words", "quote": "exact words on the note (only if written)"}}
   ]
 }}
 "scene" must be one of the ids above. 4 to 5 scenes total.
@@ -288,7 +290,7 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
             "tags": ["shorts", "romance", "school"],
             "scenes": [
                 {"scene": "locker", "say": "He opened his locker and a folded note fell out."},
-                {"scene": "note", "say": "She had written I know with a small smile."},
+                {"scene": "note", "say": "She had written I know with a small smile.", "quote": "I know. :)"},
                 {"scene": "class", "say": "They sat apart in class but he could not focus."},
                 {"scene": "library", "say": "At four in the library he finally waited for her."},
             ],
@@ -306,7 +308,15 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
         sid = sc.get("scene")
         if sid not in allowed:
             sid = fallback_ids[i % len(fallback_ids)]
-        scenes.append({"say": say, "show": {"t": "big", "title": topic[:40]}, "scene": sid})
+        entry = {"say": say, "show": {"t": "big", "title": topic[:40]}, "scene": sid}
+        quote = sc.get("quote")
+        if isinstance(quote, str) and quote.strip():
+            entry["quote"] = quote.strip()
+        elif isinstance(quote, list):
+            ql = [str(q).strip() for q in quote if str(q).strip()]
+            if ql:
+                entry["quote"] = ql
+        scenes.append(entry)
     if not scenes:
         for i, sid in enumerate(fallback_ids[:4]):
             scenes.append({"say": f"Part of the story about {topic}.", "show": {"t": "big", "title": topic[:40]}, "scene": sid})
