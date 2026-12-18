@@ -89,7 +89,7 @@ export function outside(p: Element, defs: SVGDefsElement, x: number, y: number, 
   ridge(y + h * 0.36, h * 0.12, HILL, o.seed + 2);
   // apartment blocks
   let ax = x - 10 + r(0, 30);
-  const nums = ['101동', '102동', '103동', '104동', '105동', '106동'];
+  const nums = ['101', '102', '103', '104', '105', '106'];
   let ni = Math.floor(r(0, 3));
   while (ax < x + w) {
     const aw = r(70, 110), ah = h * r(0.38, 0.55);

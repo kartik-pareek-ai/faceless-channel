@@ -91,6 +91,16 @@ def build_story_py(vdir: Path, script: dict) -> Path:
                 q_lines = [str(q).strip() for q in quote if str(q).strip()]
             else:
                 q_lines = [ln.strip() for ln in str(quote).split("\n") if ln.strip()]
+            # keep each line short so it fits on the note/page surface
+            wrapped = []
+            for ln in q_lines:
+                words = ln.split()
+                if len(words) <= 5:
+                    wrapped.append(ln)
+                else:
+                    for i in range(0, len(words), 4):
+                        wrapped.append(" ".join(words[i:i+4]))
+            q_lines = wrapped
             if q_lines:
                 q_text = "\n".join(q_lines)
                 lines.append(f'text("q{i}", {q_text!r}, 76, hand=True, keep=True, lines={q_lines!r})')
