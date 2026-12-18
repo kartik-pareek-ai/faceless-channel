@@ -27,9 +27,10 @@ AUTO_MOTION: dict = {
     'timeline': {'speed': 1.0, 'ease': 'ease_in_out', 'delay': 0.05},
     'points': {'speed': 1.1, 'ease': 'back_out', 'pop': 0.04},
     'quote': {'speed': 0.85, 'ease': 'ease_in_out'},
-    'map': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.0},
-    'journey': {'speed': 1.2, 'ease': 'ease_out', 'pop': 0.1, 'delay': 0.05},
-    'year': {'speed': 1.2, 'ease': 'ease_out', 'pop': 0.05, 'delay': 0.0},
+    'map': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.05},
+    'draw': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.05},
+    'journey': {'speed': 1.2, 'ease': 'bounce_out', 'pop': 0.1, 'delay': 0.05},
+    'year': {'speed': 1.0, 'ease': 'ease_out', 'pop': 0.05, 'delay': 0.0},
     'end': {'speed': 1.0, 'ease': 'bounce_out', 'pop': 0.05},
 }
 # __AUTO_MOTION_END__
@@ -51,7 +52,7 @@ def _clamp01(v: float) -> float:
 
 
 def ease_value(name: str, t: float) -> float:
-    """0..1 easing. Sab 0->0 aur 1->1 rakhtे hain."""
+    """0..1 easing. Sab 0->0 aur 1->1 rakhtе hain."""
     t = _clamp01(t)
     if name == "linear":
         return t

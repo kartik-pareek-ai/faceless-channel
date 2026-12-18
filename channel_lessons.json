@@ -59,7 +59,14 @@
     "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth.",
     "Add a gentle echo/reverb to the voiceover when the note’s text is spoken, creating a dreamy, intimate feel without adding extra visuals.",
     "Apply a brief slow‑motion effect on his sprint to catch up, synced with a subtle whoosh SFX, to heighten urgency and visual impact.",
-    "DESIGN: Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood."
+    "DESIGN: Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood.",
+    "AUTO ANIMATION: 'journey_ship_path(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'route_trace_zoom(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'ship_route(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'investigator_markers(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'rail_route_animation(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'year_label_fade_in(year)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya"
   ],
   "design_queue": [
     {
@@ -168,34 +175,6 @@
     }
   ],
   "animation_queue": [
-    {
-      "name": "journey_ship_path",
-      "how": "Animate a ship icon moving along the traced line from Houston to Mumbai, then zoom into Indian ports, matching the 'new hubs' narration."
-    },
-    {
-      "name": "route_trace_zoom",
-      "how": "Map zooms from world view to the Ahmedabad‑London segment while a glowing line draws the route over 2 seconds, timed to the voiceover"
-    },
-    {
-      "name": "ship_route",
-      "how": "animate the cargo_ship icon sliding along the traced line from the Mumbai pin to the Houston pin, starting when the voice mentions the direct lane and finishing at Houston"
-    },
-    {
-      "name": "investigator_markers",
-      "how": "Animate small pin icons dropping onto the crash site one after another, each popping up with a brief bounce as investigators arrive."
-    },
-    {
-      "name": "rail_route_animation",
-      "how": "After the sea route, animate a smooth 30 fps train icon moving along a highlighted rail line from Gujarat to Delhi, timed with the voiceover."
-    },
-    {
-      "name": "year_label_fade_in",
-      "how": "Fade in a large bold '2024' year label over the map as the crash year is spoken, hold for 2 seconds, using 30 fps smooth motion."
-    },
-    {
-      "name": "milk_flow_line",
-      "how": "A thin curving line sprouts from each state pin, travels toward market icons, fading out on arrival, timed precisely with the voiceover"
-    },
     {
       "name": "zoom_in_route",
       "how": "Camera zooms to Key West, then a curved line draws from Key West to the crypto hub over 1.5 s, matching voiceover timing, at 30 fps."
@@ -327,5 +306,14 @@
     ],
     "topic": "A golden hug to end the day",
     "checked_at": "2026-12-17"
-  }
+  },
+  "built_animations": [
+    "investigator_markers(fact)",
+    "journey_ship_path(journey)",
+    "milk_flow_line(draw)",
+    "rail_route_animation(journey)",
+    "route_trace_zoom(map)",
+    "ship_route(journey)",
+    "year_label_fade_in(year)"
+  ]
 }
