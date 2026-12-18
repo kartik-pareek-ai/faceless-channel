@@ -472,7 +472,7 @@ const bookScene: Builder = (L, B, start, end) => {
   ln(cover, Array.from({ length: 16 }, (_, i) => `M${652 + i * 9} 1532 l0 56`).join(' '), i0(2));
   const stickyG = el('g', {}, L.top), stickyP = el('g', {}, L.top);
   sketchNote(stickyG, 470, 440, { pin: true, curl: true, seed: 11 });
-  const writing = handText(stickyP, L.defs, noteLines(start, end, ['Music room.', 'Now.']).slice(0, 2), -200, -40, 76, 120);
+  const writing = handText(stickyP, L.defs, noteLines(start, end, ['Music room.', 'Now.']).slice(0, 4), -200, -40, 76, 120);
   return {
     draw(t, dt) {
       boy.draw(t, dt, { pitch: 16, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
