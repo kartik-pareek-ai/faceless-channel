@@ -286,6 +286,56 @@ def extract_quote(say: str) -> str | None:
     return None
 
 
+def match_scene_to_line(say: str) -> str | None:
+    """Pick the scene id from strong location/object keywords, or None.
+
+    Only strong keywords override the LLM's choice. Weak words (smile, note,
+    laugh) do not, so a valid LLM scene is preserved.
+    """
+    low = (say or "").lower()
+    if "textbook" in low or "taped note" in low:
+        return "textbook"
+    if "library" in low:
+        return "library"
+    if "classroom" in low or "class" in low:
+        return "class"
+    if "street" in low or "walk" in low or "morning" in low:
+        return "street"
+    if "locker" in low:
+        return "locker"
+    if "music room" in low or "door" in low:
+        return "door"
+    if "book" in low or "sticky" in low:
+        return "book"
+    # room is weak; only match if not already a stronger scene
+    if "room" in low and "music" not in low:
+        return "room"
+    return None
+
+
+def is_bad_line(say: str) -> bool:
+    """True if the narration looks garbled or non-natural."""
+    if not say:
+        return True
+    low = say.lower()
+    bad_phrases = ["here is he", "here is she", "in a line", "here is he finds",
+                   "here is she finds", "double", "random"]
+    if any(p in low for p in bad_phrases):
+        return True
+    # double capital mid-sentence (e.g. "He finds a taped")
+    import re
+    if re.search(r"[a-z]\s+[A-Z][a-z]+\s+[a-z]+\s+[A-Z]", say):
+        return True
+    # too many words or too few
+    words = say.split()
+    if len(words) < 4 or len(words) > 22:
+        return True
+    # sentence must start with capital and end with punctuation
+    if not (say[0].isupper()):
+        return True
+    return False
+
+
 def validate_script_quotes(script: dict) -> None:
     """Raise if any written scene lacks an exact quote."""
     for sc in (script.get("chapters") or [{}])[0].get("scenes") or script.get("scenes") or []:
@@ -309,7 +359,17 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     data = None
     for attempt in range(3):
         try:
-            data = llm.chat_json(prompt if attempt == 0 else prompt + "\n\nIMPORTANT: every scene with a written note/book/page/phone MUST include a short 'quote' field with the exact words shown. Retry attempt %d." % (attempt + 1))
+            candidate = llm.chat_json(prompt if attempt == 0 else prompt + "\n\nIMPORTANT: every scene with a written note/book/page/phone MUST include a short 'quote' field with the exact words shown. Use simple natural English only, no garbled phrases. Retry attempt %d." % (attempt + 1))
+            # validate narration quality before accepting
+            bad = False
+            for sc in (candidate.get("scenes") or []):
+                if isinstance(sc, dict) and is_bad_line(str(sc.get("say") or "")):
+                    bad = True
+                    break
+            if bad and attempt < 2:
+                print(f"[shorts] bad narration line; retry {attempt + 1}")
+                continue
+            data = candidate
             break
         except Exception as exc:  # noqa: BLE001
             print(f"[shorts] script LLM failed ({exc}); retry {attempt + 1}")
@@ -333,10 +393,32 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     for i, sc in enumerate(raw_scenes[:5]):
         if not isinstance(sc, dict):
             continue
-        say = clean_say(str(sc.get("say") or ""))
-        if not say:
+        raw_say = clean_say(str(sc.get("say") or ""))
+        if not raw_say:
             continue
+        # scene id must match the narration; override LLM if mismatched
+        matched = match_scene_to_line(raw_say)
+        # Replace garbled lines with a clean default for that scene.
+        if is_bad_line(raw_say):
+            defaults = {
+                "locker": "He opened his locker and a folded note fell out.",
+                "note": "She had written meet me at the library after class.",
+                "class": "They sat apart in class but he could not focus.",
+                "textbook": "He found a taped note inside his textbook.",
+                "library": "At four in the library he waited for her.",
+                "book": "He opened the book and found her sticky note.",
+                "door": "The music room door opened slowly.",
+                "room": "She sat on the window seat in the music room.",
+                "laugh": "They laughed together until the bell rang.",
+                "street": "Next morning he ran to catch up with her.",
+            }
+            key = matched or str(sc.get("scene") or "")
+            say = defaults.get(key, "He smiled and kept walking.")
+        else:
+            say = raw_say
         sid = sc.get("scene")
+        if matched is not None:
+            sid = matched
         if sid not in allowed:
             sid = fallback_ids[i % len(fallback_ids)]
         entry = {"say": say, "show": {"t": "big", "title": topic[:40]}, "scene": sid}

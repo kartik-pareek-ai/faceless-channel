@@ -97,7 +97,7 @@ def run_trial_once(topic: str = "A folded note hidden in her textbook") -> dict:
     results = {}
     try:
         script = shorts_director.build_script(topic)
-        scenes = script.get("scenes") or []
+        scenes = (script.get("chapters") or [{}])[0].get("scenes") or script.get("scenes") or []
         sc = _score_scenes(scenes)
         results["inkreel"] = {**sc, "title": script.get("title", ""), "scenes": len(scenes)}
         print(f"[learn] inkreel: score {sc['score']}/100 scenes={sc['scene_count']} quoted={sc['quoted_scenes']}")

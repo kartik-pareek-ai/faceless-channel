@@ -1,57 +1,47 @@
 {
-  "updated_at": "2026-12-12 15:24:11",
+  "updated_at": "2026-12-18 17:55:49",
   "best_practices": [
-    "Hook in first 2 seconds: big title on screen + spoken question or surprise.",
-    "One idea per scene. Screen text short (5-7 words), narration one sentence.",
-    "Keep total 35-55 seconds for Shorts/Reels. Last scene = follow CTA.",
-    "Real photos beat cartoons for trust; map+route beats plain text for geography/history.",
-    "Posts every day at 7:00 IST; 1 per day max (no spam ban).",
-    "Captions on (burnt-in SRT is fine) — many watch muted.",
-    "Title under 60 chars, #Shorts at end. 3-5 hashtags max, no stuffed tags.",
-    "No copyrighted photos/music: Wikimedia/Openverse + own Kokoro voice = safe.",
-    "Vary scene type every 1-2 scenes (pin -> route -> stat) to hold attention.",
-    "Numbers spoken as words (nineteen ninety-five) so voice reads them right."
+    "Hook in first 2 seconds: big on-screen title + spoken question or surprise.",
+    "One idea per scene. Screen text short, narration one sentence.",
+    "Keep total 20-45 seconds for Shorts/Reels.",
+    "Every written surface (note, textbook, book) must show the EXACT quote, fully visible, never clipped.",
+    "Characters must be fully inside the frame; classroom shows full body behind desk; meeting scene shows both facing each other.",
+    "Scene id must match the narration (locker=locker, library=library, street=street).",
+    "Use a MIX of scene ids across one video; never reuse the same id for every line.",
+    "4 to 5 scenes per part; simple English, spoken naturally.",
+    "No mystery/mansion/race plot; simple romantic school story only.",
+    "Numbers as words in narration; short speakable sentences."
   ],
   "last_trial": {
-    "topic": "How the internet reached India: the full story",
+    "topic": "A folded note hidden in her textbook",
     "results": {
-      "atlas9x16": {
-        "score": 75,
-        "photo_scenes": 0,
-        "map_scenes": 4,
-        "stat_scenes": 1,
-        "has_follow": true,
+      "inkreel": {
+        "score": 100,
+        "scene_count": 4,
+        "unique_scenes": 4,
+        "written_scenes": 1,
+        "quoted_scenes": 1,
+        "has_class": true,
         "reasons": [
-          "no photo scene (0) — photos trust badhati hain",
-          "map/route scenes >=2 (+20)",
-          "stat/year/timeline hai (+7)",
-          "last scene follow CTA (+8)"
+          "4-5 scenes (+15)",
+          "all scene ids allowed (+20)",
+          "no duplicate scene ids (+10)",
+          "all written scenes have quote (+15)",
+          "classroom scene (+5)",
+          "meeting/romance scene (+5)",
+          "all scenes have narration (+10)"
         ],
-        "title": "Internet Reaches India: The Digital Journey",
-        "scenes": 8
-      },
-      "cartoon9x16": {
-        "score": 55,
-        "photo_scenes": 0,
-        "map_scenes": 0,
-        "stat_scenes": 1,
-        "has_follow": true,
-        "reasons": [
-          "no photo scene (0) — photos trust badhati hain",
-          "stat/year/timeline hai (+7)",
-          "last scene follow CTA (+8)"
-        ],
-        "title": "Internet India Ka Safar",
-        "scenes": 6
+        "title": "A folded note hidden in her textbook",
+        "scenes": 4
       }
     },
-    "winner": "atlas9x16"
+    "winner": "inkreel"
   },
   "rules_for_next_script": [
-    "Winning style so far: atlas9x16. Default stays atlas9x16 unless trial says otherwise.",
-    "Har video me kam se kam 2 real photo scenes (Wikimedia se) — cartoon se zyada trust.",
-    "Har video me kam se kam 2 map/route/pin scenes.",
-    "Pehla scene title/hook, aakhri scene FOLLOW FOR MORE.",
-    "Numbers bolne me words me (nineteen ninety five), screen par digits."
+    "Use 4-5 scenes per part with a MIX of scene ids.",
+    "Every written surface (note, textbook, book) must include a short 'quote' field with exact words.",
+    "Keep characters fully inside frame; classroom full body; meeting scenes face-to-face.",
+    "Scene id must match narration; no duplicate scene ids in one part.",
+    "Simple English, spoken naturally, no emotion tags."
   ]
 }
