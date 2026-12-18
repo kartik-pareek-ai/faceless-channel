@@ -95,10 +95,10 @@ def build_story_py(vdir: Path, script: dict) -> Path:
             wrapped = []
             for ln in q_lines:
                 words = ln.split()
-                if len(words) <= 4:
+                if len(words) <= 3:
                     wrapped.append(ln)
                 else:
-                    for i in range(0, len(words), 4):
+                    for i in range(0, len(words), 3):
                         wrapped.append(" ".join(words[i:i+4]))
             q_lines = wrapped
             if q_lines:
