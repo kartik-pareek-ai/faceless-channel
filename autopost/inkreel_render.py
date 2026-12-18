@@ -78,10 +78,22 @@ def build_story_py(vdir: Path, script: dict) -> Path:
         text_value = _say(sc)
         if not text_value:
             continue
+        quote = sc.get("quote") if isinstance(sc, dict) else None
         voice_path = (vdir / "voice" / f"{i:03d}.wav").resolve()
         px = 96 if i == 1 else 72
         role = "hook" if i == 1 else None
         lines.append(f'start_scene("{sid}", "scene {i}")')
+        # If the scene carries a written quote (note/book/page/phone), draw it
+        # on the in-world surface with hand=True so noteLines/pageLines pick it
+        # up verbatim. keep=True so scene timing follows the voice, not the quote.
+        if quote:
+            if isinstance(quote, list):
+                q_lines = [str(q).strip() for q in quote if str(q).strip()]
+            else:
+                q_lines = [ln.strip() for ln in str(quote).split("\n") if ln.strip()]
+            if q_lines:
+                q_text = "\n".join(q_lines)
+                lines.append(f'text("q{i}", {q_text!r}, 76, hand=True, keep=True, lines={q_lines!r})')
         if role:
             lines.append(f'text("t{i}", {text_value!r}, {px}, role="hook", voice={str(voice_path)!r})')
         else:

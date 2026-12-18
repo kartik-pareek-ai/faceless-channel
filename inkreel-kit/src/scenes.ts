@@ -68,8 +68,26 @@ const writeU = (_id: string, _t: number) => 1;
 //   hand=True  -> her note in this scene (lines=[...] sets the line breaks)
 //   inworld    -> printed text on a page in this scene
 const inScene = (start: number, end: number, pred: (x: any) => boolean) => TL.texts.find((x: any) => x.arrive >= start - 0.05 && x.arrive < end && pred(x));
-const noteLines = (start: number, end: number, fallback: string[]): string[] => { const x = inScene(start, end, (y) => y.hand); return x ? (x.lines ?? [x.text]) : fallback; };
-const pageLines = (start: number, end: number, fallback: string[]): string[] => { const x = inScene(start, end, (y) => y.inworld); return x ? (x.lines ?? [x.text]) : fallback; };   // v4: every note is already written when we see it
+// scene caption (narration) that belongs to this scene's time range - used as a
+// last-resort fallback so in-world text never shows a stale hardcoded quote
+const sceneCaption = (start: number, end: number): string[] | null => {
+  const x = TL.texts.find((t: any) => t.arrive >= start - 0.05 && t.arrive < end && !t.hand && !t.inworld);
+  if (!x || !x.text) return null;
+  const raw = String(x.text);
+  return raw.includes('\n') ? raw.split('\n') : [raw];
+};
+const noteLines = (start: number, end: number, fallback: string[]): string[] => {
+  const x = inScene(start, end, (y) => y.hand);
+  if (x) return (x.lines ?? [x.text]);
+  const cap = sceneCaption(start, end);
+  return cap ?? fallback;
+};
+const pageLines = (start: number, end: number, fallback: string[]): string[] => {
+  const x = inScene(start, end, (y) => y.inworld);
+  if (x) return (x.lines ?? [x.text]);
+  const cap = sceneCaption(start, end);
+  return cap ?? fallback;
+};   // v4: every note is already written when we see it
 
 /** chair in profile, facing +x when dir = 1; seat point at (x, y) */
 function chair(p: Element, x: number, y: number, s: number, dir: 1 | -1 = 1, floor: number) {
