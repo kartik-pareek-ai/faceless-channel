@@ -251,7 +251,7 @@ const note          = (L, B, start, end) => {
   const lower = sh(g, R(x0, crease, x1 - x0, half), PW);
   const rulesLo = ln(g, Array.from({ length: 4 }, (_, i) => `M${x0 + 40} ${crease + 70 + i * 56} L${x1 - 40} ${crease + 71 + i * 56}`).join(' '), DW * 0.6); rulesLo.setAttribute('opacity', '0.25');
   const nl = noteLines(start, end, ['I know. :)']);   // long notes shrink to fit the sheet
-  const writing = handText(L.plain, L.defs, nl.slice(0, 1), 540, 1345, Math.min(140, 1300 / Math.max(1, nl[0].length)), 0, 'middle');
+  const writing = handText(L.plain, L.defs, nl.slice(0, 4), 540, 1200, Math.min(120, 1300 / Math.max(1, nl[0].length)), 120, 'middle');
   const flapG = el('g', {}, L.top);
   const flapInk = el('g', { filter: (L.ink.getAttribute('filter')          ) }, flapG);
   const flap = shape(flapInk, PW), flapRules = pen(flapInk, DW * 0.6), creaseLn = pen(flapInk, DW);
