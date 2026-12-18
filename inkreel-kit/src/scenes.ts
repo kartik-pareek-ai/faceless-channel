@@ -14,7 +14,7 @@ type Builder = (L: Layers, B: Record<string, number>, start: number, end: number
 
 const W = 1080, H = 1920;
 const PW = 3.2, DW = 1.8;
-const NAMES = ['김민준', '이서연', '박지훈', '', '최유나', '정하늘', '강도윤'];                 // scene pen, detail pen (px)
+const NAMES = ['Alex', 'Sam', 'Ben', '', 'Mia', 'Lily', 'Noah'];                 // scene pen, detail pen (px)
 const BLUE = '#2b4f96', PENCIL = '#5d5952', PAPERC = '#fdfcf8', NIGHT = '#0e0d0c';
 const HAND = '"NanumPen", "Bradley Hand", cursive';
 const SERIF = '"Iowan Old Style", Georgia, serif';
@@ -55,8 +55,8 @@ function handText(parent: Element, defs: SVGDefsElement, lines: string[], x: num
       let acc = 0;
       for (const p of parts) {
         const lu = clamp((u * total - acc) / p.n, 0, 1);
-        p.r.setAttribute('x', f(anchor === 'middle' ? x - 650 : x - 40));
-        p.r.setAttribute('width', f(lu * 1300));
+        p.r.setAttribute('x', f(anchor === 'middle' ? x - 1500 : x - 40));
+        p.r.setAttribute('width', f(lu * 3000));
         acc += p.n;
       }
     },
@@ -177,7 +177,7 @@ const locker: Builder = (L, B, start, end) => {
   const views = [60, 390, 720].map((wx, i) => outside(L.bg, L.defs, wx, 770, 300, 220, { seed: 3 + i, pw: DW, filter: L.ink.getAttribute('filter') as string }));
   [60, 390, 720].forEach((wx) => windowFrame(g, wx, 770, 300, 220, PW, 2));
   sh(g, R(770, 1004, 230, 52), DW * 1.2);
-  hangul(L.plain, '2학년 3반', 885, 1043, 36);
+  hangul(L.plain, 'Grade 3', 885, 1043, 36);
   ln(g, 'M840 1012 l0 -8 M930 1012 l0 -8', DW);
   // interior of the open locker (under its door)
   bl(g, R(x0 + open * w + 6, top + 6, w - 12, bot - top - 12)).setAttribute('fill', '#2b2825');
@@ -206,7 +206,7 @@ const locker: Builder = (L, B, start, end) => {
   const hx = x0 + open * w;
   const tint = el('rect', { x: -200, y: -200, width: W + 400, height: H + 400, fill: '#e8b770', opacity: 0, style: 'mix-blend-mode:multiply' }, L.top);
   const from: Vec = [hx + 60, top + 82], to: Vec = [hx + 150, floor + 50];
-  const boy = createSitter(g, 'boy'); placeFig(boy.g, hx + w * 0.6, floor, 2.8, 1);
+  const boy = createSitter(g, 'boy'); placeFig(boy.g, hx + w * 0.6, floor, 4.0, 1);
   return {
     draw(t) {
       const th = 108 * ease(B.open, B.open + 1.4, t) * Math.PI / 180;
@@ -237,7 +237,7 @@ const locker: Builder = (L, B, start, end) => {
 // ---------------------------------------------------------------- 2. the note opens: "I know."
 const note: Builder = (L, B, start, end) => {
   paperBg(L, '#efe6d2');
-  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
+  const S = 4.0, floor = 1600, seatY = floor - SEAT * S;
   ln(L.ink, Array.from({ length: 7 }, (_, i) => bow(0, 800 + i * 150, W, 812 + i * 150, 10)).join(' '), DW * 0.6).setAttribute('opacity', '0.25');
   const lf = pa(L.ink, GINKGO, leafPath(90), DW); lf.setAttribute('transform', 'translate(890 1560) rotate(-30)');
   const x0 = 130, x1 = 950, crease = 1180, half = 280;
@@ -274,7 +274,7 @@ const note: Builder = (L, B, start, end) => {
 // ---------------------------------------------------------------- 3. classroom
 const classroom: Builder = (L, B, start, end) => {
   paperBg(L);
-  const S = 3.2, floor = 1560, seatY = floor - SEAT * S, deskY = floor - 43 * S;
+  const S = 4.0, floor = 1560, seatY = floor - SEAT * S, deskY = floor - 43 * S;
   const g = L.ink;
   ln(g, `M0 ${floor} L${W} ${floor}`, PW);
   ln(g, `M0 ${floor - 22} L${W} ${floor - 22}`, DW);
@@ -283,8 +283,8 @@ const classroom: Builder = (L, B, start, end) => {
   for (const wx of [50, 410]) windowFrame(g, wx, 820, 320, 340, PW, 2, 2);
   // the front of a Korean classroom: green board, the flag framed above it
   pa(g, '#3f5a4b', R(800, 900, 300, 270), PW);
-  hangul(L.plain, '11월 29일', 900, 950, 26, { fill: '#eae6da', 'font-weight': 400 });
-  hangul(L.plain, '자습', 900, 1030, 54, { fill: '#eae6da', 'font-weight': 400 });
+  hangul(L.plain, 'Nov 29', 900, 950, 26, { fill: '#eae6da', 'font-weight': 400 });
+  hangul(L.plain, 'Study', 900, 1030, 54, { fill: '#eae6da', 'font-weight': 400 });
   ln(g, 'M790 1180 L1080 1180 M790 1170 L1080 1170', PW);
   taegukgi(g, 950, 830, 96, DW);
   // class timetable between the windows and the board
@@ -336,15 +336,15 @@ const textbook: Builder = (L, B, start, end) => {
   page(g, 45, 540, y0, y1, false); page(g, 540, 1035, y0, y1, true);
   ln(g, `M540 ${y0 + 14} L540 ${y1 + 10}`, DW);
   // left page: a diagram and text
-  hangul(L.plain, '3. 세포의 구조', 210, y0 + 100, 40, { 'text-anchor': 'middle' });
-  hangul(L.plain, '생명과학 Ⅰ', 290, y1 - 30, 22, { 'font-weight': 400, opacity: 0.7 });
+  hangul(L.plain, 'Chapter 3', 210, y0 + 100, 40, { 'text-anchor': 'middle' });
+  hangul(L.plain, 'Biology I', 290, y1 - 30, 22, { 'font-weight': 400, opacity: 0.7 });
   sh(g, poly([[150, 1230], [390, 1230], [180, 1050]]), PW);
   ln(g, 'M180 1230 l0 -22 l-22 0', DW);
   textLines(g, 100, 490, y0 + 150, 2, 44, r);
   textLines(g, 100, 490, 1300, 4, 44, r);
   // right page lines, then the taped note
   textLines(g, 590, 990, y0 + 70, 12, 44, r);
-  const girl = createSitter(g, 'girl'); placeFig(girl.g, 930, seatY, S, -1);
+  const girl = createSitter(g, 'girl'); placeFig(girl.g, 980, seatY, S, -1);
   const noteG = el('g', { transform: 'translate(790 1215) rotate(-3)' }, L.ink);
   sketchNote(noteG, 450, 380, { tape: true, curl: true, seed: 7 });
   const wG = el('g', { transform: 'translate(790 1215) rotate(-3)' }, L.plain);
@@ -370,15 +370,15 @@ const textbook: Builder = (L, B, start, end) => {
 // ---------------------------------------------------------------- 5. the library at 4:00
 const library: Builder = (L, B, start, end) => {
   paperBg(L);
-  const S = 3.0, floor = 1560, seatY = floor - SEAT * S, tableY = floor - 43 * S;
+  const S = 4.0, floor = 1560, seatY = floor - SEAT * S, tableY = floor - 43 * S;
   const g = L.ink, r = seeded(9);
   ln(g, `M0 ${floor} L${W} ${floor}`, PW);
   ln(g, `M0 ${floor + 60} L${W} ${floor + 62}`, DW * 0.7).setAttribute('opacity', '0.5');
   // window and light
   const view = outside(L.bg, L.defs, 410, 930, 260, 400, { seed: 21, gold: true, near: true, pw: DW, filter: L.ink.getAttribute('filter') as string });
   windowFrame(g, 410, 930, 260, 400, PW, 2, 3);
-  sh(g, R(115, 812, 160, 60), DW * 1.2); hangul(L.plain, '정숙', 195, 857, 40);
-  sh(g, R(800, 812, 170, 60), DW * 1.2); hangul(L.plain, '도서관', 885, 857, 38);
+  sh(g, R(115, 812, 160, 60), DW * 1.2); hangul(L.plain, 'Quiet', 195, 857, 40);
+  sh(g, R(800, 812, 170, 60), DW * 1.2); hangul(L.plain, 'Library', 885, 857, 38);
   const shaftA = lightShaft(L.bg, [[410, 1330], [670, 1330], [520, 1560], [180, 1560]]);
   const shaftB = lightShaft(L.bg, [[410, 930], [670, 930], [670, 1330], [410, 1330]], 0.22);
   // shelves of books
@@ -398,7 +398,7 @@ const library: Builder = (L, B, start, end) => {
     }
   };
   shelf(30, 360); shelf(720, 1050);
-  for (const [lx, s] of [[195, '문학'], [885, '역사']] as [number, string][]) { sh(g, R(lx - 44, 888, 88, 36), DW); hangul(L.plain, s, lx, 916, 26, { 'font-weight': 600 }); }
+  for (const [lx, s] of [[195, 'Fiction'], [885, 'History']] as [number, string][]) { sh(g, R(lx - 44, 888, 88, 36), DW); hangul(L.plain, s, lx, 916, 26, { 'font-weight': 600 }); }
   // table, his chair, her empty chair with the book
   sh(g, R(330, tableY - 10, 430, 16), PW);
   ln(g, `M350 ${tableY + 6} L346 ${floor} M740 ${tableY + 6} L744 ${floor}`, PW);
@@ -513,11 +513,11 @@ const door: Builder = (L, B, start, end) => {
   // frame and sign
   ln(g, `M${x0 - 24} ${floor} L${x0 - 24} ${top - 24} L${x1 + 24} ${top - 24} L${x1 + 24} ${floor} M${x0} ${floor} L${x0} ${top} L${x1} ${top} L${x1} ${floor}`, PW);
   sh(g, R(430, 764, 220, 64), DW * 1.2);
-  hangul(L.plain, '음악실', 540, 812, 42, { 'letter-spacing': 4 });
+  hangul(L.plain, 'Music Room', 540, 812, 42, { 'letter-spacing': 4 });
   // corridor wall beside the door: a notice board and a window onto the yard
   sh(g, R(40, 960, 240, 300), PW); pa(g, '#c8a878', R(52, 972, 216, 276), DW);
   for (const [nx, ny, nw, nh, rr] of [[70, 990, 80, 100, -3], [170, 1000, 80, 110, 4], [90, 1110, 140, 110, 1]] as number[][]) { const n = sh(g, R(nx, ny, nw, nh), DW); n.setAttribute('transform', `rotate(${rr} ${nx + nw / 2} ${ny + nh / 2})`); }
-  hangul(L.plain, '합창대회', 160, 1170, 26, { 'font-weight': 700 });
+  hangul(L.plain, 'Choir', 160, 1170, 26, { 'font-weight': 700 });
   const yard = outside(L.bg, L.defs, 810, 900, 230, 330, { seed: 31, pw: DW, filter: L.ink.getAttribute('filter') as string });
   windowFrame(g, 810, 900, 230, 330, PW, 1, 2);
   const dg = el('g', {}, L.ink);
@@ -559,7 +559,7 @@ function musicRoom(L: Layers, S: number, hx: number, floor: number, wide: boolea
     ln(g, 'M110 1215 l190 0 M110 1235 l190 0 M110 1255 l190 0', DW * 0.6).setAttribute('opacity', '0.6');
     ln(g, `M70 ${floor} l0 -40 M340 ${floor} l0 -40`, DW);
     janggu(g, 205, 1088, 1.0, PW);
-    hangul(L.plain, '♪ 아리랑', 205, 1247, 32, { 'font-weight': 600 });
+    hangul(L.plain, '♪ Song', 205, 1247, 32, { 'font-weight': 600 });
   }
   return { seatY, view };
 }
@@ -570,7 +570,7 @@ function notebookProp(prop: SVGGElement) {
 
 const room: Builder = (L, B, start, end) => {
   paperBg(L);
-  const S = 3.4, hx = 820;
+  const S = 4.0, hx = 820;
   const { seatY, view } = musicRoom(L, S, hx, 1600, true);
   const girl = createSitter(L.ink, 'girl'); placeFig(girl.g, hx, seatY, S, -1);
   notebookProp(girl.prop);
@@ -649,7 +649,7 @@ const twist: Builder = (L, B, start, end) => {
 // ---------------------------------------------------------------- 10. both laughing
 const laugh: Builder = (L, B, start, end) => {
   paperBg(L);
-  const S = 3.4;
+  const S = 4.0;
   const { seatY, view } = musicRoom(L, S, 760, 1600, true);
   const girl = createSitter(L.ink, 'girl'); placeFig(girl.g, 800, seatY, S, -1);
   notebookProp(girl.prop);
@@ -669,7 +669,7 @@ const laugh: Builder = (L, B, start, end) => {
 // ---------------------------------------------------------------- 11. black, then a fresh page: Day 1.
 const black: Builder = (L, B, start, end) => {
   paperBg(L, NIGHT);
-  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
+  const S = 4.0, floor = 1600, seatY = floor - SEAT * S;
   const pgG = el('g', {}, L.ink), pgP = el('g', {}, L.plain);
   const girl = createSitter(L.ink, 'girl'); placeFig(girl.g, 920, seatY, S, -1);
   sh(pgG, R(170, 1000, 740, 560), PW).setAttribute('fill', PAPERC);
@@ -701,7 +701,7 @@ const street: Builder = (L, B, start, end) => {
   pa(world, '#e4dccb', R(-400, 1440, 3200, 100), PW);
   ln(world, Array.from({ length: 40 }, (_, i) => `M${-400 + i * 80} 1440 l0 100`).join(' '), DW * 0.6).setAttribute('opacity', '0.5');
   sh(world, R(1500, 1300, 300, 70), PW);
-  hangul(worldP, '한빛고등학교', 1650, 1348, 40);
+  hangul(worldP, 'High School', 1650, 1348, 40);
   for (let i = 0; i < 8; i++) ginkgoTree(world, -200 + i * 420, 1560, 560, 60 + i, PW);
   ln(world, `M-400 1540 L2800 1540 M-400 ${ground} L2800 ${ground} M-400 1660 L2800 1660`, PW);
   ln(world, Array.from({ length: 30 }, (_, i) => `M${-400 + i * 110} 1540 l-20 120`).join(' '), DW * 0.6).setAttribute('opacity', '0.5');
@@ -832,7 +832,7 @@ const back: Builder = (L, B, start, end) => {
   ln(g, Array.from({ length: 4 }, (_, r) => Array.from({ length: 6 }, (_, c) => R(396 + c * 50, 914 + r * 38, 36, 24)).join(' ')).join(' '), DW * 0.8);
   sh(g, R(430, 1000, 22, 70), PW); sh(g, R(628, 1000, 22, 70), PW);
   sh(g, R(450, 1004, 180, 30), DW * 1.2);
-  hangul(L.plain, '한빛고등학교', 540, 1027, 22);
+  hangul(L.plain, 'High School', 540, 1027, 22);
   // the street in perspective
   el('rect', { x: -200, y: VPy, width: W + 400, height: H - VPy + 200, fill: '#e6dfcf' }, L.bg);
   const road = el('path', { d: poly([[-200, H + 40], [W + 200, H + 40], [600, VPy + 10], [480, VPy + 10]]), fill: '#ede7da' }, L.bg);
