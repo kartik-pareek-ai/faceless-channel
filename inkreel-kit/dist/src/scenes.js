@@ -68,8 +68,26 @@ const writeU = (_id        , _t        ) => 1;
 //   hand=True  -> her note in this scene (lines=[...] sets the line breaks)
 //   inworld    -> printed text on a page in this scene
 const inScene = (start        , end        , pred                     ) => TL.texts.find((x     ) => x.arrive >= start - 0.05 && x.arrive < end && pred(x));
-const noteLines = (start        , end        , fallback          )           => { const x = inScene(start, end, (y) => y.hand); return x ? (x.lines ?? [x.text]) : fallback; };
-const pageLines = (start        , end        , fallback          )           => { const x = inScene(start, end, (y) => y.inworld); return x ? (x.lines ?? [x.text]) : fallback; };   // v4: every note is already written when we see it
+// scene caption (narration) that belongs to this scene's time range - used as a
+// last-resort fallback so in-world text never shows a stale hardcoded quote
+const sceneCaption = (start        , end        )                  => {
+  const x = TL.texts.find((t     ) => t.arrive >= start - 0.05 && t.arrive < end && !t.hand && !t.inworld);
+  if (!x || !x.text) return null;
+  const raw = String(x.text);
+  return raw.includes('\n') ? raw.split('\n') : [raw];
+};
+const noteLines = (start        , end        , fallback          )           => {
+  const x = inScene(start, end, (y) => y.hand);
+  if (x) return (x.lines ?? [x.text]);
+  const cap = sceneCaption(start, end);
+  return cap ?? fallback;
+};
+const pageLines = (start        , end        , fallback          )           => {
+  const x = inScene(start, end, (y) => y.inworld);
+  if (x) return (x.lines ?? [x.text]);
+  const cap = sceneCaption(start, end);
+  return cap ?? fallback;
+};   // v4: every note is already written when we see it
 
 /** chair in profile, facing +x when dir = 1; seat point at (x, y) */
 function chair(p         , x        , y        , s        , dir         = 1, floor        ) {
@@ -188,6 +206,7 @@ const locker          = (L, B, start, end) => {
   const hx = x0 + open * w;
   const tint = el('rect', { x: -200, y: -200, width: W + 400, height: H + 400, fill: '#e8b770', opacity: 0, style: 'mix-blend-mode:multiply' }, L.top);
   const from      = [hx + 60, top + 82], to      = [hx + 150, floor + 50];
+  const boy = createSitter(g, 'boy'); placeFig(boy.g, hx + w * 0.6, floor, 2.8, 1);
   return {
     draw(t) {
       const th = 108 * ease(B.open, B.open + 1.4, t) * Math.PI / 180;
@@ -218,10 +237,12 @@ const locker          = (L, B, start, end) => {
 // ---------------------------------------------------------------- 2. the note opens: "I know."
 const note          = (L, B, start, end) => {
   paperBg(L, '#efe6d2');
+  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
   ln(L.ink, Array.from({ length: 7 }, (_, i) => bow(0, 800 + i * 150, W, 812 + i * 150, 10)).join(' '), DW * 0.6).setAttribute('opacity', '0.25');
   const lf = pa(L.ink, GINKGO, leafPath(90), DW); lf.setAttribute('transform', 'translate(890 1560) rotate(-30)');
   const x0 = 130, x1 = 950, crease = 1180, half = 280;
   const g = L.ink;
+  const boy = createSitter(g, 'boy'); placeFig(boy.g, 120, seatY, S, 1);
   el('path', { d: `M${x0 + 20} ${crease + 24} L${x1 + 18} ${crease + 20} L${x1 + 14} ${crease + half + 18} L${x0 + 24} ${crease + half + 22}Z`, fill: SHADOW }, g);
   const nh = pen(g, 1.5); nh.setAttribute('stroke', HATCH); nh.setAttribute('opacity', '0.5');
   nh.setAttribute('d', Array.from({ length: 80 }, (_, i) => `M${x0 + 30 + i * 10} ${crease + half + 4} l-9 14`).join(' '));
@@ -235,7 +256,8 @@ const note          = (L, B, start, end) => {
   const flap = shape(flapInk, PW), flapRules = pen(flapInk, DW * 0.6), creaseLn = pen(flapInk, DW);
   flapRules.setAttribute('opacity', '0.25');
   return {
-    draw(t) {
+    draw(t, dt) {
+      boy.draw(t, dt, { pitch: 18, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
       const phi = Math.PI * (1 - ease(B.unfold, B.unfold + 1.1, t));
       const ey = crease - half * Math.cos(phi);
       const grow = 8 + 26 * Math.sin(phi);
@@ -304,6 +326,7 @@ const classroom          = (L, B, start, end) => {
 const textbook          = (L, B, start, end) => {
   paperBg(L, '#efe9dc');
   const r = seeded(4), g = L.ink, y0 = 900, y1 = 1530;
+  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
   // desk grain
   ln(g, Array.from({ length: 6 }, (_, i) => bow(0, 820 + i * 190, W, 840 + i * 190, 8)).join(' '), DW * 0.6).setAttribute('opacity', '0.3');
   bananaMilk(g, 930, 860, 2.1, PW);
@@ -321,6 +344,7 @@ const textbook          = (L, B, start, end) => {
   textLines(g, 100, 490, 1300, 4, 44, r);
   // right page lines, then the taped note
   textLines(g, 590, 990, y0 + 70, 12, 44, r);
+  const girl = createSitter(g, 'girl'); placeFig(girl.g, 930, seatY, S, -1);
   const noteG = el('g', { transform: 'translate(790 1215) rotate(-3)' }, L.ink);
   sketchNote(noteG, 450, 380, { tape: true, curl: true, seed: 7 });
   const wG = el('g', { transform: 'translate(790 1215) rotate(-3)' }, L.plain);
@@ -330,7 +354,8 @@ const textbook          = (L, B, start, end) => {
   const tp = shape(turn, PW), tl = pen(turn, DW);
   tl.setAttribute('opacity', '0.55');
   return {
-    draw(t) {
+    draw(t, dt) {
+      girl.draw(t, dt, { pitch: 16, lean: 4, handN: [22, -12.6], handF: [11, -10.8] });
       writing.set(writeU('n2', t));
       const u = ease(B.cover, B.cover + 1.0, t);
       const c = Math.cos(u * Math.PI), fx = 540 + 495 * c, lift = 40 * Math.sin(u * Math.PI);
@@ -424,6 +449,7 @@ const library          = (L, B, start, end) => {
 const bookScene          = (L, B, start, end) => {
   paperBg(L, '#efe9dc');
   const r = seeded(13);
+  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
   const openG = el('g', {}, L.ink), openP = el('g', {}, L.plain);
   const y0 = 860, y1 = 1600, x0 = 90, x1 = 1000;
   sh(openG, R(30, y0 - 6, 990, y1 - y0 + 26), PW).setAttribute('fill', '#7a5b45');
@@ -437,6 +463,7 @@ const bookScene          = (L, B, start, end) => {
   const ear = shape(openG, PW), earCrease = pen(openG, DW);
   earCrease.setAttribute('opacity', '0.4');
   // the back cover with the sticky note
+  const boy = createSitter(L.ink, 'boy'); placeFig(boy.g, 120, seatY, S, 1);
   const backG = el('g', { filter: L.ink.getAttribute('filter')          , opacity: 0 }, L.top);
   const backP = el('g', { opacity: 0 }, L.top);
   const cover = el('g', { transform: 'rotate(-2 540 1230)' }, backG);
@@ -448,7 +475,8 @@ const bookScene          = (L, B, start, end) => {
   sketchNote(stickyG, 470, 440, { pin: true, curl: true, seed: 11 });
   const writing = handText(stickyP, L.defs, noteLines(start, end, ['Music room.', 'Now.']).slice(0, 2), -200, -40, 76, 120);
   return {
-    draw(t) {
+    draw(t, dt) {
+      boy.draw(t, dt, { pitch: 16, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
       // dog-ear unfolds
       const k = 140 * (1 - ease(B.dogear, B.dogear + 0.7, t));
       pg.setAttribute('d', `M${x0} ${y0 + 14} Q${(x0 + x1) / 2} ${y0 - 10} ${f(x1 - k)} ${y0} L${x1} ${f(y0 + k)} L${x1} ${y1} Q${(x0 + x1) / 2} ${y1 - 14} ${x0} ${y1 + 10}Z`);
@@ -641,13 +669,16 @@ const laugh          = (L, B, start, end) => {
 // ---------------------------------------------------------------- 11. black, then a fresh page: Day 1.
 const black          = (L, B, start, end) => {
   paperBg(L, NIGHT);
+  const S = 2.6, floor = 1600, seatY = floor - SEAT * S;
   const pgG = el('g', {}, L.ink), pgP = el('g', {}, L.plain);
+  const girl = createSitter(L.ink, 'girl'); placeFig(girl.g, 920, seatY, S, -1);
   sh(pgG, R(170, 1000, 740, 560), PW).setAttribute('fill', PAPERC);
   ln(pgG, Array.from({ length: 7 }, (_, i) => `M190 ${1080 + i * 64} L890 ${1081 + i * 64}`).join(' '), DW * 0.6).setAttribute('opacity', '0.2');
   ln(pgG, 'M260 1000 L260 1560', DW * 0.6).setAttribute('opacity', '0.25');
   const writing = handText(pgP, L.defs, noteLines(start, end, ['Day 1.']).slice(0, 1), 540, 1330, 170, 0, 'middle');
   return {
-    draw(t) {
+    draw(t, dt) {
+      girl.draw(t, dt, { pitch: 14, lean: 3, handN: [22, -12.6], handF: [11, -10.8] });
       const u = 1 - Math.pow(1 - clamp((t - B.page) / 0.8, 0, 1), 3);
       const tr = `translate(0 ${f((1 - u) * 900)}) rotate(${f(-2 * u)} 540 1280)`;
       pgG.setAttribute('transform', tr); pgP.setAttribute('transform', tr);

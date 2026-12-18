@@ -197,7 +197,26 @@ def _rebuild_legacy_voice_parts() -> int:
         return 0
     rebuilt = 0
     for meta in pending_videos():
-        if meta.get("voice_engine") == "kokoro" and meta.get("voice") == expected_voice:
+        # Rebuild also when an older buffer part lacks exact quotes on its
+        # written scenes (pre-quote-rule renderer). This moves parts 3-5 of an
+        # already-scheduled story to the new inkreel renderer without touching
+        # uploaded parts.
+        needs_quote_rebuild = False
+        try:
+            folder = Path(meta.get("_ready_dir") or meta.get("ready_dir") or (READY / (meta.get("slug") or "")))
+            if (folder / "script.json").is_file():
+                from . import dm_pipeline
+                from .shorts import director as _sd
+                _sc = json.loads((folder / "script.json").read_text(encoding="utf-8"))
+                for sc in dm_pipeline._scenes(_sc):
+                    sid = sc.get("scene") if isinstance(sc, dict) else None
+                    if sid in _sd.WRITTEN_SCENES and not (sc.get("quote") if isinstance(sc, dict) else None):
+                        needs_quote_rebuild = True
+                        break
+        except Exception:  # noqa: BLE001
+            needs_quote_rebuild = False
+        if (meta.get("voice_engine") == "kokoro" and meta.get("voice") == expected_voice
+                and not needs_quote_rebuild):
             continue
         slug = meta.get("slug") or ""
         folder = Path(meta.get("_ready_dir") or meta.get("ready_dir") or (READY / slug))

@@ -64,17 +64,17 @@ export const TL      = {
  "voice": [
   {
    "at": 0.0,
-   "file": "/tmp/vtest/voice/001.wav",
+   "file": "/tmp/inktest2/voice/001.wav",
    "line": "t1"
   },
   {
    "at": 4.28,
-   "file": "/tmp/vtest/voice/002.wav",
+   "file": "/tmp/inktest2/voice/002.wav",
    "line": "t2"
   },
   {
    "at": 8.396,
-   "file": "/tmp/vtest/voice/003.wav",
+   "file": "/tmp/inktest2/voice/003.wav",
    "line": "t3"
   }
  ],
@@ -105,10 +105,7 @@ export const TL      = {
    "px": 72
   }
  ],
- "terms": [
-  "note",
-  "day"
- ],
+ "terms": [],
  "phone": [],
  "title": "Test Story",
  "cover": "A short test story."
