@@ -1,15 +1,5 @@
 {
   "lessons": [
-    "Swap the generic hallway map for a labeled school map that pins the locker’s exact spot; animate a smooth zoom‑in line tracing Cordelia’s path synced to narration.",
-    "Add a subtle creak as the locker door swings open, then zoom into the folded note and fade‑in a bold “Meeting after English” label within 0.4 s for instant clarity.",
-    "DESIGN: Add a subtle parchment texture overlay with slight parallax depth to the background to reinforce the aged paper aesthetic without affecting foreground elements.",
-    "Add a subtle creak and paper‑rustle sound when the locker door opens and the note is zoomed in, synced to the animation for stronger sensory impact.",
-    "Start with a 2‑second visual hook of the folded note being slipped into the locker before narration, creating immediate intrigue and higher viewer retention.",
-    "DESIGN: Replace generic folded note drawing with a clear folded_note icon showing a rectangle with a folded corner and faint text lines for instant recognition.",
-    "Add a subtle heartbeat sound synced with the note‑slipping visual hook to raise tension and keep viewers engaged.",
-    "Show a quick blurred glimpse of the note’s text (e.g., “Meet me after class”) for 0.5 s before zooming in, then focus on the folded note to tease the secret.",
-    "DESIGN: Animate locker door swing with a subtle creak, zoom into the folded note, and fade‑in a bold “Meeting after English” label (48pt white on semi‑transparent dark bar, 0.4 s) while a labeled school map shows the loc",
-    "Begin with a 2‑second visual hook of the folded note being slipped into the locker before narration, adding a faint heartbeat sound for tension.",
     "Add synchronized sound effects: a subtle creak for the locker door swing and a paper‑rustle when the note zooms in, enhancing the secret reveal.",
     "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar.",
     "Add a subtle question‑mark pop‑up animation when the student reads the note, fading in 0.3 s to highlight curiosity.",
@@ -66,7 +56,10 @@
     "AUTO ANIMATION: 'investigator_markers(fact)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'rail_route_animation(journey)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'year_label_fade_in(year)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya"
+    "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya",
+    "Show a period‑accurate named map with animated route trace and highlighted historical borders, synced to the narration.",
+    "Limit on‑screen text to a large year/number and a 2‑5 word title; avoid long moving captions.",
+    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
   ],
   "design_queue": [
     {
@@ -172,6 +165,10 @@
     {
       "name": "light_leak",
       "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
+    },
+    {
+      "name": "compass_rose",
+      "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
     }
   ],
   "animation_queue": [
@@ -286,26 +283,30 @@
     {
       "name": "light_leak_transition",
       "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
+    },
+    {
+      "name": "era_fade_transition",
+      "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood."
+      "Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
     ],
     "new_icons": [
       {
-        "name": "light_leak",
-        "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
+        "name": "compass_rose",
+        "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
       }
     ],
     "new_animations": [
       {
-        "name": "light_leak_transition",
-        "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
+        "name": "era_fade_transition",
+        "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
       }
     ],
-    "topic": "A golden hug to end the day",
-    "checked_at": "2026-12-17"
+    "topic": "How maps changed the world: a short history",
+    "checked_at": "2026-12-18"
   },
   "built_animations": [
     "investigator_markers(fact)",
