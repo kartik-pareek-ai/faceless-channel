@@ -10,7 +10,7 @@ Ek topic do, ek short video ban ke YouTube **aur** Instagram Reel dono par uploa
 - **YouTube:** https://www.youtube.com/@sabscene.dailyy (handle `@sabscene.dailyy`)
 - **Instagram:** `@sabscene.daily` (live)
 - **Kya milta hai:** har din ek chhoti sachi kahani. Paper-collage look, pencil drawings, offline maps.
-- **Format:** 1080x1920 vertical, 30-55s, English (`bm_lewis`), captions. Default style `paper9x16`.
+- **Format:** 1080x1920 vertical, 30-55s, English (`af_heart` Kokoro), captions. Default style `paper9x16`.
 
 ## How one video is made
 
@@ -20,7 +20,7 @@ topic -> director -> voice -> paper render -> upload
 
 Research engine (`autopost/research_engine/`): topic search, claims+evidence, brief to director. Default provider free `rss`. `RESEARCH_*` env vars. Long video alag: `autopost/longform/` 1920x1080. Details: `docs/ARCHITECTURE.md`.
 
-Voice (Phase 5) free Edge TTS. Tune `TTS_*` / `VOICE_CACHE_DIR`.
+Voice: free Kokoro (`af_heart`), Edge fallback on failure. Tune `TTS_*` / `VOICE_CACHE_DIR`.
 
 Paper look: aged cream paper, pencil drawings live (40+), mood-based music, real offline maps. Render ~3-4 min.
 
@@ -45,7 +45,7 @@ Keys: `.env.example` to `.env`. LLM chain NVIDIA to OpenRouter to Groq to Gemini
 - `autopost.main auto --topic ...` : Topic to research to script to voice to video to upload
 - `autopost.main auto --build-only` : Sirf video
 - `autopost.scheduler status` / `build` / `catchup` / `tick` / `clean`
-- python -m pytest : 456 pass, 2 skip
+- python -m pytest : 483 pass, 2 skip
 
 Legacy (make, post, run, --legacy) purane renderer backup.
 
@@ -62,5 +62,5 @@ Legacy (make, post, run, --legacy) purane renderer backup.
 - YouTube limit 100 upload/day/project.
 - Instagram token ~60 din (Feb 2027); phir `FACELESS_ENV` secret update.
 - YouTube token upload chalta rahe to khud refresh.
-- Voice default `VOICE_ENGINE=edge` (free). `VOICE_ENGINE=dhvani` + `CONTENT_LANGUAGE=hindi` par Dhvani clone.
+- Voice default Kokoro `af_heart` (Edge fallback). `VOICE_ENGINE=dhvani` + `CONTENT_LANGUAGE=hindi` par Dhvani clone.
 - GitHub schedule 15 min to 2 hr late. Buffer (3 videos) isliye.
