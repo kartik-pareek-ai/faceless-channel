@@ -476,7 +476,7 @@ def resume_build(vdir) -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
-        "render_version": "inkreel-20261218-5",
+        "render_version": "inkreel-20261218-6",
         "voice_engine": voice.engine(),
         "voice": config.voice(),
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -733,7 +733,7 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
-        "render_version": "inkreel-20261218-5",
+        "render_version": "inkreel-20261218-6",
         "voice_engine": voice.engine(),
         "voice": config.voice(),
         "story_id": _story_id,
@@ -818,7 +818,7 @@ def rebuild_ready_part(ready_dir: Path) -> dict:
             new_meta[key] = old[key]
     new_meta["voice_engine"] = voice.engine()
     new_meta["voice"] = config.voice()
-    new_meta["render_version"] = "inkreel-20261218-5"
+    new_meta["render_version"] = "inkreel-20261218-6"
     state_io.atomic_write_json(vdir / "meta.json", new_meta, backup=True)
     dest = READY / slug
     if dest.is_dir():
