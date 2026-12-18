@@ -6,6 +6,7 @@ import { smooth, clamp } from '../lib/motion.ts';
 import { TL } from './timeline.ts';
 import { BUILDERS as KIT, type Layers, type Built } from './scenes.ts';
 import { HANA_BUILDERS } from './hana_scenes.ts';
+import { createMotionLayer } from './motionlayer.ts';
 
 const BUILDERS = { ...KIT, ...HANA_BUILDERS };
 
@@ -14,6 +15,7 @@ const stage = document.querySelector('#stage') as HTMLDivElement;
 const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${TL.title ?? 'A story'}, an illustrated story` });
 stage.appendChild(svg);
 const { defs, filter } = inkDefs(svg, 'k');
+const motionLayer = createMotionLayer(svg);
 
 // ---------------------------------------------------------------- scenes
 interface Live { id: string; start: number; end: number; fin: number; fout: number; outer: SVGGElement; cam: SVGGElement; b: Built }
@@ -52,6 +54,7 @@ const CUT = TL.scenes.find((s: any) => s.id === 'black')?.start ?? Infinity;   /
 
 // ---------------------------------------------------------------- frame
 run((t, dt) => {
+  motionLayer.update(t, dt);
   for (const s of scenes) {
     const a = s.start - s.fin / 2, z = s.end + s.fout / 2;
     const on = t >= a && t < z;

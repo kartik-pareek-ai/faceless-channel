@@ -7,27 +7,28 @@ License. The original repository is used read-only; it is never modified.
 
 ## What was adapted
 
+Python (preview/paper path):
 - `src/animation/stickman.py` -> `autopost/stickman/kinematics.py`
-  (stickman kinematics, pose sequences, expressive drawing)
 - `src/styles/style_packs.py` -> `autopost/stickman/style_packs.py`
-  (style pack registry used by the kinematics)
 - Ink-friendly wrapper: `autopost/stickman/ink_adapter.py`
 - `src/engine/timeline_manager.py` + `src/engine/text_sanitizer.py` ->
   `autopost/stickman/timeline_manager.py` + `autopost/stickman/text_sanitizer.py`
-  (audio/video sync + text cleanup)
-- Compact ink-friendly subsets:
-  - `autopost/stickman/backdrops.py` (sky/ground, swaying tree, camera pan)
-  - `autopost/stickman/choreography.py` (walk/wave/hand/idle cycles)
-  - `autopost/stickman/camera.py` (pan/zoom)
-  - `autopost/stickman/procedural.py` (swaying tree, ticking watch)
+- Compact ink-friendly subsets: `autopost/stickman/backdrops.py`,
+  `autopost/stickman/choreography.py`, `autopost/stickman/camera.py`,
+  `autopost/stickman/procedural.py`
+
+TypeScript (live inkreel path, `inkreel-kit/`):
+- `inkreel-kit/src/motionlayer.ts` — additive 2D motion layer ported from
+  Stickman-Studio concepts: ink stickman walk cycle with arm/leg swing,
+  swaying procedural tree, ticking watch, continuous backdrop motion.
+  Wired into `inkreel-kit/src/main.ts` so every scene gets living motion.
 
 ## Ink/paper preservation
 
-The adapted characters are drawn with a dark-ink foreground on the existing
-aged-paper canvas, so the channel's ink/paper look, Kokoro `af_heart` voice,
-English text, and romantic school story system are unchanged. Stickman motion
-is an additive layer, not a replacement for the paper pipeline. Motion is
-added to draw, map, fact and title scenes as subtle layers.
+The adapted motion is an additive layer on the existing ink-on-paper canvas.
+The channel's ink/paper look, ink text (no separate captions), Kokoro
+`af_heart` voice, English text, and romantic school story system are
+unchanged. Stickman motion is additive, not a replacement.
 
 ## MIT License
 
