@@ -205,10 +205,11 @@ const locker          = (L, B, start, end) => {
   const door = shape(doorG, PW), doorEdge = pen(doorG, PW), doorDet = el('g', {}, doorG);
   const hx = x0 + open * w;
   const tint = el('rect', { x: -200, y: -200, width: W + 400, height: H + 400, fill: '#e8b770', opacity: 0, style: 'mix-blend-mode:multiply' }, L.top);
+  const boy = createSitter(L.top, 'boy'); placeFig(boy.g, hx + w * 0.6, floor, 4.0, 1);
   const from      = [hx + 60, top + 82], to      = [hx + 150, floor + 50];
-  const boy = createSitter(g, 'boy'); placeFig(boy.g, hx + w * 0.6, floor, 4.0, 1);
   return {
-    draw(t) {
+    draw(t, dt) {
+      boy.draw(t, dt, { pitch: 16, lean: 4, handN: [26, -16.4], handF: [22, -16.2] });
       const th = 108 * ease(B.open, B.open + 1.4, t) * Math.PI / 180;
       const c = Math.cos(th), s = Math.sin(th);
       const fx = hx + w * c, dy = 16 * s;
