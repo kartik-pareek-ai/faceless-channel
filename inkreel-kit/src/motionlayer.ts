@@ -78,4 +78,3 @@ export function createMotionLayer(parent: Element): MotionLayer {
 
   return { group: g, update };
 }
-PY
