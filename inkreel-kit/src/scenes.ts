@@ -409,7 +409,7 @@ const library: Builder = (L, B, start, end) => {
   pa(book, '#7a5b45', R(800, seatY - 26, 120, 22), PW);
   ln(book, `M806 ${seatY - 20} L914 ${seatY - 20}`, DW).setAttribute('stroke', '#e9e1d2');
   sh(g, R(470, tableY - 22, 90, 12), DW * 1.2);
-  const boy = createSitter(L.top, 'boy'); placeFig(boy.g, 540, floor, 5.0);
+  const boy = createSitter(L.top, 'boy'); placeFig(boy.g, 540, seatY, 5.0);
   // the clock
   const cx = 540, cy = 815, cr = 74;
   sh(g, oval(cx, cy, cr, cr), PW);
