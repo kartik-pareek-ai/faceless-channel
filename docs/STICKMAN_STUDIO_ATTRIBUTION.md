@@ -12,13 +12,22 @@ License. The original repository is used read-only; it is never modified.
 - `src/styles/style_packs.py` -> `autopost/stickman/style_packs.py`
   (style pack registry used by the kinematics)
 - Ink-friendly wrapper: `autopost/stickman/ink_adapter.py`
+- `src/engine/timeline_manager.py` + `src/engine/text_sanitizer.py` ->
+  `autopost/stickman/timeline_manager.py` + `autopost/stickman/text_sanitizer.py`
+  (audio/video sync + text cleanup)
+- Compact ink-friendly subsets:
+  - `autopost/stickman/backdrops.py` (sky/ground, swaying tree, camera pan)
+  - `autopost/stickman/choreography.py` (walk/wave/hand/idle cycles)
+  - `autopost/stickman/camera.py` (pan/zoom)
+  - `autopost/stickman/procedural.py` (swaying tree, ticking watch)
 
 ## Ink/paper preservation
 
 The adapted characters are drawn with a dark-ink foreground on the existing
 aged-paper canvas, so the channel's ink/paper look, Kokoro `af_heart` voice,
 English text, and romantic school story system are unchanged. Stickman motion
-is an additive layer, not a replacement for the paper pipeline.
+is an additive layer, not a replacement for the paper pipeline. Motion is
+added to draw, map, fact and title scenes as subtle layers.
 
 ## MIT License
 
@@ -41,3 +50,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+PY
