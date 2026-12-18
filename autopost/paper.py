@@ -33,8 +33,12 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 from . import motion_presets, pacing, render_engine, render_spec, sketch
 try:
     from .stickman import ink_adapter as _stickman_ink
+    from .stickman import backdrops as _stickman_backdrops
+    from .stickman import choreography as _stickman_choreo
 except Exception:  # pragma: no cover - optional stickman layer
     _stickman_ink = None
+    _stickman_backdrops = None
+    _stickman_choreo = None
 from .shorts import layouts as shorts_layouts
 from .visual import composition
 
@@ -892,13 +896,15 @@ def scene_draw(img, d, sc, idx, total, progress: float = 1.0):
             _caps_center(ld, bx + gw / 2, box[3] + 22, label, 26, (*GREY, a))
     img.alpha_composite(layer)
 
-    # Stickman-Studio kinematics: a small ink character that keeps moving
-    # through the scene so the frame never feels frozen. Additive layer only.
+    # Stickman-Studio kinematics: backdrop + a small ink character that keeps
+    # moving through the scene so the frame never feels frozen. Additive only.
     if _stickman_ink is not None:
         try:
-            _poses = ("STAND", "WALK_RIGHT", "WALK_LEFT", "POINT_RIGHT", "WAVE")
-            _pose = _poses[int(progress * 10) % len(_poses)]
             _d2 = ImageDraw.Draw(img)
+            if _stickman_backdrops is not None:
+                _stickman_backdrops.draw_ink_backdrop(_d2, W, H, INK, PAPER, progress * 3.0)
+            _pose = (_stickman_choreo.pose_at(progress * 4.0)
+                     if _stickman_choreo is not None else "STAND")
             cx = int((x0 + x1) / 2)
             cy = int(y1 - 120)
             _stickman_ink.draw_ink_stickman(
