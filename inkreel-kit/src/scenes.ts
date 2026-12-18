@@ -492,7 +492,8 @@ const bookScene: Builder = (L, B, start, end) => {
       const s = ease(B.flip + 0.35, B.flip + 1.0, t);
       const tr = `translate(${f(560 + 140 * (1 - s))} ${f(1190 - 120 * (1 - s))}) rotate(${f(4 + 10 * (1 - s))})`;
       stickyG.setAttribute('transform', tr); stickyP.setAttribute('transform', tr);
-      stickyG.setAttribute('opacity', f(smooth(B.flip + 0.3, B.flip + 0.5, t)));
+      // keep the quote (sticky note) visible for the whole scene, not only after the flip
+      stickyG.setAttribute('opacity', '1'); stickyP.setAttribute('opacity', '1');
       writing.set(writeU('n3', t));
     },
     cam: (t) => [creep(t, start, B.flip, 0.03) * (t > B.flip ? creep(t, B.flip, end, 0.03) : 1), 545, 1230],
