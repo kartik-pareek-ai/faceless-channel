@@ -455,8 +455,9 @@ const bookScene          = (L, B, start, end) => {
   const pg = sh(openG, '', PW);
   textLines(openG, 150, 940, y0 + 80, 5, 46, r);
   textLines(openG, 150, 940, 1340, 5, 46, r);
-  const l1 = el('text', { x: 545, y: 1170, 'font-family': SERIF, 'font-size': 54, fill: '#1c1c1c', 'text-anchor': 'middle' }, openP); l1.textContent = pageLines(start, end, ['Some people look first.', 'Some people look longer.'])[0] ?? '';
-  const l2 = el('text', { x: 545, y: 1250, 'font-family': SERIF, 'font-size': 54, fill: '#1c1c1c', 'text-anchor': 'middle' }, openP); l2.textContent = pageLines(start, end, ['Some people look first.', 'Some people look longer.'])[1] ?? '';
+  const quoteLines = noteLines(start, end, ['Some people look first.', 'Some people look longer.']);
+  const l1 = el('text', { x: 545, y: 1170, 'font-family': SERIF, 'font-size': 54, fill: '#1c1c1c', 'text-anchor': 'middle' }, openP); l1.textContent = quoteLines[0] ?? '';
+  const l2 = el('text', { x: 545, y: 1250, 'font-family': SERIF, 'font-size': 54, fill: '#1c1c1c', 'text-anchor': 'middle' }, openP); l2.textContent = quoteLines[1] ?? '';
   const ul = el('path', { d: 'M248 1272 Q400 1266 545 1270 T842 1268 L846 1270', fill: 'none', stroke: PENCIL, 'stroke-width': 4.2, 'stroke-linecap': 'round', 'stroke-dasharray': 700, 'stroke-dashoffset': 700, opacity: 0.9 }, openP);
   const ear = shape(openG, PW), earCrease = pen(openG, DW);
   earCrease.setAttribute('opacity', '0.4');
