@@ -469,7 +469,7 @@ const bookScene          = (L, B, start, end) => {
   ln(cover, 'M262 820 L262 1640', DW).setAttribute('stroke', '#e6e2d8');
   pa(cover, '#e6e2d8', R(640, 1520, 160, 80), DW);
   ln(cover, Array.from({ length: 16 }, (_, i) => `M${652 + i * 9} 1532 l0 56`).join(' '), i0(2));
-  const stickyG = el('g', {}, backG), stickyP = el('g', {}, backP);
+  const stickyG = el('g', {}, L.top), stickyP = el('g', {}, L.top);
   sketchNote(stickyG, 470, 440, { pin: true, curl: true, seed: 11 });
   const writing = handText(stickyP, L.defs, noteLines(start, end, ['Music room.', 'Now.']).slice(0, 2), -200, -40, 76, 120);
   return {
