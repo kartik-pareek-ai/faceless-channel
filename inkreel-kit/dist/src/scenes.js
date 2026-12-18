@@ -291,6 +291,7 @@ const classroom          = (L, B, start, end) => {
   sh(g, R(748, 1010, 40, 150), DW);
   ln(g, Array.from({ length: 6 }, (_, i) => `M752 ${1030 + i * 22} l32 0`).join(' '), DW * 0.6);
   // desks: him (row 2), an empty one (row 3), her (row 4)
+  const figG = el('g', {}, L.ink);   // characters behind the desks
   const rows = [110, 430, 750];
   const desk = (hx        ) => {
     const dx0 = hx + 22 * S, dx1 = hx + 62 * S;
@@ -305,8 +306,8 @@ const classroom          = (L, B, start, end) => {
   // books on the desks
   sh(g, R(rows[0] + 26 * S, deskY - 18, 70, 8), DW * 1.2);
   sh(g, R(rows[2] + 25 * S, deskY - 16, 90, 6), DW * 1.2);
-  const boy = createSitter(g, 'boy'); placeFig(boy.g, rows[0], seatY, S);
-  const girl = createSitter(g, 'girl'); placeFig(girl.g, rows[2], seatY, S);
+  const boy = createSitter(figG, 'boy'); placeFig(boy.g, rows[0], seatY, S);
+  const girl = createSitter(figG, 'girl'); placeFig(girl.g, rows[2], seatY, S);
   const t6 = B.sink ?? Infinity;   // optional beat: he sinks lower over his desk
   return {
     draw(t, dt) {
@@ -721,7 +722,7 @@ const street          = (L, B, start, end) => {
   const vBoy = (t        ) => lerp(vR, vW, smooth(B.meet - 0.6, B.meet, t));
   let ahead = 0;
   for (let tt = B.run; tt < B.meet + 0.6; tt += 1 / 60) ahead += vBoy(tt) / 60;
-  const boyStart = girlX(B.meet + 0.6) - 70 - ahead;
+  const boyStart = girlX(B.meet) + 220;
   let bx = boyStart, pr = 0, pw = 0, gp = 0;
   const rel = (pz     ) => ({ front: pz.front, feet: pz.feet.map((fo     ) => ({ ankle: [fo.ankle[0] - pz.hip[0], fo.ankle[1] - pz.hip[1]]       , knee: [fo.knee[0] - pz.hip[0], fo.knee[1] - pz.hip[1]]       , pitch: fo.pitch })) });
   const mixPose = (a     , b     , k        ) => ({ front: k < 0.5 ? a.front : b.front, feet: a.feet.map((fa     , i        ) => { const fb = b.feet[i]; return { ankle: [lerp(fa.ankle[0], fb.ankle[0], k), lerp(fa.ankle[1], fb.ankle[1], k)]       , knee: [lerp(fa.knee[0], fb.knee[0], k), lerp(fa.knee[1], fb.knee[1], k)]       , pitch: lerp(fa.pitch, fb.pitch, k) }; }) });
@@ -735,13 +736,13 @@ const street          = (L, B, start, end) => {
       girl.g.setAttribute('transform', `translate(${f(gx)} ${f(ground + (gpz.hip[1] - 120) * S)}) scale(${S})`);
       girl.draw(t, dt, { pitch: 6 - 8 * met, lean: 2, handN: [10, -17.5], handF: [8, -15.5], legs: rel(gpz), smile: 0.2 + 0.5 * met });
       // him: off-screen until he runs in from the left
-      if (t >= B.run) { bx += vBoy(t) * dt; pr += dt / run.period; pw += dt / walk.period; }
+      if (t >= B.run) { if (bx > girlX(t) + 70) bx -= vBoy(t) * dt; pr += dt / run.period; pw += dt / walk.period; }
       const k = smooth(B.meet - 0.6, B.meet, t);
       const rp = run.pose(pr), wp = walk.pose(pw);
       const hipY = lerp(rp.hip[1], wp.hip[1], k);
       const legs = mixPose(rel(rp), rel(wp), k);
       boy.g.setAttribute('opacity', t >= B.run ? '1' : '0');
-      boy.g.setAttribute('transform', `translate(${f(bx)} ${f(ground - 10 + (hipY - 120) * S * 0.97)}) scale(${S * 0.97})`);
+      boy.g.setAttribute('transform', `translate(${f(bx)} ${f(ground - 10 + (hipY - 120) * S * 0.97)}) scale(${-S * 0.97} ${S * 0.97})`);
       const sr = Math.sin(2 * Math.PI * pr), sw = Math.sin(2 * Math.PI * pw);
       const runArmsN      = [6 + 7 * sr, -15 - 3 * Math.cos(2 * Math.PI * pr)], runArmsF      = [6 - 7 * sr, -15 + 3 * Math.cos(2 * Math.PI * pr)];
       const walkN      = [3 + 7 * sw, -1.5], walkF      = [1 - 7 * sw, -1.5];
