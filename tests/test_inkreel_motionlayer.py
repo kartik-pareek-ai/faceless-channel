@@ -13,7 +13,7 @@ def test_motionlayer_ts_present():
     assert "export function createMotionLayer" in text
     assert "export interface MotionLayer" in text
     # core living-motion pieces
-    for token in ("wobble", "tree", "watch", "stickman", "walk"):
+    for token in ("wobble", "tree", "watch", "stickman", "walk", "chair", "book", "lamp", "plant", "cloud", "pose"):
         assert token.lower() in text.lower()
 
 
