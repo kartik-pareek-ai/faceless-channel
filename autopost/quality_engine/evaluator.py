@@ -125,6 +125,23 @@ def evaluate_video(vdir, fmt="shorts", video=None, canvas=None, timeline_data=No
         except Exception as exc:  # noqa: BLE001 - reported as a failed check
             script_error = f"{type(exc).__name__}: {exc}"
 
+    ink_tl = vdir / "inkreel_timeline.json" if vdir is not None else None
+    if ink_tl is not None and ink_tl.is_file():
+        try:
+            raw = json.loads(ink_tl.read_text(encoding="utf-8"))
+            meta = raw.get("meta") if isinstance(raw, dict) else {}
+            scenes = raw.get("scenes") if isinstance(raw, dict) else []
+            if isinstance(meta, dict) and meta.get("dur") is not None:
+                timeline_data = {
+                    "duration": meta.get("dur"),
+                    "scenes": [
+                        {"start": (sc.get("start") if isinstance(sc, dict) else None)}
+                        for sc in (scenes or []) if isinstance(sc, dict)
+                    ],
+                }
+        except (OSError, ValueError, TypeError, AttributeError):
+            timeline_data = None
+
     if timeline_data is None and vdir is not None and script:
         fn = timeline_fn or paper_module.timeline
         try:
