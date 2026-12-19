@@ -1,17 +1,17 @@
 {
-  "event": "workflow_dispatch",
+  "event": "schedule",
   "event_ref": "refs/heads/main",
   "workflow": "Daily video",
   "job": "video",
-  "run_id": "50482482133",
+  "run_id": "50507960199",
   "run_attempt": "1",
-  "job_id": "50482482133:video",
-  "runner": "GitHub Actions 1000001461",
-  "sha": "510e83e1f227",
+  "job_id": "50507960199:video",
+  "runner": "GitHub Actions 1000001469",
+  "sha": "c34a574a4147",
   "timezone": "Asia/Kolkata",
-  "started_at_utc": "2026-12-19T11:40:02+00:00",
-  "started_at_ist": "2026-12-19T17:10:02+05:30",
-  "scheduled_at_ist": null,
-  "schedule_cron": "",
-  "written_at": "2026-12-19T11:40:02.966982+00:00"
+  "started_at_utc": "2026-12-19T16:01:01+00:00",
+  "started_at_ist": "2026-12-19T21:31:01+05:30",
+  "scheduled_at_ist": "2026-12-19T17:00:00+05:30",
+  "schedule_cron": "30 11 * * *",
+  "written_at": "2026-12-19T16:01:01.405038+00:00"
 }
