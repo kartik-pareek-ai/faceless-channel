@@ -126,5 +126,19 @@
     "scheduled_job_id": "shorts-2026-12-19",
     "target_date": "2026-12-19",
     "generation_id": "b585437427189bac5487d04d8363e80d1dbef6d2500be05d8d5791948371e189"
+  },
+  {
+    "title": "Secret Notes and Library Meetings",
+    "slug": "secret-notes-and-library-meetings-20261219-115153",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "PuuXsaSYY7g",
+      "youtube_url": "https://www.youtube.com/watch?v=PuuXsaSYY7g"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-19 18:43:39",
+    "scheduled_job_id": "shorts-2026-12-20",
+    "target_date": "2026-12-20",
+    "generation_id": "e3ee1da9b04746db6882f10625decb0a245c2e084e34cc6d47ec1058cfb5b466"
   }
 ]

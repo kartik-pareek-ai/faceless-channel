@@ -1,8 +1,10 @@
 {
   "last_learn_day": "2026-12-19",
-  "last_upload_day": "2026-12-19",
-  "last_upload_slug": "a-note-between-lockers-20261219-120237",
-  "fail_day": "",
-  "fail_platforms": [],
+  "last_upload_day": "2026-12-20",
+  "last_upload_slug": "secret-notes-and-library-meetings-20261219-115153",
+  "fail_day": "2026-12-20",
+  "fail_platforms": [
+    "instagram"
+  ],
   "retry_day": "2026-12-18"
 }
