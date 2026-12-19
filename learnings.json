@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18 17:55:49",
+  "updated_at": "2026-12-19 11:50:24",
   "best_practices": [
     "Hook in first 2 seconds: big on-screen title + spoken question or surprise.",
     "One idea per scene. Screen text short, narration one sentence.",
@@ -17,8 +17,8 @@
     "results": {
       "inkreel": {
         "score": 100,
-        "scene_count": 4,
-        "unique_scenes": 4,
+        "scene_count": 5,
+        "unique_scenes": 5,
         "written_scenes": 1,
         "quoted_scenes": 1,
         "has_class": true,
@@ -31,8 +31,8 @@
           "meeting/romance scene (+5)",
           "all scenes have narration (+10)"
         ],
-        "title": "A folded note hidden in her textbook",
-        "scenes": 4
+        "title": "Secret Note, Silent Hearts",
+        "scenes": 5
       }
     },
     "winner": "inkreel"

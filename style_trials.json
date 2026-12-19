@@ -16,5 +16,31 @@
       "atlas9x16": 75,
       "cartoon9x16": 55
     }
+  },
+  {
+    "topic": "A folded note hidden in her textbook",
+    "results": {
+      "inkreel": {
+        "score": 100,
+        "scene_count": 5,
+        "unique_scenes": 5,
+        "written_scenes": 1,
+        "quoted_scenes": 1,
+        "has_class": true,
+        "reasons": [
+          "4-5 scenes (+15)",
+          "all scene ids allowed (+20)",
+          "no duplicate scene ids (+10)",
+          "all written scenes have quote (+15)",
+          "classroom scene (+5)",
+          "meeting/romance scene (+5)",
+          "all scenes have narration (+10)"
+        ],
+        "title": "Secret Note, Silent Hearts",
+        "scenes": 5
+      }
+    },
+    "winner": "inkreel",
+    "at": "2026-12-19 11:50:24"
   }
 ]

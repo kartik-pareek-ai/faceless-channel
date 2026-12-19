@@ -110,5 +110,21 @@
     "scheduled_job_id": "shorts-2026-12-18",
     "target_date": "2026-12-18",
     "generation_id": "3b239c67ae7071f94bdc555aed7b4ceffbb5714a35e1fe27b710975d6a12cd51"
+  },
+  {
+    "title": "A Note Between Lockers",
+    "slug": "a-note-between-lockers-20261219-120237",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "aQXb_qfzD7Y",
+      "youtube_url": "https://www.youtube.com/watch?v=aQXb_qfzD7Y",
+      "instagram_status": "confirmed",
+      "instagram": "17947488135390980"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-19 12:06:46",
+    "scheduled_job_id": "shorts-2026-12-19",
+    "target_date": "2026-12-19",
+    "generation_id": "b585437427189bac5487d04d8363e80d1dbef6d2500be05d8d5791948371e189"
   }
 ]

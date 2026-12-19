@@ -1,17 +1,5 @@
 {
   "lessons": [
-    "Add synchronized sound effects: a subtle creak for the locker door swing and a paper‑rustle when the note zooms in, enhancing the secret reveal.",
-    "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar.",
-    "Add a subtle question‑mark pop‑up animation when the student reads the note, fading in 0.3 s to highlight curiosity.",
-    "Apply a light parallax effect to the hallway background (walls move slower than locker) during the map‑to‑locker transition for depth.",
-    "DESIGN: Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover",
-    "Start with a 2‑second visual hook of the note being discovered (e.g., slipped into a mailbox) plus a faint heartbeat sound to grab attention instantly.",
-    "Show a labeled map of the small town, pin the exact location, and animate a smooth zoom‑in line to the police station synced with the narration.",
-    "DESIGN: Add a soft outer glow to the folded_note icon to improve visibility against the parchment background.",
-    "Start with a 2‑second hook of the torn map being unrolled, accompanied by a subtle heartbeat sound, to grab attention before the voiceover.",
-    "Use a labeled world map with continent names and a bold “29,000 miles” caption (48pt white on dark bar) that fades in 0.4 s with subtle parallax depth.",
-    "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound.",
-    "Begin with a 2‑second hook of the mansion’s walls shifting, paired with a low suspense thump, to grab viewers before any narration.",
     "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
     "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting.",
     "Show a labeled world map with continent names; animate a plane tracing the route synced to narration, add a bold “29,000 miles” caption (48pt white on dark bar) fading in 0.4 s.",
@@ -59,7 +47,19 @@
     "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya",
     "Show a period‑accurate named map with animated route trace and highlighted historical borders, synced to the narration.",
     "Limit on‑screen text to a large year/number and a 2‑5 word title; avoid long moving captions.",
-    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
+    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme.",
+    "Use a named map with animated investment flow lines from Canadian cities to Indian hubs (not just dots), synced to narration.",
+    "Show $250B as a large on-screen number with a 2-5 word title; avoid long moving captions.",
+    "DESIGN: Use distinct blue (Canada) and orange (India) colors with a soft outer glow for the investment flow lines to improve visual separation and emphasize direction.",
+    "Insert a bottom timeline bar that labels each waypoint (e.g., “Casablanca → Marrakech → Delhi”) and fades in sync with the map trace to guide viewers.",
+    "Use bold orange for Morocco and blue for India on the trade‑route lines, add a soft outer glow, and animate the flow to emphasize direction and separation.",
+    "DESIGN: Increase contrast of the Morocco‑India trade line by using bold orange with a soft outer glow and add a subtle pulse effect to highlight direction.",
+    "Replace school narrative with a named India‑Canada map and animated blue‑orange flow lines, displaying $250B as an on‑screen number.",
+    "Add a low‑key ambient music track that rises with the map‑trace animation, keeping volume below narration to enhance mood without distraction.",
+    "DESIGN: Enlarge the $250B on‑screen number to 80pt white text with a subtle drop‑shadow and add a quick scale‑bounce when it appears to emphasize the magnitude",
+    "Replace school narrative with a named India map showing internet outage spread, animated flow lines, and a large on‑screen stat (e.g., “400M users offline”).",
+    "Add a 2‑second pre‑hook: flickering router icon with heartbeat SFX, synced to narration, to grab attention instantly.",
+    "DESIGN: Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats."
   ],
   "design_queue": [
     {
@@ -169,6 +169,22 @@
     {
       "name": "compass_rose",
       "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
+    },
+    {
+      "name": "investment_arrow",
+      "how": "Create a curved arrow shape with a small dollar‑sign at the tail, thick stroke, and a slight gradient to suggest movement."
+    },
+    {
+      "name": "morocco_flag_pin",
+      "how": "Create a classic map pin silhouette with a small orange flag waving from the top; keep the pin body simple gray and the flag rectangular with a slight wave."
+    },
+    {
+      "name": "canada_pin",
+      "how": "A classic map pin silhouette with a small maple leaf centered inside, solid blue outline and white fill"
+    },
+    {
+      "name": "data_center",
+      "how": "Rectangular rack with three stacked server units, blinking LED strips on front, small cooling fans on top."
     }
   ],
   "animation_queue": [
@@ -287,26 +303,38 @@
     {
       "name": "era_fade_transition",
       "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
+    },
+    {
+      "name": "flow_line_pulse",
+      "how": "Animate each flow line to emit a brief pulse that expands and fades every time the narration mentions a key investment figure."
+    },
+    {
+      "name": "flow_line_travel",
+      "how": "Animated line sweeps from the Canadian pin to the Indian hub with glowing particles moving along, completing in sync with the narration"
+    },
+    {
+      "name": "outage_wave",
+      "how": "A radial pulse expands from the capital city across the map, turning nodes red in rhythm with each narration beat."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
+      "Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats."
     ],
     "new_icons": [
       {
-        "name": "compass_rose",
-        "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
+        "name": "data_center",
+        "how": "Rectangular rack with three stacked server units, blinking LED strips on front, small cooling fans on top."
       }
     ],
     "new_animations": [
       {
-        "name": "era_fade_transition",
-        "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
+        "name": "outage_wave",
+        "how": "A radial pulse expands from the capital city across the map, turning nodes red in rhythm with each narration beat."
       }
     ],
-    "topic": "How maps changed the world: a short history",
-    "checked_at": "2026-12-18"
+    "topic": "What happened on the day the internet stopped in India",
+    "checked_at": "2026-12-19"
   },
   "built_animations": [
     "investigator_markers(fact)",

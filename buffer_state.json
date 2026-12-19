@@ -1,11 +1,8 @@
 {
-  "last_learn_day": "2026-12-12",
-  "last_upload_day": "2026-12-18",
-  "last_upload_slug": "a-note-between-classes-20261218-143433",
-  "fail_day": "2026-12-19",
-  "fail_platforms": [
-    "youtube",
-    "instagram"
-  ],
+  "last_learn_day": "2026-12-19",
+  "last_upload_day": "2026-12-19",
+  "last_upload_slug": "a-note-between-lockers-20261219-120237",
+  "fail_day": "",
+  "fail_platforms": [],
   "retry_day": "2026-12-18"
 }
