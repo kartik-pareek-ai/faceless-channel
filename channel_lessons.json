@@ -1,65 +1,65 @@
 {
   "lessons": [
-    "Add synchronized sound effects: a subtle creak for the locker door swing and a paper‑rustle when the note zooms in, enhancing the secret reveal.",
-    "DESIGN: Add a bottom timeline bar showing \"Locker Hallway → Classroom\" labels that fade in sync with each scene, using 48pt white text on a semi‑transparent dark bar.",
-    "Add a subtle question‑mark pop‑up animation when the student reads the note, fading in 0.3 s to highlight curiosity.",
-    "Apply a light parallax effect to the hallway background (walls move slower than locker) during the map‑to‑locker transition for depth.",
-    "DESIGN: Animate the folded note unfolding with a smooth paper‑unfold motion synced to the voiceover",
-    "Start with a 2‑second visual hook of the note being discovered (e.g., slipped into a mailbox) plus a faint heartbeat sound to grab attention instantly.",
-    "Show a labeled map of the small town, pin the exact location, and animate a smooth zoom‑in line to the police station synced with the narration.",
-    "DESIGN: Add a soft outer glow to the folded_note icon to improve visibility against the parchment background.",
-    "Start with a 2‑second hook of the torn map being unrolled, accompanied by a subtle heartbeat sound, to grab attention before the voiceover.",
-    "Use a labeled world map with continent names and a bold “29,000 miles” caption (48pt white on dark bar) that fades in 0.4 s with subtle parallax depth.",
-    "DESIGN: Add a moving airplane icon that traces the race route across the labeled world map, synced to narration with a subtle whoosh sound.",
-    "Begin with a 2‑second hook of the mansion’s walls shifting, paired with a low suspense thump, to grab viewers before any narration.",
-    "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
-    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting.",
-    "Show a labeled world map with continent names; animate a plane tracing the route synced to narration, add a bold “29,000 miles” caption (48pt white on dark bar) fading in 0.4 s.",
-    "Display 1991 and 2012 as large on‑screen year labels with line‑open animation; illustrate the bank loss with a clear bar‑chart diagram instead of only narration.",
-    "DESIGN: Add an animated number counter that counts from 2 B to 6 B in sync with the bank‑loss narration, using 48 pt white text on a semi‑transparent dark bar.",
-    "Open with a 2‑second visual hook of a spinning vinyl record snapping to the beat, then cut to narration to boost immediate retention.",
-    "When the Tony Awards moment appears, overlay a brief applause sound and a gold‑glow burst on the award icon, syncing with the ‘shone’ line for impact.",
-    "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration.",
-    "Replace generic country map with labeled port map (Mumbai, Mundra, Rotterdam, Hamburg) and animate a curved route line synced to narration with subtle ship icon movement.",
-    "Display \"2026\" as large on-screen year label with line-open animation; for 1806 sanctions history, show period-accurate map borders with ISO3 highlights.",
-    "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration.",
-    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker, paired with a faint heartbeat sound to boost retention.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene, using 48pt white on semi‑transparent dark bar.",
-    "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
-    "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
-    "Shift the color palette from cool blues in the locker scene to warm amber during the walk home, using a smooth gradient to signal the mood change.",
-    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention.",
-    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker with a faint heartbeat sound.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” fading in sync with each scene.",
-    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel.",
-    "Add a 2‑second pre‑narration hook: show the folded note slipping into the locker with a faint heartbeat sound to grab attention instantly.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene (48 pt white on semi‑transparent dark bar).",
-    "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth.",
-    "Add ambient school sounds (locker clang, hallway chatter) layered under each scene, synced to narration for immersion.",
-    "Insert a labeled school map with pins for Locker Hallway, Classroom, Library, and animate a smooth path line synced to the walk‑home narration.",
-    "DESIGN: Add a subtle depth‑of‑field blur on the hallway background when the note is center‑screen to keep focus on the handwriting.",
-    "Add a quick page‑turn animation and matching paper‑flip sound when the textbook opens to reveal the taped note, synced to the voiceover.",
-    "Apply a subtle pulse (scale up‑down) on the note’s text as he reads it, paired with a soft heartbeat SFX, to highlight the emotional moment.",
-    "DESIGN: Add a subtle motion‑blur trail on the character during the run‑to‑catch‑up scene to convey urgency.",
-    "Add a 2‑second pre‑narration hook: show the folded note being slipped into the locker with a faint heartbeat sound to grab attention instantly.",
-    "Insert a labeled school map (Locker Hallway, Classroom, Library) with an animated path line synced to the walk‑home narration.",
-    "DESIGN: Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise.",
-    "Overlay a large step‑count number that ticks up in sync with each footfall during the walk scene, using 48 pt white text on a semi‑transparent dark bar.",
-    "Add a subtle silhouette of his feet moving across the screen with a trailing dotted line that marks each step, reinforcing the “counting steps” theme visually.",
-    "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth.",
-    "Add a gentle echo/reverb to the voiceover when the note’s text is spoken, creating a dreamy, intimate feel without adding extra visuals.",
-    "Apply a brief slow‑motion effect on his sprint to catch up, synced with a subtle whoosh SFX, to heighten urgency and visual impact.",
-    "DESIGN: Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood.",
-    "AUTO ANIMATION: 'journey_ship_path(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'route_trace_zoom(map)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'ship_route(journey)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'investigator_markers(fact)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'rail_route_animation(journey)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'year_label_fade_in(year)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya",
     "Show a period‑accurate named map with animated route trace and highlighted historical borders, synced to the narration.",
     "Limit on‑screen text to a large year/number and a 2‑5 word title; avoid long moving captions.",
-    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
+    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme.",
+    "AUTO ICON: 'airplane_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'ancient_book' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'ancient_key' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'compass_rose' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'container_ship' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'currency_stack' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'dancing_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'folded_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'footprint_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'grimoire_key' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'hidden_room' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'library_clock' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'library_clock_face' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'light_leak' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'quill_pen' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'running_shoes' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'school_shelf' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'sticky_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'vanished_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ANIMATION: 'zoom_in_route(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'alice_bob_key_exchange(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'shared_secret_label_fade(title)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'treasure_island_hop(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'key_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'data_packet_move(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'secret_packet_flow(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_unfold(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'locker_note_reveal(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'textbook_open(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'textbook_search(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'map_zoom_path(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'locker_open_zoom(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'cryptic_text_glitch(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'airplane_route_trace(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'room_shift(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'number_counter_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'confetti_burst(end)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'milestone_highlight(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_typing_reveal(quote)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'shelf_wait_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'walk_path_reveal(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'street_run_pan(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'quill_write(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'tape_peel_reveal(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'sticky_note_reveal(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'step_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'light_leak_transition(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'era_fade_transition(map)' bot ne preset banaya aur test pass kiya"
   ],
   "design_queue": [
     {
@@ -73,222 +73,9 @@
     {
       "name": "trader_stick_figure",
       "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
-    },
-    {
-      "name": "crypto_hub",
-      "how": "Simple skyscraper silhouette with a glowing blockchain node on top, minimal lines, scalable vector."
-    },
-    {
-      "name": "ancient_key",
-      "how": "Draw a stylized old key with a curved bow, a central star motif, and a long shaft, using thick outlines for visibility."
-    },
-    {
-      "name": "grimoire_key",
-      "how": "Old leather-bound book, gold corner brackets, large ornate key embossed on cover, pages slightly fanned showing faint geometric sigils."
-    },
-    {
-      "name": "crypto_hub_icon",
-      "how": "Simple server tower silhouette with three glowing nodes on top, flat style, teal accent."
-    },
-    {
-      "name": "ancient_book",
-      "how": "Draw a simple rectangular book with a glowing key emblem on the cover and subtle page lines to suggest an old grimoire."
-    },
-    {
-      "name": "crypto_hub_silhouette",
-      "how": "Simple cluster of three stylized skyscrapers with a glowing central node, flat‑color, 64×64 px, used as the map pin for the modern crypto hub."
-    },
-    {
-      "name": "folded_note",
-      "how": "A thin rectangle with a crease line down the middle, slight shadow to show thickness, corners slightly rounded."
-    },
-    {
-      "name": "unfolded_note",
-      "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
-    },
-    {
-      "name": "vanished_silhouette",
-      "how": "Draw a simple dark silhouette of a person with fading edges to suggest disappearance."
-    },
-    {
-      "name": "airplane_silhouette",
-      "how": "Simple side‑view silhouette: streamlined fuselage, swept wings, small tail fin, single color fill."
-    },
-    {
-      "name": "hidden_room",
-      "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
-    },
-    {
-      "name": "currency_stack",
-      "how": "A small isometric stack of three bills with a faint ‘$’ sign on the top bill, sized 64×64 px, clean line art."
-    },
-    {
-      "name": "dancing_note",
-      "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
-    },
-    {
-      "name": "container_ship",
-      "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
-    },
-    {
-      "name": "library_clock",
-      "how": "Round clock face with bold hour/minute hands, a subtle second‑hand tick mark, and a faint glow around the 4 pm position."
-    },
-    {
-      "name": "school_shelf",
-      "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
-    },
-    {
-      "name": "library_clock_face",
-      "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
-    },
-    {
-      "name": "running_shoes",
-      "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
-    },
-    {
-      "name": "quill_pen",
-      "how": "Slender wooden shaft with metal nib, ink reservoir bulb, and a faint feather tuft at the top."
-    },
-    {
-      "name": "tape_strip",
-      "how": "a thin rectangular strip with serrated edges, slight gloss, shown peeling off the textbook page."
-    },
-    {
-      "name": "sticky_note",
-      "how": "Small rectangular paper with a folded corner, pastel yellow fill, thin gray border, and a faint handwritten line texture."
-    },
-    {
-      "name": "footprint_icon",
-      "how": "Simple oval heel with five toe circles, flat color, scalable vector."
-    },
-    {
-      "name": "light_leak",
-      "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
-    },
-    {
-      "name": "compass_rose",
-      "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
     }
   ],
-  "animation_queue": [
-    {
-      "name": "zoom_in_route",
-      "how": "Camera zooms to Key West, then a curved line draws from Key West to the crypto hub over 1.5 s, matching voiceover timing, at 30 fps."
-    },
-    {
-      "name": "alice_bob_key_exchange",
-      "how": "Animate Alice raising a key and Bob raising a lock, both moving toward center while a glowing ‘Shared Secret’ label fades in above them."
-    },
-    {
-      "name": "shared_secret_label_fade",
-      "how": "Fade in the “Shared Secret” label quickly as the compute scene starts, keep it on screen for 2 seconds, then fade out, all at 30 fps."
-    },
-    {
-      "name": "treasure_island_hop",
-      "how": "Small treasure chest bounces along a dotted curved path between two island silhouettes, leaving a brief glow trail, timed to 'hidden treasure moving between islands'."
-    },
-    {
-      "name": "key_pulse_animation",
-      "how": "When the narration mentions the hidden key, the key icon scales 1.0→1.2 and glows for 0.8 s, then returns."
-    },
-    {
-      "name": "data_packet_move",
-      "how": "Animate a small glowing packet sliding from Alice’s stick‑figure to Bob’s over ~0.8 s when the ‘secret travels’ line is spoken."
-    },
-    {
-      "name": "secret_packet_flow",
-      "how": "A small encrypted packet icon travels along a curved path from Alice to Bob, pulsing bright when the shared secret is computed, timed to the narration at 30 fps."
-    },
-    {
-      "name": "note_unfold",
-      "how": "The folded_note scales up, the crease line rotates outward like a page turning, revealing the textbook reference text in sync with narration."
-    },
-    {
-      "name": "locker_note_reveal",
-      "how": "Swing the locker door with a subtle creak, then zoom into the folded note while the label fades in"
-    },
-    {
-      "name": "textbook_open",
-      "how": "Animate the textbook sliding forward and opening with a quick page‑turn effect as Cordelia speaks, lasting about 0.8 s."
-    },
-    {
-      "name": "textbook_search",
-      "how": "Animate a magnifying glass icon sliding from left to right over the textbook, pausing on key pages as the narration mentions clues."
-    },
-    {
-      "name": "map_zoom_path",
-      "how": "A thin line draws from the hallway entrance to the locker pin, moving in sync with narration over ~1 s to highlight the route."
-    },
-    {
-      "name": "locker_open_zoom",
-      "how": "animate the locker door swinging open with a subtle creak, then quickly zoom into the folded_note while a bold \"Meeting after English\" label fades in over 0.4 s."
-    },
-    {
-      "name": "cryptic_text_glitch",
-      "how": "Make the cryptic message letters flicker and glitch for 0.5 s before settling, timed with the voiceover."
-    },
-    {
-      "name": "airplane_route_trace",
-      "how": "Airplane follows the drawn route path at constant speed, easing in/out at continent waypoints, completing the trace as the distance fact is spoken."
-    },
-    {
-      "name": "room_shift",
-      "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
-    },
-    {
-      "name": "number_counter_animation",
-      "how": "The counter starts at 2 B, increments smoothly over 1.2 s to 6 B, each digit rolling like an odometer, triggered when the loss fact is spoken."
-    },
-    {
-      "name": "confetti_burst",
-      "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
-    },
-    {
-      "name": "milestone_highlight",
-      "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
-    },
-    {
-      "name": "note_typing_reveal",
-      "how": "Each word of the note appears sequentially with a soft typewriter sound, completing just as the narrator reads it."
-    },
-    {
-      "name": "shelf_wait_pulse",
-      "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
-    },
-    {
-      "name": "walk_path_reveal",
-      "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
-    },
-    {
-      "name": "street_run_pan",
-      "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
-    },
-    {
-      "name": "quill_write",
-      "how": "Quill tip glides across the note paper leaving a continuous ink stroke that appears letter‑by‑letter in sync with the voiceover."
-    },
-    {
-      "name": "tape_peel_reveal",
-      "how": "the tape strip lifts upward frame‑by‑frame syncing with the voiceover line ‘he finds her taped note’, revealing the note underneath."
-    },
-    {
-      "name": "sticky_note_reveal",
-      "how": "Book pages flip open, the sticky note slides out from between pages with a slight spring easing, pausing 0.3 s at center before fading in text."
-    },
-    {
-      "name": "step_pulse_animation",
-      "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
-    },
-    {
-      "name": "light_leak_transition",
-      "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
-    },
-    {
-      "name": "era_fade_transition",
-      "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
-    }
-  ],
+  "animation_queue": [],
   "last_design_plan": {
     "design_fixes": [
       "Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme."
@@ -309,12 +96,67 @@
     "checked_at": "2026-12-18"
   },
   "built_animations": [
+    "airplane_route_trace(fact)",
+    "alice_bob_key_exchange(fact)",
+    "confetti_burst(end)",
+    "cryptic_text_glitch(fact)",
+    "data_packet_move(fact)",
+    "era_fade_transition(map)",
     "investigator_markers(fact)",
     "journey_ship_path(journey)",
+    "key_pulse_animation(fact)",
+    "light_leak_transition(big)",
+    "locker_note_reveal(fact)",
+    "locker_open_zoom(big)",
+    "map_zoom_path(draw)",
+    "milestone_highlight(map)",
     "milk_flow_line(draw)",
+    "note_typing_reveal(quote)",
+    "note_unfold(fact)",
+    "number_counter_animation(fact)",
+    "quill_write(draw)",
     "rail_route_animation(journey)",
+    "room_shift(journey)",
     "route_trace_zoom(map)",
+    "secret_packet_flow(journey)",
+    "shared_secret_label_fade(title)",
+    "shelf_wait_pulse(fact)",
     "ship_route(journey)",
-    "year_label_fade_in(year)"
+    "step_pulse_animation(fact)",
+    "sticky_note_reveal(fact)",
+    "street_run_pan(journey)",
+    "tape_peel_reveal(draw)",
+    "textbook_open(fact)",
+    "textbook_search(journey)",
+    "treasure_island_hop(fact)",
+    "walk_path_reveal(draw)",
+    "year_label_fade_in(year)",
+    "zoom_in_route(draw)"
+  ],
+  "built_icons": [
+    "airplane_silhouette",
+    "ancient_book",
+    "ancient_key",
+    "compass_rose",
+    "container_ship",
+    "crypto_hub",
+    "crypto_hub_icon",
+    "crypto_hub_silhouette",
+    "currency_stack",
+    "dancing_note",
+    "folded_note",
+    "footprint_icon",
+    "grimoire_key",
+    "hidden_room",
+    "library_clock",
+    "library_clock_face",
+    "light_leak",
+    "quill_pen",
+    "running_shoes",
+    "school_shelf",
+    "sticky_note",
+    "tape_strip",
+    "unfolded_note",
+    "vanished_silhouette"
   ]
 }
