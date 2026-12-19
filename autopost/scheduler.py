@@ -715,7 +715,7 @@ def _configured_platforms() -> tuple[str, ...]:
         return PLATFORMS
 
 
-def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None) -> int:
+def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None, allow_build: bool = True) -> int:
     """Publish only today's eligible Shorts job; each platform is independent."""
     now = datetime.fromisoformat(today_key + "T12:00:00").replace(tzinfo=schedule_clock.IST)
     if not pending_videos():
@@ -734,7 +734,7 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
     # Aaj owed hai par koi eligible video nahi (buffer khaali tha ya saari videos
     # future dates ke liye bani hui) — tab ek video aaj ke target se banao,
     # warna run green dikhta hai par upload silently miss ho jata hai.
-    if not any(_next_for(p, now=now) for p in platforms):
+    if allow_build and not any(_next_for(p, now=now) for p in platforms):
         print("[upload] aaj ke liye eligible video nahi — ek video aaj ke target se bana raha hoon")
         os.environ["SHORTS_TARGET_DATE"] = today_key
         try:
@@ -809,12 +809,16 @@ def _derive_failed_today(state: dict, today_key: str) -> None:
         posted = entry.get("posted") or {}
         gave_up = set(entry.get("gave_up") or [])
         missing = [p for p in PLATFORMS if not posted.get(p) and p not in gave_up]
-        if missing and posted:
-            state["fail_day"] = today_key
-            state["fail_platforms"] = missing
-            _save_state(state)
-            print(f"[catchup] log se partial upload mila, retry platform: {missing}")
-            return
+        if not (missing and posted):
+            continue
+        target = str(entry.get("target_date") or "")[:10]
+        if target and target < today_key:
+            continue
+        state["fail_day"] = today_key
+        state["fail_platforms"] = missing
+        _save_state(state)
+        print(f"[catchup] log se partial upload mila, retry platform: {missing}")
+        return
 
 
 def _retry_failed_today(state: dict, today_key: str) -> None:
@@ -837,7 +841,8 @@ def _retry_failed_today(state: dict, today_key: str) -> None:
     print(f"[catchup] retry: {', '.join(platforms)}")
     state["retry_day"] = today_key
     _save_state(state)
-    _upload_day(state, today_key, only=platforms)
+    # Retry only a pending video; never build a new one for a failed platform.
+    _upload_day(state, today_key, only=platforms, allow_build=False)
 
 
 def upload_now(slug: str | None = None) -> int:
