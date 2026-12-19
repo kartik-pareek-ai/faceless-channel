@@ -344,7 +344,32 @@ def validate_script_quotes(script: dict) -> None:
             raise ValueError(f"written scene '{sid}' has no quote: {sc.get('say')}")
 
 
-def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
+def scene_sequence(script: dict) -> list[str]:
+    """Ordered scene ids for a generated Shorts script."""
+    try:
+        scenes = all_scenes(script)
+    except Exception:  # noqa: BLE001
+        scenes = []
+    out = []
+    for sc in scenes or []:
+        if isinstance(sc, dict):
+            sid = sc.get("scene")
+            if sid:
+                out.append(str(sid))
+    return out
+
+
+def is_novel_scene_sequence(sequence, previous_sequences=None) -> bool:
+    """True when this ordered scene list has not been used before."""
+    seq = tuple(str(x) for x in (sequence or []) if str(x).strip())
+    prev = {tuple(str(y) for y in (p or []) if str(y).strip())
+            for p in (previous_sequences or [])}
+    return seq not in prev and bool(seq)
+
+
+def build_script(topic: str, notes: str = "", lessons: str = "",
+                part_number: int | None = None, total_parts: int | None = None,
+                previous_scene_sequences=None) -> dict:
     """One LLM call -> a 4-5 scene Shorts script bound to inkreel romantic scenes.
 
     ``notes`` is research, ``lessons`` is weekly style feedback.
@@ -355,6 +380,18 @@ def build_script(topic: str, notes: str = "", lessons: str = "") -> dict:
     for extra in (lessons, lesson_block().strip()):
         if extra:
             all_notes = (all_notes + "\n" + extra).strip() if all_notes else extra
+
+    variation_lines = []
+    if part_number is not None and total_parts is not None:
+        variation_lines.append(f"This is part {part_number} of {total_parts}; it must feel different from the other parts.")
+    if previous_scene_sequences:
+        rendered = "; ".join(" -> ".join(str(x) for x in seq) for seq in previous_scene_sequences)
+        variation_lines.append("Previous parts already used these scene sequences: " + rendered)
+        variation_lines.append("Use a different ordered mix of scenes and story beats. Do not repeat the same sequence or the same story beats.")
+    variation_lines.append("VARIATION RULE: every part must change scene order, events and lines; never re-render the same script with only narration changed.")
+    if variation_lines:
+        variation_note = "\n".join(variation_lines)
+        all_notes = (all_notes + "\n" + variation_note).strip() if all_notes else variation_note
     prompt = INKREEL_PROMPT.format(topic=topic, notes=all_notes or "(none)")
     data = None
     for attempt in range(3):

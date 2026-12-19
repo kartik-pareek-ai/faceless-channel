@@ -187,7 +187,8 @@ def test_scheduler_uses_configured_privacy(buffer, monkeypatch):
         return out
 
     monkeypatch.setattr(scheduler.dm_pipeline, "post", fake_post)
-    today = datetime.now().strftime("%Y-%m-%d")
+    from autopost import schedule_clock
+    today = schedule_clock.today_ist().isoformat()
     assert scheduler._upload_day({}, today) == 0
     assert seen["privacy"] == "unlisted"
 

@@ -65,6 +65,11 @@ Each part title/topic must sound romantic and school-related (notes, books, clas
 Avoid repeating any concept/title/theme/characters from this used list:
 {used_text}
 
+Each part must use a different ordered mix of scene ids and story beats.
+No two parts may share the same scene sequence, events or key lines.
+Vary locations, actions and emotional beats across parts; never reuse one
+script with only narration changed.
+
 Return JSON only:
 {{
   "title": "short romantic series title",

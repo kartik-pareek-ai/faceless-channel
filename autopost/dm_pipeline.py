@@ -476,7 +476,8 @@ def resume_build(vdir) -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
-        "render_version": "inkreel-20261218-6",
+        "render_version": "inkreel-20261219-1",
+        "scene_sequence": _scene_sequence,
         "voice_engine": voice.engine(),
         "voice": config.voice(),
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -639,10 +640,40 @@ def build(topic: str | None = None, style: str = "") -> dict:
 
     notes = _brief_text(brief) if brief is not None else ""
     script_brief = brief.to_dict() if brief is not None else None
+    _prev_scene_sequences = []
+    try:
+        from . import story_state as _ss
+
+        _st = _ss.load_state()
+        _cs = _ss.current_story(_st)
+        if _cs and (_cs.get("story_id") or _cs.get("id")) == _story_id:
+            _prev_scene_sequences = [list(x) for x in (_cs.get("used_scene_sequences") or []) if x]
+    except Exception:  # noqa: BLE001
+        _prev_scene_sequences = []
+
     with timings.stage("script_generation"):
-        script = build_script(topic, style=style, notes=notes)
+        script = None
+        for _attempt in range(3):
+            candidate = build_script(
+                topic, style=style, notes=notes,
+                part_number=_story_part, total_parts=_story_total,
+                previous_scene_sequences=_prev_scene_sequences,
+            )
+            from .shorts import director as _sd
+
+            seq = _sd.scene_sequence(candidate)
+            if style != "paper9x16" or not _prev_scene_sequences or _sd.is_novel_scene_sequence(seq, _prev_scene_sequences):
+                script = candidate
+                break
+            print(f"[dm] repeated scene sequence {seq}; regenerating part for variety")
+            script = candidate
+        if script is None:
+            script = build_script(topic, style=style, notes=notes)
     if script_brief is not None:
         script["research"] = script_brief
+    from .shorts import director as _sd_variety
+
+    _scene_sequence = _sd_variety.scene_sequence(script) if style == "paper9x16" else []
     slug = _slug(script["title"])
     vdir = VIDEOS / slug
     vdir.mkdir(parents=True, exist_ok=True)
@@ -733,7 +764,7 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "video": str(video),
         "style": style,
         "renderer": "inkreel",
-        "render_version": "inkreel-20261218-6",
+        "render_version": "inkreel-20261219-1",
         "voice_engine": voice.engine(),
         "voice": config.voice(),
         "story_id": _story_id,
@@ -785,6 +816,19 @@ def build(topic: str | None = None, style: str = "") -> dict:
     try:
         from . import story_state
 
+        try:
+            if _story_id and _scene_sequence:
+                from . import story_state as _ss
+
+                _st = _ss.load_state()
+                _cs = _ss.current_story(_st)
+                if _cs and (_cs.get("story_id") or _cs.get("id")) == _story_id:
+                    _cs.setdefault("used_scene_sequences", [])
+                    if _scene_sequence not in _cs["used_scene_sequences"]:
+                        _cs["used_scene_sequences"].append(_scene_sequence)
+                    _ss.save_state(_st)
+        except Exception:  # noqa: BLE001
+            pass
         story_state.advance_part()
     except Exception as exc:  # noqa: BLE001
         print(f"[dm] story advance failed: {exc}")
@@ -818,7 +862,7 @@ def rebuild_ready_part(ready_dir: Path) -> dict:
             new_meta[key] = old[key]
     new_meta["voice_engine"] = voice.engine()
     new_meta["voice"] = config.voice()
-    new_meta["render_version"] = "inkreel-20261218-6"
+    new_meta["render_version"] = "inkreel-20261219-1"
     state_io.atomic_write_json(vdir / "meta.json", new_meta, backup=True)
     dest = READY / slug
     if dest.is_dir():
@@ -1192,7 +1236,9 @@ except Exception:
 _direct_visuals = shorts_director.direct_visuals
 
 
-def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
+def build_script(topic: str, style: str = "paper9x16", notes: str = "",
+                part_number: int | None = None, total_parts: int | None = None,
+                previous_scene_sequences=None, **kwargs) -> dict:
     """A script for one short. Paper is the live style and uses the director.
 
     The atlas and cartoon styles are old backups: they keep their prompts here
@@ -1200,7 +1246,9 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "") -> dict:
     """
     if style == "paper9x16":
         return shorts_director.build_script(
-            topic, notes=notes, lessons=learn.lessons_for_prompt())
+            topic, notes=notes, lessons=learn.lessons_for_prompt(),
+            part_number=part_number, total_parts=total_parts,
+            previous_scene_sequences=previous_scene_sequences)
     if style == "cartoon9x16":
         prompt = (
             f"Topic: {topic}\nWrite 6 scenes for a cartoon vertical short. "

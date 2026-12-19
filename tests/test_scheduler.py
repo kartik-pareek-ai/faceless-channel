@@ -108,7 +108,8 @@ def test_retry_touches_only_the_failed_platform(buffer, monkeypatch):
         return out
 
     monkeypatch.setattr(scheduler.dm_pipeline, "post", fake_post)
-    today = datetime.now().strftime("%Y-%m-%d")
+    from autopost import schedule_clock
+    today = schedule_clock.today_ist().isoformat()
     state = {"fail_day": today, "fail_platforms": ["instagram"]}
     code = scheduler._upload_day(state, today, only=("instagram",))
     assert code == 0
@@ -187,7 +188,8 @@ def test_catchup_reports_buffer_failure(buffer, monkeypatch):
 
     monkeypatch.setattr(scheduler, "top_up", boom)
     monkeypatch.setattr(scheduler, "_owed_upload_days", lambda state, now=None: [])
-    scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
+    from autopost import schedule_clock
+    scheduler._save_state({"last_upload_day": schedule_clock.today_ist().isoformat()})
     assert scheduler.catchup() == 1
 
 
@@ -240,5 +242,6 @@ def test_catchup_is_green_when_long_succeeds(buffer, monkeypatch):
     monkeypatch.setattr(scheduler, "_owed_upload_days", lambda state, now=None: [])
     monkeypatch.setattr(scheduler, "top_up", lambda: 0)
     monkeypatch.setattr(scheduler, "_maybe_weekly_long", lambda: True)
-    scheduler._save_state({"last_upload_day": datetime.now().strftime("%Y-%m-%d")})
+    from autopost import schedule_clock
+    scheduler._save_state({"last_upload_day": schedule_clock.today_ist().isoformat()})
     assert scheduler.catchup() == 0
