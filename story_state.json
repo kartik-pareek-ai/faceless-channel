@@ -1,7 +1,60 @@
 {
   "current": null,
   "used": [],
-  "current_story": null,
+  "current_story": {
+    "title": "The Map That Changed Trade",
+    "concept": "A trader and a cartographer redraw the routes that connect ports, farms and markets.",
+    "theme": "trade",
+    "characters": [
+      "trader",
+      "cartographer"
+    ],
+    "mode": "topic",
+    "parts_total": 5,
+    "parts": [
+      {
+        "part": 1,
+        "title": "The Map That Changed Trade - Part 1",
+        "summary": "Part 1: The old route stops paying.",
+        "topic": "The old route stops paying"
+      },
+      {
+        "part": 2,
+        "title": "The Map That Changed Trade - Part 2",
+        "summary": "Part 2: A new harbour appears on the map.",
+        "topic": "A new harbour appears on the map"
+      },
+      {
+        "part": 3,
+        "title": "The Map That Changed Trade - Part 3",
+        "summary": "Part 3: The first cargo reaches the coast.",
+        "topic": "The first cargo reaches the coast"
+      },
+      {
+        "part": 4,
+        "title": "The Map That Changed Trade - Part 4",
+        "summary": "Part 4: Prices fall in the inland market.",
+        "topic": "Prices fall in the inland market"
+      },
+      {
+        "part": 5,
+        "title": "The Map That Changed Trade - Part 5",
+        "summary": "Part 5: The map becomes the new normal.",
+        "topic": "The map becomes the new normal"
+      }
+    ],
+    "story_id": "The Map That Changed Trade",
+    "part_number": 2,
+    "created_at": "2026-12-20T16:18:12.386307+00:00",
+    "used_scene_sequences": [
+      [
+        "hana_city",
+        "hana_crowd",
+        "tally",
+        "hana_end"
+      ]
+    ]
+  },
   "used_concepts": [
     {
       "story_id": "Whispers Between the Lockers",
@@ -21,6 +74,25 @@
         "girl"
       ],
       "used_at": "2026-12-17T08:44:16.521920+00:00"
+    },
+    {
+      "story_id": "The Map That Changed Trade",
+      "concept": "A trader and a cartographer redraw the routes that connect ports, farms and markets.",
+      "title": "The Map That Changed Trade",
+      "topic": "A trader and a cartographer redraw the routes that connect ports, farms and markets.",
+      "topics": [
+        "The old route stops paying",
+        "A new harbour appears on the map",
+        "The first cargo reaches the coast",
+        "Prices fall in the inland market",
+        "The map becomes the new normal"
+      ],
+      "theme": "trade",
+      "characters": [
+        "trader",
+        "cartographer"
+      ],
+      "used_at": "2026-12-20T16:18:12.386307+00:00"
     }
   ]
 }

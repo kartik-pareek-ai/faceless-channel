@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "When the secret room is mentioned, highlight it on the floor‑plan map with a soft glow and a faint echo sound to signal its importance.",
-    "DESIGN: Add a subtle wall‑shift transition between each room reveal, synced to narration, to visualise the mansion resetting.",
-    "Show a labeled world map with continent names; animate a plane tracing the route synced to narration, add a bold “29,000 miles” caption (48pt white on dark bar) fading in 0.4 s.",
     "Display 1991 and 2012 as large on‑screen year labels with line‑open animation; illustrate the bank loss with a clear bar‑chart diagram instead of only narration.",
     "DESIGN: Add an animated number counter that counts from 2 B to 6 B in sync with the bank‑loss narration, using 48 pt white text on a semi‑transparent dark bar.",
     "Open with a 2‑second visual hook of a spinning vinyl record snapping to the beat, then cut to narration to boost immediate retention.",
@@ -59,7 +56,10 @@
     "DESIGN: Enlarge the $250B on‑screen number to 80pt white text with a subtle drop‑shadow and add a quick scale‑bounce when it appears to emphasize the magnitude",
     "Replace school narrative with a named India map showing internet outage spread, animated flow lines, and a large on‑screen stat (e.g., “400M users offline”).",
     "Add a 2‑second pre‑hook: flickering router icon with heartbeat SFX, synced to narration, to grab attention instantly.",
-    "DESIGN: Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats."
+    "DESIGN: Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats.",
+    "Focus on one clear narrative – e.g., the old route payment issue – and make title, voiceover, and visuals all reinforce that single story.",
+    "Add a 2‑second hook with an animated map pin and a quick sound cue, then show a labeled, zoom‑in map trace matching the narration to boost retention.",
+    "DESIGN: Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt."
   ],
   "design_queue": [
     {
@@ -185,6 +185,10 @@
     {
       "name": "data_center",
       "how": "Rectangular rack with three stacked server units, blinking LED strips on front, small cooling fans on top."
+    },
+    {
+      "name": "broken_chain",
+      "how": "Create a simple chain link shape with a gap in the middle, using two gray semicircles and a small break line to signal stopped payment."
     }
   ],
   "animation_queue": [
@@ -315,26 +319,30 @@
     {
       "name": "outage_wave",
       "how": "A radial pulse expands from the capital city across the map, turning nodes red in rhythm with each narration beat."
+    },
+    {
+      "name": "route_payment_pulse",
+      "how": "Animate a soft orange glow that travels along the route line and expands briefly at each waypoint when the narration mentions the payment stop."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats."
+      "Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt."
     ],
     "new_icons": [
       {
-        "name": "data_center",
-        "how": "Rectangular rack with three stacked server units, blinking LED strips on front, small cooling fans on top."
+        "name": "broken_chain",
+        "how": "Create a simple chain link shape with a gap in the middle, using two gray semicircles and a small break line to signal stopped payment."
       }
     ],
     "new_animations": [
       {
-        "name": "outage_wave",
-        "how": "A radial pulse expands from the capital city across the map, turning nodes red in rhythm with each narration beat."
+        "name": "route_payment_pulse",
+        "how": "Animate a soft orange glow that travels along the route line and expands briefly at each waypoint when the narration mentions the payment stop."
       }
     ],
-    "topic": "What happened on the day the internet stopped in India",
-    "checked_at": "2026-12-19"
+    "topic": "The old route stops paying",
+    "checked_at": "2026-12-20"
   },
   "built_animations": [
     "investigator_markers(fact)",
