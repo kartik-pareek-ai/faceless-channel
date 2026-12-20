@@ -130,6 +130,37 @@ def test_preflight_long_destinations_are_youtube_only():
                                 env={"NVIDIA_API_KEY": "k"}, root=Path("."))
 
 
+def test_preflight_instagram_retry_skips_generation_and_tts_checks(tmp_path, monkeypatch):
+    _write_preflight_creds(tmp_path)
+    (tmp_path / "docmachine" / "videos").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "ready").mkdir(exist_ok=True)
+    monkeypatch.setenv("VOICE_ENGINE", "kokoro")
+    monkeypatch.setattr(preflight.importlib.util, "find_spec",
+                        lambda name, *a, **k: None if name == "kokoro" else None)
+    env = {"NVIDIA_API_KEY": "", "GROQ_API_KEY": "", "OPENROUTER_API_KEY": "",
+           "GEMINI_API_KEY": "", "IG_ACCESS_TOKEN": "ig-token-1234567890abcdef",
+           "IG_USER_ID": "12345"}
+    # Without the opt-out the missing Kokoro package blocks the run.
+    res = preflight.run_preflight("shorts", destinations=["instagram"],
+                                  env=env, root=tmp_path)
+    assert res.ok is False
+    assert any(i.name == "tts.kokoro_package" and i.status == "missing"
+               for i in res.items)
+    # With the opt-out the retry is not blocked by generation/TTS checks.
+    res = preflight.run_preflight("shorts", destinations=["instagram"],
+                                  env=env, root=tmp_path,
+                                  skip_generation_checks=True)
+    assert res.ok is True
+    assert not any(i.name.startswith("tts.") for i in res.items)
+    assert not any(i.name == "llm.provider" for i in res.items)
+    # Normal production preflight (daily) still runs generation/TTS checks.
+    res = preflight.run_preflight("shorts", destinations=["youtube", "instagram"],
+                                  env=env, root=tmp_path)
+    assert res.ok is False
+    assert any(i.name == "tts.kokoro_package" and i.status == "missing"
+               for i in res.items)
+
+
 # ------------------------------------------------ Stage D: publish verification
 def test_job_identity_rejects_wrong_date_pipeline_and_destinations():
     meta = {"slug": "v", "video_id": "v", "generation_id": "g",

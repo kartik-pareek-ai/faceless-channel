@@ -336,7 +336,12 @@ def check_storage(env, result: PreflightResult, *, root: Path) -> None:
 
 
 def run_preflight(pipeline: str = "shorts", destinations=None, *, env=None,
-                  root=None, live: bool = False) -> PreflightResult:
+                  root=None, live: bool = False,
+                  skip_generation_checks: bool = False,
+                  skip_tts: bool = False,
+                  skip_generation: bool = False,
+                  generation_checks: bool = True,
+                  tts_check: bool = True) -> PreflightResult:
     pipeline = str(pipeline or "shorts").strip().lower()
     if pipeline in ("short", "shorts"):
         pipeline = "shorts"
@@ -355,19 +360,33 @@ def run_preflight(pipeline: str = "shorts", destinations=None, *, env=None,
             raise PreflightError("long-form publishes to YouTube only")
     result = PreflightResult(pipeline=pipeline, destinations=dests, live=bool(live))
     root_p = _root_root(root)
-    check_llm(env, result)
+    skip_gen = bool(skip_generation_checks or skip_tts or skip_generation
+                   or not generation_checks or not tts_check)
+    if not skip_gen:
+        check_llm(env, result)
     if "youtube" in dests:
         check_youtube(env, result, root=root_p, live=live)
     if "instagram" in dests:
         check_instagram(env, result, live=live)
-    check_edge_tts(env, result)
+    if not skip_gen:
+        check_edge_tts(env, result)
     check_storage(env, result, root=root_p)
     return result
 
 
 def require_preflight(pipeline: str = "shorts", destinations=None, *, env=None,
-                      root=None, live: bool = False) -> PreflightResult:
-    result = run_preflight(pipeline, destinations, env=env, root=root, live=live)
+                      root=None, live: bool = False,
+                      skip_generation_checks: bool = False,
+                      skip_tts: bool = False,
+                      skip_generation: bool = False,
+                      generation_checks: bool = True,
+                      tts_check: bool = True) -> PreflightResult:
+    result = run_preflight(pipeline, destinations, env=env, root=root, live=live,
+                           skip_generation_checks=skip_generation_checks,
+                           skip_tts=skip_tts,
+                           skip_generation=skip_generation,
+                           generation_checks=generation_checks,
+                           tts_check=tts_check)
     if not result.ok:
         bad = [f"{i.name}={i.status}" for i in result.items
                if i.blocking and i.status in BLOCKING_STATUSES]
@@ -382,10 +401,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="run read-only API checks")
     parser.add_argument("--root", default="")
     parser.add_argument("--summary", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))
+    parser.add_argument("--skip-generation-checks", action="store_true",
+                        help="skip generation/TTS preflight checks (Instagram-only retry)")
+    parser.add_argument("--skip-tts", action="store_true", dest="skip_tts",
+                        help="skip TTS preflight checks")
+    parser.add_argument("--skip-generation", action="store_true", dest="skip_generation",
+                        help="skip generation preflight checks")
     args = parser.parse_args(argv)
     dests = [p for p in args.destinations.split(",") if p.strip()] or None
     try:
-        result = run_preflight(args.pipeline, dests, root=args.root or None, live=args.live)
+        result = run_preflight(args.pipeline, dests, root=args.root or None, live=args.live,
+                               skip_generation_checks=args.skip_generation_checks,
+                               skip_tts=args.skip_tts,
+                               skip_generation=args.skip_generation)
     except PreflightError as exc:
         print(f"::error title=Preflight::{exc}")
         return 2
