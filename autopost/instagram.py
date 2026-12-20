@@ -22,6 +22,10 @@ class InstagramUnknownError(InstagramError):
     """Publish was sent but the outcome is unknown; reconcile before retry."""
 
 
+class InstagramUploadProcessingError(InstagramError):
+    """rupload returned HTTP 400 ProcessingFailedError; bytes may still be processed."""
+
+
 def _version() -> str:
     return config.get("IG_API_VERSION", "v26.0")
 
@@ -67,10 +71,14 @@ def _safe_error_detail(error: object, status_code: object = None) -> str:
     """
     if isinstance(error, dict):
         parts = []
-        for key in ("message", "type"):
-            value = error.get(key)
-            if isinstance(value, str) and value.strip():
-                parts.append(value.strip()[:160])
+        message = error.get("message")
+        if isinstance(message, str) and message.strip():
+            parts.append(message.strip()[:160])
+        kind = error.get("type")
+        if isinstance(kind, str) and kind.strip():
+            parts.append(f"type={kind.strip()[:80]}")
+        if error.get("retriable") is not None:
+            parts.append(f"retriable={error.get('retriable')}")
         for key in ("code", "error_subcode"):
             value = error.get(key)
             if value is not None and str(value).strip():
@@ -96,6 +104,9 @@ def _unwrap_debug_info(error: object) -> dict:
     if not isinstance(info, dict):
         return error
     out = {"retriable": info.get("retriable")}
+    info_type = info.get("type")
+    if isinstance(info_type, str) and info_type.strip():
+        out["type"] = info_type.strip()[:120]
     msg = info.get("message")
     real = None
     if isinstance(msg, str):
@@ -108,6 +119,19 @@ def _unwrap_debug_info(error: object) -> dict:
     else:
         out["message"] = msg if isinstance(msg, str) else repr(error)[:200]
     return out
+
+
+def _is_processing_failed(error: object) -> bool:
+    """True for rupload's HTTP 400 ProcessingFailedError / 'Request processing failed'."""
+    if isinstance(error, dict):
+        parts = [error.get("type"), error.get("message")]
+        info = error.get("debug_info")
+        if isinstance(info, dict):
+            parts.extend([info.get("type"), info.get("message")])
+        text = " ".join(str(p) for p in parts if p).lower()
+    else:
+        text = str(error).lower()
+    return "processingfailederror" in text or "request processing failed" in text
 
 
 def _error_kind(error: object) -> str:
@@ -141,6 +165,9 @@ def _check(resp: requests.Response, what: str) -> dict:
         detail = _safe_error_detail(error, resp.status_code)
         if _is_block(error):
             raise InstagramError(f"{what}: API access blocked ({detail}) -> {BLOCK_HINT}")
+        if what == "upload video" and resp.status_code == 400 and _is_processing_failed(error):
+            raise InstagramUploadProcessingError(
+                f"{what}: HTTP 400 processing failed, checking container ({detail})")
         kind = _error_kind(error)
         if kind == "transient":
             raise InstagramError(f"{what}: transient Meta error ({detail})")
@@ -277,28 +304,35 @@ def publish_reel(video: Path, caption: str, share_to_feed: bool = True) -> str:
 
     with open(video, "rb") as handle:
         payload = handle.read()
-    _with_retry(
-        lambda: _check(
-            _http_post(
-                upload_uri,
-                headers={
-                    "Authorization": f"OAuth {token}",
-                    "offset": "0",
-                    "file_size": str(size),
-                    "Content-Type": "application/octet-stream",
-                },
-                data=payload,
-                timeout=600,
+    upload_processing_error = False
+    try:
+        _with_retry(
+            lambda: _check(
+                _http_post(
+                    upload_uri,
+                    headers={
+                        "Authorization": f"OAuth {token}",
+                        "offset": "0",
+                        "file_size": str(size),
+                        "Content-Type": "application/octet-stream",
+                    },
+                    data=payload,
+                    timeout=600,
+                ),
+                "upload video",
             ),
             "upload video",
-        ),
-        "upload video",
-        tries=4,
-        delay=10.0,
-    )
-    print("[instagram] video sent, waiting for processing")
+            tries=4,
+            delay=10.0,
+        )
+    except InstagramUploadProcessingError as exc:
+        upload_processing_error = True
+        print(f"[instagram] {exc}; not re-uploading, polling container {container_id} up to ~20 min")
+    else:
+        print("[instagram] video sent, waiting for processing")
 
-    for _ in range(30):
+    poll_attempts = 120 if upload_processing_error else 30
+    for _ in range(poll_attempts):
         state = _check(
             requests.get(
                 f"{GRAPH}/{version}/{container_id}",
