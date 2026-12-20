@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Display 1991 and 2012 as large on‑screen year labels with line‑open animation; illustrate the bank loss with a clear bar‑chart diagram instead of only narration.",
-    "DESIGN: Add an animated number counter that counts from 2 B to 6 B in sync with the bank‑loss narration, using 48 pt white text on a semi‑transparent dark bar.",
-    "Open with a 2‑second visual hook of a spinning vinyl record snapping to the beat, then cut to narration to boost immediate retention.",
     "When the Tony Awards moment appears, overlay a brief applause sound and a gold‑glow burst on the award icon, syncing with the ‘shone’ line for impact.",
     "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration.",
     "Replace generic country map with labeled port map (Mumbai, Mundra, Rotterdam, Hamburg) and animate a curved route line synced to narration with subtle ship icon movement.",
@@ -59,7 +56,10 @@
     "DESIGN: Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats.",
     "Focus on one clear narrative – e.g., the old route payment issue – and make title, voiceover, and visuals all reinforce that single story.",
     "Add a 2‑second hook with an animated map pin and a quick sound cue, then show a labeled, zoom‑in map trace matching the narration to boost retention.",
-    "DESIGN: Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt."
+    "DESIGN: Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt.",
+    "Add a brief ripple animation around the new harbour icon when it flashes, visualizing the sudden emergence and drawing eyes to it.",
+    "Layer a low-volume distant ship-horn sound that swells as the harbour appears, reinforcing the maritime theme without distracting from the voiceover.",
+    "DESIGN: Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map."
   ],
   "design_queue": [
     {
@@ -323,25 +323,24 @@
     {
       "name": "route_payment_pulse",
       "how": "Animate a soft orange glow that travels along the route line and expands briefly at each waypoint when the narration mentions the payment stop."
+    },
+    {
+      "name": "harbour_ripple_pulse",
+      "how": "After the harbour icon flashes, emit a quick expanding circular ripple that fades in 0.8s, synchronized with a low ship‑horn swell."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt."
+      "Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map."
     ],
-    "new_icons": [
-      {
-        "name": "broken_chain",
-        "how": "Create a simple chain link shape with a gap in the middle, using two gray semicircles and a small break line to signal stopped payment."
-      }
-    ],
+    "new_icons": [],
     "new_animations": [
       {
-        "name": "route_payment_pulse",
-        "how": "Animate a soft orange glow that travels along the route line and expands briefly at each waypoint when the narration mentions the payment stop."
+        "name": "harbour_ripple_pulse",
+        "how": "After the harbour icon flashes, emit a quick expanding circular ripple that fades in 0.8s, synchronized with a low ship‑horn swell."
       }
     ],
-    "topic": "The old route stops paying",
+    "topic": "A new harbour appears on the map",
     "checked_at": "2026-12-20"
   },
   "built_animations": [

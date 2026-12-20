@@ -44,13 +44,20 @@
       }
     ],
     "story_id": "The Map That Changed Trade",
-    "part_number": 2,
+    "part_number": 3,
     "created_at": "2026-12-20T16:18:12.386307+00:00",
     "used_scene_sequences": [
       [
         "hana_city",
         "hana_crowd",
         "tally",
+        "hana_end"
+      ],
+      [
+        "hana_city",
+        "hana_clouds",
+        "hana_typing",
+        "hana_face",
         "hana_end"
       ]
     ]
