@@ -89,6 +89,141 @@ def test_safe_detail_never_echoes_token_like_text():
     assert "code=1" in detail
 
 
+def test_rupload_processing_failed_detail_keeps_type_and_retriable():
+    err = instagram._unwrap_debug_info({
+        "debug_info": {"retriable": False, "type": "ProcessingFailedError",
+                       "message": "Request processing failed"},
+    })
+    detail = instagram._safe_error_detail(err, 400)
+    assert "type=ProcessingFailedError" in detail
+    assert "retriable=False" in detail
+    assert "Request processing failed" in detail
+
+
+def _video(tmp_path):
+    video = tmp_path / "reel.mp4"
+    video.write_bytes(b"fake-video-bytes")
+    return video
+
+
+def test_rupload_400_processing_failed_then_container_finished_publishes(tmp_path, monkeypatch, capsys):
+    video = _video(tmp_path)
+    monkeypatch.setattr(instagram, "_version", lambda: "v26.0")
+    monkeypatch.setattr(instagram, "_token", lambda: "SECRET_TOKEN")
+    monkeypatch.setattr(instagram, "_user_id", lambda: "IGUSER")
+    sleeps = []
+    monkeypatch.setattr(instagram.time, "sleep", lambda s: sleeps.append(s))
+
+    posts, gets = [], []
+
+    def fake_post(url, **kwargs):
+        posts.append((url, kwargs))
+        if url.endswith("/media"):
+            return FakeResp({"id": "C1", "uri": "https://rupload.facebook.com/ig-api-upload/v26.0/C1"}, 200)
+        if "rupload.facebook.com" in url:
+            return FakeResp({"debug_info": {
+                "retriable": False,
+                "type": "ProcessingFailedError",
+                "message": "Request processing failed",
+            }}, 400)
+        if url.endswith("/media_publish"):
+            return FakeResp({"id": "MEDIA1"}, 200)
+        raise AssertionError(f"unexpected POST {url}")
+
+    def fake_get(url, **kwargs):
+        gets.append((url, kwargs))
+        return FakeResp({"status_code": "FINISHED", "status": "Finished"}, 200)
+
+    monkeypatch.setattr(instagram.requests, "post", fake_post)
+    monkeypatch.setattr(instagram.requests, "get", fake_get)
+
+    media_id = instagram.publish_reel(video, "caption")
+
+    assert media_id == "MEDIA1"
+    uploads = [u for u, _ in posts if "rupload.facebook.com" in u]
+    assert len(uploads) == 1  # bytes are never re-uploaded after this 400
+    assert len(gets) == 1
+    assert len([u for u, _ in posts if u.endswith("/media_publish")]) == 1
+    out = capsys.readouterr().out
+    assert "checking container" in out
+    assert "SECRET_TOKEN" not in out
+
+
+@pytest.mark.parametrize("status_code", ["ERROR", "EXPIRED"])
+def test_rupload_400_processing_failed_container_error_raises(tmp_path, monkeypatch, status_code):
+    video = _video(tmp_path)
+    monkeypatch.setattr(instagram, "_version", lambda: "v26.0")
+    monkeypatch.setattr(instagram, "_token", lambda: "TOKEN")
+    monkeypatch.setattr(instagram, "_user_id", lambda: "IGUSER")
+    monkeypatch.setattr(instagram.time, "sleep", lambda s: None)
+
+    posts = []
+
+    def fake_post(url, **kwargs):
+        posts.append(url)
+        if url.endswith("/media"):
+            return FakeResp({"id": "C1"}, 200)
+        if "rupload.facebook.com" in url:
+            return FakeResp({"debug_info": {
+                "retriable": False,
+                "type": "ProcessingFailedError",
+                "message": "Request processing failed",
+            }}, 400)
+        raise AssertionError("media_publish must not be called")
+
+    monkeypatch.setattr(instagram.requests, "post", fake_post)
+    monkeypatch.setattr(
+        instagram.requests, "get",
+        lambda url, **kwargs: FakeResp({"status_code": status_code, "status": "Failed"}, 200),
+    )
+
+    with pytest.raises(InstagramError) as exc:
+        instagram.publish_reel(video, "caption")
+    assert "container failed" in str(exc.value)
+    assert len([u for u in posts if "rupload.facebook.com" in u]) == 1
+    assert not any(u.endswith("/media_publish") for u in posts)
+
+
+def test_upload_permanent_error_still_fails_without_polling(tmp_path, monkeypatch):
+    video = _video(tmp_path)
+    monkeypatch.setattr(instagram, "_version", lambda: "v26.0")
+    monkeypatch.setattr(instagram, "_token", lambda: "TOKEN")
+    monkeypatch.setattr(instagram, "_user_id", lambda: "IGUSER")
+    monkeypatch.setattr(instagram.time, "sleep", lambda s: None)
+
+    posts, gets = [], []
+
+    def fake_post(url, **kwargs):
+        posts.append(url)
+        if url.endswith("/media"):
+            return FakeResp({"id": "C1"}, 200)
+        if "rupload.facebook.com" in url:
+            return FakeResp({"error": {
+                "message": "Invalid OAuth access token",
+                "type": "OAuthException",
+                "code": 190,
+                "fbtrace_id": "TRACE_AUTH",
+            }}, 400)
+        raise AssertionError("unexpected POST")
+
+    def fake_get(url, **kwargs):
+        gets.append(url)
+        return FakeResp({"status_code": "FINISHED", "status": "Finished"}, 200)
+
+    monkeypatch.setattr(instagram.requests, "post", fake_post)
+    monkeypatch.setattr(instagram.requests, "get", fake_get)
+
+    with pytest.raises(InstagramError) as exc:
+        instagram.publish_reel(video, "caption")
+    text = str(exc.value)
+    assert "permanent Meta error" in text
+    assert "type=OAuthException" in text
+    assert "code=190" in text
+    assert len([u for u in posts if "rupload.facebook.com" in u]) == 1
+    assert gets == []
+    assert not any(u.endswith("/media_publish") for u in posts)
+
+
 def _meta(tmp_path):
     vdir = tmp_path / "ready" / "slug1"
     vdir.mkdir(parents=True)
