@@ -140,5 +140,28 @@
     "scheduled_job_id": "shorts-2026-12-20",
     "target_date": "2026-12-20",
     "generation_id": "e3ee1da9b04746db6882f10625decb0a245c2e084e34cc6d47ec1058cfb5b466"
+  },
+  {
+    "title": "When Old Shipping Routes Stop Paying",
+    "slug": "when-old-shipping-routes-stop-paying-20261220-161845",
+    "posted": {
+      "youtube_intent": {
+        "job_id": "shorts-2026-12-21",
+        "video_id": "when-old-shipping-routes-stop-paying-20261220-161845",
+        "generation_id": "3002b77ab8e0c154064267f7cd41811731aa7564697a13af933289e6ea6444e1",
+        "day": "2026-12-21",
+        "started_at": "2026-12-20T18:46:39",
+        "status": "unknown"
+      },
+      "youtube_status": "unknown",
+      "youtube_error": "upload failed, outcome unknown: RefreshError: ('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})",
+      "instagram_status": "confirmed",
+      "instagram": "17953542270085337"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-20 18:47:35",
+    "scheduled_job_id": "shorts-2026-12-21",
+    "target_date": "2026-12-21",
+    "generation_id": "3002b77ab8e0c154064267f7cd41811731aa7564697a13af933289e6ea6444e1"
   }
 ]

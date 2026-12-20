@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "When the Tony Awards moment appears, overlay a brief applause sound and a gold‑glow burst on the award icon, syncing with the ‘shone’ line for impact.",
-    "DESIGN: Replace generic US map with a labeled map pinning Atlanta and Hollywood and animate a curved flight‑path line between them synced to narration.",
-    "Replace generic country map with labeled port map (Mumbai, Mundra, Rotterdam, Hamburg) and animate a curved route line synced to narration with subtle ship icon movement.",
     "Display \"2026\" as large on-screen year label with line-open animation; for 1806 sanctions history, show period-accurate map borders with ISO3 highlights.",
     "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration.",
     "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker, paired with a faint heartbeat sound to boost retention.",
@@ -59,7 +56,10 @@
     "DESIGN: Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt.",
     "Add a brief ripple animation around the new harbour icon when it flashes, visualizing the sudden emergence and drawing eyes to it.",
     "Layer a low-volume distant ship-horn sound that swells as the harbour appears, reinforcing the maritime theme without distracting from the voiceover.",
-    "DESIGN: Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map."
+    "DESIGN: Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map.",
+    "Start with a 2‑second hook: flash a vintage ship silhouette on the Gulf map with a sharp “whoosh” SFX, then zoom to the first port to grab attention instantly.",
+    "Replace generic draw scenes with a single named Gulf‑Coast map showing 1895 borders, highlight the SS Oregon route in orange, and add a brief pulse animation on the line synced to the narration.",
+    "DESIGN: Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect."
   ],
   "design_queue": [
     {
@@ -189,6 +189,10 @@
     {
       "name": "broken_chain",
       "how": "Create a simple chain link shape with a gap in the middle, using two gray semicircles and a small break line to signal stopped payment."
+    },
+    {
+      "name": "vintage_cargo_ship",
+      "how": "Detailed hull, tall wooden masts, prominent cargo crates on deck, and a classic steam funnel emitting faint smoke."
     }
   ],
   "animation_queue": [
@@ -327,20 +331,29 @@
     {
       "name": "harbour_ripple_pulse",
       "how": "After the harbour icon flashes, emit a quick expanding circular ripple that fades in 0.8s, synchronized with a low ship‑horn swell."
+    },
+    {
+      "name": "gulf_coast_route_trace",
+      "how": "Animate an orange dashed line tracing along the named Gulf Coast ports from open sea to the harbor, synced with narration."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map."
+      "Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect."
     ],
-    "new_icons": [],
-    "new_animations": [
+    "new_icons": [
       {
-        "name": "harbour_ripple_pulse",
-        "how": "After the harbour icon flashes, emit a quick expanding circular ripple that fades in 0.8s, synchronized with a low ship‑horn swell."
+        "name": "vintage_cargo_ship",
+        "how": "Detailed hull, tall wooden masts, prominent cargo crates on deck, and a classic steam funnel emitting faint smoke."
       }
     ],
-    "topic": "A new harbour appears on the map",
+    "new_animations": [
+      {
+        "name": "gulf_coast_route_trace",
+        "how": "Animate an orange dashed line tracing along the named Gulf Coast ports from open sea to the harbor, synced with narration."
+      }
+    ],
+    "topic": "The first cargo reaches the coast",
     "checked_at": "2026-12-20"
   },
   "built_animations": [
