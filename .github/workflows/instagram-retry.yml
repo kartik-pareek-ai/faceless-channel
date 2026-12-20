@@ -51,7 +51,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-"))] | sort_by(.created_at) | last | .key // empty')
+            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-")) | select(.size_in_bytes > 1000000)] | sort_by(.created_at) | last | .key // empty')
           echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "latest faceless-buffer cache: ${key:-none}"
 
@@ -168,7 +168,7 @@ jobs:
           PY
 
       - name: Save buffer for next run
-        if: always()
+        if: always() && hashFiles('ready/**') != ''
         uses: actions/cache/save@v4
         with:
           path: |
