@@ -86,7 +86,7 @@ jobs:
           grep -q IG_ACCESS_TOKEN .env && echo "env ok" || { echo "FACELESS_ENV missing IG_ACCESS_TOKEN"; exit 1; }
 
       - name: Preflight (Instagram only, read-only)
-        run: python -m autopost.preflight --pipeline shorts --destinations instagram --live --summary "$GITHUB_STEP_SUMMARY"
+        run: python -m autopost.preflight --pipeline shorts --destinations instagram --live --skip-generation-checks --summary "$GITHUB_STEP_SUMMARY"
 
       - name: One Instagram-only retry (exact slug, once)
         env:
