@@ -21,6 +21,10 @@ on:
         description: "true = clear instagram gave_up/permanent_error flags first (use only when the gave_up was a misclassification)"
         type: boolean
         default: false
+      buffer_cache_key:
+        description: "Optional exact faceless-buffer-* cache key (blank = latest non-empty)"
+        type: string
+        required: false
 
 permissions:
   actions: read
@@ -50,8 +54,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
-            --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-")) | select(.size_in_bytes > 1000000)] | sort_by(.created_at) | last | .key // empty')
+          key="${{ inputs.buffer_cache_key }}"
+          if [ -z "$key" ]; then
+            key=$(gh api "repos/${{ github.repository }}/actions/caches?per_page=100" \
+              --jq '[.actions_caches[] | select(.key | startswith("faceless-buffer-")) | select(.size_in_bytes > 1000000)] | sort_by(.created_at) | last | .key // empty')
+          fi
           echo "key=$key" >> "$GITHUB_OUTPUT"
           echo "latest faceless-buffer cache: ${key:-none}"
 
