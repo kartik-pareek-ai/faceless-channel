@@ -95,18 +95,26 @@ def test_ensure_story_retries_on_repeat_then_accepts_new(tmp_path):
     assert calls["n"] == 2
 
 
-def test_ensure_story_raises_if_all_candidates_repeat(tmp_path):
+def test_ensure_story_uses_fresh_fallback_when_all_candidates_repeat(tmp_path):
     path = tmp_path / "story_state.json"
     now = datetime(2026, 12, 17, tzinfo=timezone.utc)
     st = story_state.load_state(path)
     st["used_concepts"].append(story_state._used_entry(_story(title="Old", concept="old concept"), now))
     story_state.save_state(st, path)
+    seeded = story_state.load_state(path)
 
     def gen(parts=5, used=None, attempt=0):
         return _story(title="Old", concept="old concept")
 
-    with pytest.raises(RuntimeError):
-        story_state.ensure_story(parts=4, generator=gen, path=path, now=now, max_attempts=3)
+    st, story, created = story_state.ensure_story(parts=4, generator=gen, path=path, now=now, max_attempts=3)
+    assert created is True
+    assert story["title"] != "Old"
+    assert story["concept"] != "old concept"
+    saved = story_state.load_state(path)
+    assert saved["current_story"]["title"] == story["title"]
+    assert any(e.get("title") == story["title"] for e in saved["used_concepts"])
+    assert not story_state.is_repeat(concept=story["concept"], title=story["title"],
+                                     state=seeded, now=now, days=60)
 
 
 def test_advance_part_moves_and_completes_story(tmp_path):

@@ -596,6 +596,144 @@ def _ensure_draw_scenes(script: dict, topic: str) -> dict:
         print(f"[dm] auto-draw extra scene joda icons={icons[:2]}")
     return script
 
+def _script_history() -> dict:
+    """Titles, slugs, concepts and scene sequences already used in the buffer/history."""
+    from . import story_state
+
+    titles: set[str] = set()
+    slugs: set[str] = set()
+    concepts: set[str] = set()
+    sequences: set[tuple] = set()
+    posted = ROOT / "posted_log.json"
+    if posted.exists():
+        try:
+            data = json.loads(posted.read_text(encoding="utf-8"))
+            for entry in data if isinstance(data, list) else []:
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("title"):
+                    titles.add(str(entry["title"]))
+                if entry.get("slug"):
+                    slugs.add(str(entry["slug"]))
+        except Exception:  # noqa: BLE001 - history is best-effort
+            pass
+    if READY.exists():
+        for folder in READY.iterdir():
+            if not folder.is_dir() or folder.name == "long":
+                continue
+            meta = _read_json(folder / "meta.json")
+            if not meta:
+                continue
+            if meta.get("title"):
+                titles.add(str(meta["title"]))
+            if meta.get("slug") or folder.name:
+                slugs.add(str(meta.get("slug") or folder.name))
+            if meta.get("concept"):
+                concepts.add(str(meta["concept"]))
+            seq = meta.get("scene_sequence")
+            if not seq:
+                sc = _read_json(folder / "script.json")
+                seq = shorts_director.scene_sequence(sc) if sc else []
+            if seq:
+                sequences.add(tuple(str(x) for x in seq))
+    try:
+        st = story_state.load_state()
+        for entry in st.get("used_concepts") or []:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("title"):
+                titles.add(str(entry["title"]))
+            if entry.get("story_id") and entry.get("story_id") != entry.get("title"):
+                titles.add(str(entry["story_id"]))
+            if entry.get("concept"):
+                concepts.add(str(entry["concept"]))
+        current = story_state.current_story(st) or {}
+        for seq in current.get("used_scene_sequences") or []:
+            if seq:
+                sequences.add(tuple(str(x) for x in seq))
+    except Exception:  # noqa: BLE001
+        pass
+    return {"titles": titles, "slugs": slugs, "concepts": concepts, "sequences": sequences}
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _generate_script(topic: str, style: str, notes: str,
+                     part_number=None, total_parts=None,
+                     previous_scene_sequences=None, topic_mode: bool = False) -> dict:
+    """Generate a script and never accept a duplicate title/concept/scene sequence."""
+    history = _script_history()
+    avoid_titles = set(history["titles"])
+    sequences = set(history["sequences"])
+    for seq in previous_scene_sequences or []:
+        if seq:
+            sequences.add(tuple(str(x) for x in seq))
+    if not topic_mode:
+        try:
+            from . import story_state
+            st = story_state.load_state()
+            for entry in st.get("used_concepts") or []:
+                if isinstance(entry, dict) and entry.get("concept"):
+                    history["concepts"].add(str(entry["concept"]))
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _reject_reason(candidate: dict) -> str:
+        reason = shorts_director.duplicate_reason(
+            candidate, titles=history["titles"], slugs=history["slugs"],
+            concepts=history["concepts"], sequences=sequences,
+        )
+        if reason or style != "paper9x16":
+            return reason
+        seq = shorts_director.scene_sequence(candidate)
+        if previous_scene_sequences and not shorts_director.is_novel_scene_sequence(seq, previous_scene_sequences):
+            return "scene sequence"
+        return ""
+
+    last_reason = ""
+    for attempt in range(5):
+        candidate = build_script(
+            topic, style=style, notes=notes,
+            part_number=part_number, total_parts=total_parts,
+            previous_scene_sequences=previous_scene_sequences,
+            topic_mode=topic_mode,
+            avoid_titles=sorted(avoid_titles),
+            avoid_scene_sequences=[list(s) for s in sequences],
+            variation_seed=attempt,
+        )
+        reason = _reject_reason(candidate)
+        if not reason:
+            return candidate
+        last_reason = reason
+        print(f"[dm] duplicate script ({reason}); regenerating")
+        if candidate.get("title"):
+            avoid_titles.add(str(candidate["title"]))
+        seq = shorts_director.scene_sequence(candidate)
+        if seq:
+            sequences.add(tuple(str(x) for x in seq))
+
+    # Last chance: deterministic fallback with a fresh variation.
+    candidate = build_script(
+        topic, style=style, notes=notes,
+        part_number=part_number, total_parts=total_parts,
+        previous_scene_sequences=previous_scene_sequences,
+        topic_mode=topic_mode,
+        avoid_titles=sorted(avoid_titles),
+        avoid_scene_sequences=[list(s) for s in sequences],
+        variation_seed=7,
+        force_fallback=True,
+    )
+    reason = _reject_reason(candidate)
+    if reason:
+        raise RuntimeError(f"could not generate a non-duplicate script ({reason})")
+    return candidate
+
+
 def build(topic: str | None = None, style: str = "") -> dict:
     style = style or config.get("VIDEO_STYLE", "paper9x16")
     # Stage timings: ek hi jagah collect hote hain, meta.json me jaate hain.
@@ -604,6 +742,7 @@ def build(topic: str | None = None, style: str = "") -> dict:
     _story_title = None
     _story_part = None
     _story_total = None
+    _topic_mode = False
     with timings.stage("topic_selection"):
         if not topic:
             try:
@@ -616,10 +755,18 @@ def build(topic: str | None = None, style: str = "") -> dict:
                 _story_title = _story.get("title")
                 _story_part = _part.get("part_number")
                 _story_total = _part.get("total_parts")
+                _topic_mode = str(_story.get("mode") or "romance") != "romance"
                 print(f"[dm] story part {_part.get('part_number')}/{_part.get('total_parts')}: {_part.get('title')}")
             except Exception as exc:  # noqa: BLE001 - fallback to normal topic
                 print(f"[dm] story system fallback ({exc})")
                 topic = research.pick_topic()
+                _topic_mode = True
+        else:
+            # Explicit topic: if it does not look like a school romance story,
+            # do not force it into the inkreel note/locker template.
+            low = str(topic).lower()
+            romance_words = ("love story", "romance", "school love", "locker", "secret note", "first note")
+            _topic_mode = not any(w in low for w in romance_words)
     print(f"[dm] topic: {topic}")
     brief = None
     try:
@@ -652,23 +799,12 @@ def build(topic: str | None = None, style: str = "") -> dict:
         _prev_scene_sequences = []
 
     with timings.stage("script_generation"):
-        script = None
-        for _attempt in range(3):
-            candidate = build_script(
-                topic, style=style, notes=notes,
-                part_number=_story_part, total_parts=_story_total,
-                previous_scene_sequences=_prev_scene_sequences,
-            )
-            from .shorts import director as _sd
-
-            seq = _sd.scene_sequence(candidate)
-            if style != "paper9x16" or not _prev_scene_sequences or _sd.is_novel_scene_sequence(seq, _prev_scene_sequences):
-                script = candidate
-                break
-            print(f"[dm] repeated scene sequence {seq}; regenerating part for variety")
-            script = candidate
-        if script is None:
-            script = build_script(topic, style=style, notes=notes)
+        script = _generate_script(
+            topic, style=style, notes=notes,
+            part_number=_story_part, total_parts=_story_total,
+            previous_scene_sequences=_prev_scene_sequences,
+            topic_mode=_topic_mode,
+        )
     if script_brief is not None:
         script["research"] = script_brief
     from .shorts import director as _sd_variety
@@ -767,6 +903,8 @@ def build(topic: str | None = None, style: str = "") -> dict:
         "render_version": "inkreel-20261219-1",
         "voice_engine": voice.engine(),
         "voice": config.voice(),
+        "concept": script.get("concept") or topic,
+        "scene_sequence": _scene_sequence,
         "story_id": _story_id,
         "story_title": _story_title,
         "story_part": _story_part,
@@ -1248,7 +1386,7 @@ def build_script(topic: str, style: str = "paper9x16", notes: str = "",
         return shorts_director.build_script(
             topic, notes=notes, lessons=learn.lessons_for_prompt(),
             part_number=part_number, total_parts=total_parts,
-            previous_scene_sequences=previous_scene_sequences)
+            previous_scene_sequences=previous_scene_sequences, **kwargs)
     if style == "cartoon9x16":
         prompt = (
             f"Topic: {topic}\nWrite 6 scenes for a cartoon vertical short. "

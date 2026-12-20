@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -44,6 +45,115 @@ POSTED_LOG = ROOT / "posted_log.json"
 # Inmein draw scenes nahi hain, isliye upload nahi honge. Nayi videos hamesha
 # fresh slug se banti hain, inhe ye affect nahi karta.
 SKIP_SLUGS = {"ganga-s-sacred-journey-20261212-174602"}
+
+# Purane repeated note-style buffer titles jo aage upload nahi hone chahiye.
+# Partial-upload (pending platform retry) wale entries safe rehte hain.
+BLOCKED_REPEAT_TITLES = {
+    "secret notes and library meetings",
+    "notes between classes",
+    "a note between classes",
+}
+
+
+def _key(value) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+
+def _slug_base(value) -> str:
+    text = str(value or "").strip().lower()
+    text = re.sub(r"-\d{8}-\d{6}$", "", text)
+    return re.sub(r"[^a-z0-9]+", " ", text).strip()
+
+
+def _has_upload_progress(meta: dict) -> bool:
+    """True when a platform receipt/intent exists (partial retry must be kept)."""
+    posted = meta.get("posted") or {}
+    return any(bool(v) for v in posted.values())
+
+
+def _protected_retry_slugs() -> set[str]:
+    """Active partial-upload slug(s) from buffer state (today's retry must stay)."""
+    try:
+        state = _load_state()
+    except Exception:  # noqa: BLE001 - corrupt state is handled by the caller
+        return set()
+    last = str(state.get("last_upload_slug") or "").strip()
+    if last and (state.get("fail_platforms") or state.get("fail_day") or state.get("retry_day")):
+        return {last}
+    return set()
+
+
+def _meta_sequence(meta: dict, folder: Path | None = None) -> tuple:
+    seq = meta.get("scene_sequence")
+    if not seq and folder is not None:
+        try:
+            script = json.loads((folder / "script.json").read_text(encoding="utf-8"))
+            from .shorts import director
+            seq = director.scene_sequence(script)
+        except Exception:  # noqa: BLE001
+            seq = []
+    return tuple(str(x) for x in (seq or []) if str(x).strip())
+
+
+def _is_blocked_repeat_note(meta: dict) -> bool:
+    title = _key(meta.get("title"))
+    slug = _slug_base(meta.get("slug"))
+    return title in BLOCKED_REPEAT_TITLES or slug in BLOCKED_REPEAT_TITLES
+
+
+def _purge_repeated_buffer() -> int:
+    """Remove duplicate/repeated note-style buffer videos, keeping partial uploads."""
+    removed = 0
+    if not READY.exists():
+        return 0
+    log = _posted_log()
+    logged_slugs = {str(e.get("slug") or "") for e in log if isinstance(e, dict)}
+    seen_titles = {_key(e.get("title")) for e in log if isinstance(e, dict) and e.get("title")}
+    seen_slugs = {_slug_base(e.get("slug")) for e in log if isinstance(e, dict) and e.get("slug")}
+    seen_concepts: set[str] = set()
+    seen_sequences: set[tuple] = set()
+    protected = _protected_retry_slugs()
+    for d in sorted(READY.iterdir(), key=lambda p: p.stat().st_mtime):
+        if not d.is_dir() or d.name == "long":
+            continue
+        meta = _read_meta(d)
+        if not meta or meta.get("pipeline_type") == "longform":
+            continue
+        slug = str(meta.get("slug") or d.name)
+        title = _key(meta.get("title") or slug)
+        slug_base = _slug_base(slug)
+        concept = _key(meta.get("concept"))
+        seq = _meta_sequence(meta, d)
+        progress = _has_upload_progress(meta) or slug in logged_slugs
+        duplicate = (title in seen_titles or slug_base in seen_slugs
+                     or (concept and concept in seen_concepts)
+                     or (seq and seq in seen_sequences))
+        blocked = _is_blocked_repeat_note(meta)
+        keep_blocked = slug in protected
+        if (blocked and not keep_blocked) or (duplicate and not progress and not keep_blocked):
+            for folder in (d, VIDEOS_DIR / slug if slug else None):
+                if folder and Path(folder).exists() and Path(folder).is_dir():
+                    shutil.rmtree(folder, ignore_errors=True)
+            print(f"[purge] repeated note/duplicate buffer video hata di: {slug}")
+            removed += 1
+            continue
+        if title:
+            seen_titles.add(title)
+        if slug_base:
+            seen_slugs.add(slug_base)
+        if concept:
+            seen_concepts.add(concept)
+        if seq:
+            seen_sequences.add(seq)
+    return removed
+
+
+def _read_meta(folder: Path) -> dict | None:
+    try:
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        return meta if isinstance(meta, dict) else None
+    except Exception:  # noqa: BLE001
+        return None
 
 
 class StateError(RuntimeError):
@@ -171,6 +281,9 @@ def _purge_stale_story() -> int:
         sid = meta.get("story_id")
         if sid in (None, "", current_id):
             continue
+        if _has_upload_progress(meta):
+            # Partial upload (for example pending Instagram retry) must stay.
+            continue
         slug = meta.get("slug") or d.name
         for folder in (d, VIDEOS_DIR / slug if slug else None):
             if folder and Path(folder).exists() and Path(folder).is_dir():
@@ -197,6 +310,9 @@ def _rebuild_legacy_voice_parts() -> int:
         return 0
     rebuilt = 0
     for meta in pending_videos():
+        if _has_upload_progress(meta):
+            # Already uploaded somewhere (e.g. pending Instagram retry): do not rebuild it.
+            continue
         # Rebuild also when an older buffer part lacks exact quotes on its
         # written scenes (pre-quote-rule renderer). This moves parts 3-5 of an
         # already-scheduled story to the new inkreel renderer without touching
@@ -426,11 +542,22 @@ def clean_space() -> int:
 
 
 def ready_videos() -> list[dict]:
-    """Buffer entries (videos with a final mp4) oldest first."""
+    """Buffer entries (videos with a final mp4) oldest first.
+
+    Duplicate title/slug/concept or the same scene sequence are skipped unless
+    the entry is a partial upload that still needs its missing platform retry.
+    """
     out = []
     if not READY.exists():
         return out
-    log_posted = {e.get("slug"): (e.get("posted") or {}) for e in _posted_log()}
+    log = _posted_log()
+    log_posted = {e.get("slug"): (e.get("posted") or {}) for e in log if isinstance(e, dict)}
+    logged_slugs = {str(e.get("slug") or "") for e in log if isinstance(e, dict)}
+    seen_titles = {_key(e.get("title")) for e in log if isinstance(e, dict) and e.get("title")}
+    seen_slugs = {_slug_base(e.get("slug")) for e in log if isinstance(e, dict) and e.get("slug")}
+    seen_concepts: set[str] = set()
+    seen_sequences: set[tuple] = set()
+    protected = _protected_retry_slugs()
     for d in sorted(READY.iterdir(), key=lambda p: p.stat().st_mtime):
         if not d.is_dir():
             continue
@@ -455,9 +582,31 @@ def ready_videos() -> list[dict]:
             if candidates:
                 video = candidates[0]
                 meta["video"] = str(video)
-        if video.exists() and not _is_blacklisted(meta) and not _is_old_style(meta, d):
-            meta["_ready_dir"] = str(d)
-            out.append(meta)
+        if not (video.exists() and not _is_blacklisted(meta) and not _is_old_style(meta, d)):
+            continue
+        slug = str(meta.get("slug") or d.name)
+        title = _key(meta.get("title") or slug)
+        slug_base = _slug_base(slug)
+        concept = _key(meta.get("concept"))
+        seq = _meta_sequence(meta, d)
+        progress = _has_upload_progress(meta) or slug in logged_slugs
+        duplicate = (title in seen_titles or slug_base in seen_slugs
+                     or (concept and concept in seen_concepts)
+                     or (seq and seq in seen_sequences))
+        blocked = _is_blocked_repeat_note(meta)
+        keep_blocked = slug in protected
+        if (blocked and not keep_blocked) or (duplicate and not progress and not keep_blocked):
+            continue
+        if title:
+            seen_titles.add(title)
+        if slug_base:
+            seen_slugs.add(slug_base)
+        if concept:
+            seen_concepts.add(concept)
+        if seq:
+            seen_sequences.add(seq)
+        meta["_ready_dir"] = str(d)
+        out.append(meta)
     return out
 
 
@@ -612,6 +761,9 @@ def top_up(target: int | None = None) -> int:
     purged = _purge_old_style()
     if purged:
         print(f"[purge] {purged} old-style (pre-inkreel) video(s) hata di")
+    purged_dup = _purge_repeated_buffer()
+    if purged_dup:
+        print(f"[purge] {purged_dup} repeated duplicate buffer video(s) hata di")
     purged_stale = _purge_stale_story()
     if purged_stale:
         print(f"[purge] {purged_stale} stale-story video(s) hata di")
@@ -717,6 +869,7 @@ def _configured_platforms() -> tuple[str, ...]:
 
 def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None, allow_build: bool = True) -> int:
     """Publish only today's eligible Shorts job; each platform is independent."""
+    _purge_repeated_buffer()
     now = datetime.fromisoformat(today_key + "T12:00:00").replace(tzinfo=schedule_clock.IST)
     if not pending_videos():
         print("[upload] buffer empty, pehle video banao")
@@ -855,6 +1008,7 @@ def upload_now(slug: str | None = None) -> int:
     state = _load_state()
     _purge_blacklisted()
     _purge_old_style()
+    _purge_repeated_buffer()
     _purge_stale_story()
     _rebuild_legacy_voice_parts()
     today_key = schedule_clock.today_ist().isoformat()
@@ -986,6 +1140,7 @@ def catchup() -> int:
     state = _load_state()
     _purge_blacklisted()
     _purge_old_style()
+    _purge_repeated_buffer()
     _purge_stale_story()
     _rebuild_legacy_voice_parts()
     _maybe_weekly_learn(state)
