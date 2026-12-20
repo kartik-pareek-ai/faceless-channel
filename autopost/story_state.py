@@ -188,11 +188,8 @@ def ensure_story(
 
         generator = story_engine.generate_story
 
-    last_candidate = None
-    for attempt in range(max_attempts):
-        candidate = generator(parts=parts, used=st.get("used_concepts", []), attempt=attempt)
-        if not isinstance(candidate, dict):
-            continue
+    def _normalise(candidate: dict) -> dict:
+        candidate = dict(candidate)
         candidate.setdefault("story_id", candidate.get("id") or candidate.get("title"))
         candidate.setdefault("part_number", 1)
         candidate.setdefault("parts_total", parts)
@@ -207,9 +204,10 @@ def ensure_story(
         total = int(candidate.get("parts_total") or len(candidate["parts"]) or parts)
         candidate["parts_total"] = total
         candidate["part_number"] = 1
-        last_candidate = candidate
+        return candidate
 
-        if not is_repeat(
+    def _repeat(candidate: dict) -> bool:
+        return is_repeat(
             concept=candidate.get("concept"),
             title=candidate.get("title"),
             topic=candidate.get("topic") or candidate.get("concept"),
@@ -218,13 +216,38 @@ def ensure_story(
             state=st,
             days=REPEAT_DAYS,
             now=now,
-        ):
-            st["current_story"] = candidate
-            st.setdefault("used_concepts", []).append(_used_entry(candidate, now))
-            save_state(st, path)
-            return st, candidate, True
+        )
 
-    # All candidates repeated: fail loudly rather than silently reusing a concept.
+    def _accept(candidate: dict) -> tuple[dict, dict, bool]:
+        st["current_story"] = candidate
+        st.setdefault("used_concepts", []).append(_used_entry(candidate, now))
+        save_state(st, path)
+        return st, candidate, True
+
+    for attempt in range(max_attempts):
+        try:
+            candidate = generator(parts=parts, used=st.get("used_concepts", []), attempt=attempt)
+        except Exception as exc:  # noqa: BLE001 - LLM/rate-limit failure must not stop the build
+            print(f"[story] generator failed attempt {attempt + 1} ({type(exc).__name__}: {exc})")
+            continue
+        if not isinstance(candidate, dict):
+            continue
+        candidate = _normalise(candidate)
+        if not _repeat(candidate):
+            return _accept(candidate)
+
+    # Generator failed or repeated every attempt: use a fresh local fallback
+    # concept so a non-repeating story is still created and saved.
+    from . import story_engine
+
+    for attempt in range(max(max_attempts, 8)):
+        candidate = story_engine._fallback_story(parts, attempt, st.get("used_concepts", []))
+        candidate = _normalise(candidate)
+        if not _repeat(candidate):
+            print(f"[story] using fresh fallback concept: {candidate.get('title')}")
+            return _accept(candidate)
+
+    # Only possible when even the fallback pool cannot produce a new concept.
     raise RuntimeError("could not generate a non-repeating story concept")
 
 
