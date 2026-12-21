@@ -1,65 +1,65 @@
 {
   "lessons": [
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene, using 48pt white on semi‑transparent dark bar.",
-    "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
-    "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
-    "Shift the color palette from cool blues in the locker scene to warm amber during the walk home, using a smooth gradient to signal the mood change.",
-    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention.",
-    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker with a faint heartbeat sound.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” fading in sync with each scene.",
-    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel.",
-    "Add a 2‑second pre‑narration hook: show the folded note slipping into the locker with a faint heartbeat sound to grab attention instantly.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene (48 pt white on semi‑transparent dark bar).",
-    "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth.",
-    "Add ambient school sounds (locker clang, hallway chatter) layered under each scene, synced to narration for immersion.",
-    "Insert a labeled school map with pins for Locker Hallway, Classroom, Library, and animate a smooth path line synced to the walk‑home narration.",
-    "DESIGN: Add a subtle depth‑of‑field blur on the hallway background when the note is center‑screen to keep focus on the handwriting.",
-    "Add a quick page‑turn animation and matching paper‑flip sound when the textbook opens to reveal the taped note, synced to the voiceover.",
-    "Apply a subtle pulse (scale up‑down) on the note’s text as he reads it, paired with a soft heartbeat SFX, to highlight the emotional moment.",
-    "DESIGN: Add a subtle motion‑blur trail on the character during the run‑to‑catch‑up scene to convey urgency.",
-    "Add a 2‑second pre‑narration hook: show the folded note being slipped into the locker with a faint heartbeat sound to grab attention instantly.",
-    "Insert a labeled school map (Locker Hallway, Classroom, Library) with an animated path line synced to the walk‑home narration.",
-    "DESIGN: Add a subtle ink‑bleed particle burst when the sticky note appears inside the book, synced to the voiceover, to emphasize the surprise.",
-    "Overlay a large step‑count number that ticks up in sync with each footfall during the walk scene, using 48 pt white text on a semi‑transparent dark bar.",
-    "Add a subtle silhouette of his feet moving across the screen with a trailing dotted line that marks each step, reinforcing the “counting steps” theme visually.",
-    "DESIGN: Add a subtle parallax scroll of street storefronts synced to step rhythm for depth.",
-    "Add a gentle echo/reverb to the voiceover when the note’s text is spoken, creating a dreamy, intimate feel without adding extra visuals.",
-    "Apply a brief slow‑motion effect on his sprint to catch up, synced with a subtle whoosh SFX, to heighten urgency and visual impact.",
-    "DESIGN: Add a brief light‑leak overlay transition between each scene to smooth cuts and reinforce the nostalgic mood.",
-    "AUTO ANIMATION: 'journey_ship_path(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'route_trace_zoom(map)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'ship_route(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'investigator_markers(fact)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'rail_route_animation(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'year_label_fade_in(year)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'milk_flow_line(draw)' bot ne preset banaya aur test pass kiya",
-    "Show a period‑accurate named map with animated route trace and highlighted historical borders, synced to the narration.",
-    "Limit on‑screen text to a large year/number and a 2‑5 word title; avoid long moving captions.",
-    "DESIGN: Add a subtle vintage paper texture overlay across all scenes to visually tie the personal story to the historical map theme.",
-    "Use a named map with animated investment flow lines from Canadian cities to Indian hubs (not just dots), synced to narration.",
-    "Show $250B as a large on-screen number with a 2-5 word title; avoid long moving captions.",
-    "DESIGN: Use distinct blue (Canada) and orange (India) colors with a soft outer glow for the investment flow lines to improve visual separation and emphasize direction.",
-    "Insert a bottom timeline bar that labels each waypoint (e.g., “Casablanca → Marrakech → Delhi”) and fades in sync with the map trace to guide viewers.",
-    "Use bold orange for Morocco and blue for India on the trade‑route lines, add a soft outer glow, and animate the flow to emphasize direction and separation.",
-    "DESIGN: Increase contrast of the Morocco‑India trade line by using bold orange with a soft outer glow and add a subtle pulse effect to highlight direction.",
-    "Replace school narrative with a named India‑Canada map and animated blue‑orange flow lines, displaying $250B as an on‑screen number.",
-    "Add a low‑key ambient music track that rises with the map‑trace animation, keeping volume below narration to enhance mood without distraction.",
-    "DESIGN: Enlarge the $250B on‑screen number to 80pt white text with a subtle drop‑shadow and add a quick scale‑bounce when it appears to emphasize the magnitude",
-    "Replace school narrative with a named India map showing internet outage spread, animated flow lines, and a large on‑screen stat (e.g., “400M users offline”).",
-    "Add a 2‑second pre‑hook: flickering router icon with heartbeat SFX, synced to narration, to grab attention instantly.",
-    "DESIGN: Overlay a live-updating outage heatmap on the India map, syncing node color change to narration beats.",
-    "Focus on one clear narrative – e.g., the old route payment issue – and make title, voiceover, and visuals all reinforce that single story.",
-    "Add a 2‑second hook with an animated map pin and a quick sound cue, then show a labeled, zoom‑in map trace matching the narration to boost retention.",
-    "DESIGN: Swap the multiple unrelated draw scenes for a single named map of the old route with a bold 80pt white $ amount and a 2‑5 word title, adding a subtle pulse on the route line to emphasize the payment halt.",
-    "Add a brief ripple animation around the new harbour icon when it flashes, visualizing the sudden emergence and drawing eyes to it.",
-    "Layer a low-volume distant ship-horn sound that swells as the harbour appears, reinforcing the maritime theme without distracting from the voiceover.",
-    "DESIGN: Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map.",
-    "Start with a 2‑second hook: flash a vintage ship silhouette on the Gulf map with a sharp “whoosh” SFX, then zoom to the first port to grab attention instantly.",
-    "Replace generic draw scenes with a single named Gulf‑Coast map showing 1895 borders, highlight the SS Oregon route in orange, and add a brief pulse animation on the line synced to the narration.",
-    "DESIGN: Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect.",
-    "Add a 2‑second hook: flash a map pin on the inland market region with a quick “ding” SFX, then zoom to reveal a bold on‑screen price‑drop number.",
-    "Replace the multiple draw scenes with a single named map of the region, show the falling price as an 80pt white number and a 2‑5 word title, syncing the map trace to narration.",
-    "DESIGN: Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
+    "AUTO ICON: 'container_ship' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'crypto_hub_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'currency_stack' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'dancing_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'data_center' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'falling_price_tag' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'folded_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'footprint_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'grimoire_key' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'hidden_room' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'investment_arrow' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'library_clock' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'library_clock_face' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'light_leak' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'morocco_flag_pin' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'quill_pen' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'running_shoes' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'school_shelf' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'sticky_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'vintage_cargo_ship' bot ne banaya aur test pass kiya",
+    "AUTO ANIMATION: 'zoom_in_route(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'alice_bob_key_exchange(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'shared_secret_label_fade(title)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'treasure_island_hop(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'key_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'data_packet_move(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'secret_packet_flow(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_unfold(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'locker_note_reveal(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'textbook_open(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'textbook_search(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'map_zoom_path(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'locker_open_zoom(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'cryptic_text_glitch(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'airplane_route_trace(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'room_shift(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'number_counter_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'confetti_burst(end)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'milestone_highlight(year)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_typing_reveal(quote)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'shelf_wait_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'walk_path_reveal(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'street_run_pan(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'quill_write(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'tape_peel_reveal(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'sticky_note_reveal(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'step_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'light_leak_transition(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'era_fade_transition(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'flow_line_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'flow_line_travel(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'outage_wave(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'route_payment_pulse(journey)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'harbour_ripple_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'gulf_coast_route_trace(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'price_drop_scale(big)' bot ne preset banaya aur test pass kiya"
   ],
   "design_queue": [
     {
@@ -75,276 +75,11 @@
       "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
     },
     {
-      "name": "crypto_hub",
-      "how": "Simple skyscraper silhouette with a glowing blockchain node on top, minimal lines, scalable vector."
-    },
-    {
-      "name": "ancient_key",
-      "how": "Draw a stylized old key with a curved bow, a central star motif, and a long shaft, using thick outlines for visibility."
-    },
-    {
-      "name": "grimoire_key",
-      "how": "Old leather-bound book, gold corner brackets, large ornate key embossed on cover, pages slightly fanned showing faint geometric sigils."
-    },
-    {
-      "name": "crypto_hub_icon",
-      "how": "Simple server tower silhouette with three glowing nodes on top, flat style, teal accent."
-    },
-    {
-      "name": "ancient_book",
-      "how": "Draw a simple rectangular book with a glowing key emblem on the cover and subtle page lines to suggest an old grimoire."
-    },
-    {
-      "name": "crypto_hub_silhouette",
-      "how": "Simple cluster of three stylized skyscrapers with a glowing central node, flat‑color, 64×64 px, used as the map pin for the modern crypto hub."
-    },
-    {
-      "name": "folded_note",
-      "how": "A thin rectangle with a crease line down the middle, slight shadow to show thickness, corners slightly rounded."
-    },
-    {
-      "name": "unfolded_note",
-      "how": "Rectangle with a visible crease line and faint horizontal text lines to show written content"
-    },
-    {
       "name": "vanished_silhouette",
       "how": "Draw a simple dark silhouette of a person with fading edges to suggest disappearance."
-    },
-    {
-      "name": "airplane_silhouette",
-      "how": "Simple side‑view silhouette: streamlined fuselage, swept wings, small tail fin, single color fill."
-    },
-    {
-      "name": "hidden_room",
-      "how": "Draw a square doorway with a faint glowing outline and a question‑mark center to denote the secret room."
-    },
-    {
-      "name": "currency_stack",
-      "how": "A small isometric stack of three bills with a faint ‘$’ sign on the top bill, sized 64×64 px, clean line art."
-    },
-    {
-      "name": "dancing_note",
-      "how": "A music note shape with two tiny legs and arms in a slight bounce pose, flat color, scalable vector."
-    },
-    {
-      "name": "container_ship",
-      "how": "Side‑view hull with three stacked rectangular containers, a small bridge superstructure, and a subtle wake line."
-    },
-    {
-      "name": "library_clock",
-      "how": "Round clock face with bold hour/minute hands, a subtle second‑hand tick mark, and a faint glow around the 4 pm position."
-    },
-    {
-      "name": "school_shelf",
-      "how": "Rectangular shelf unit with three horizontal planks, small books as thin rectangles, slight perspective."
-    },
-    {
-      "name": "library_clock_face",
-      "how": "Draw a round clock face with thin hour/minute hands, numeric markers 1‑12, and a faint second‑hand tick animation."
-    },
-    {
-      "name": "running_shoes",
-      "how": "Side view of a pair of sneakers with motion lines, bright laces, and a slight dust puff at the heel."
-    },
-    {
-      "name": "quill_pen",
-      "how": "Slender wooden shaft with metal nib, ink reservoir bulb, and a faint feather tuft at the top."
-    },
-    {
-      "name": "tape_strip",
-      "how": "a thin rectangular strip with serrated edges, slight gloss, shown peeling off the textbook page."
-    },
-    {
-      "name": "sticky_note",
-      "how": "Small rectangular paper with a folded corner, pastel yellow fill, thin gray border, and a faint handwritten line texture."
-    },
-    {
-      "name": "footprint_icon",
-      "how": "Simple oval heel with five toe circles, flat color, scalable vector."
-    },
-    {
-      "name": "light_leak",
-      "how": "Create a soft radial gradient flare expanding from center with warm amber tones, fading out in 0.4 s."
-    },
-    {
-      "name": "compass_rose",
-      "how": "Draw a classic 8‑point compass rose with a central circle, thin radiating lines, and a small north arrow, all in thin line art style."
-    },
-    {
-      "name": "investment_arrow",
-      "how": "Create a curved arrow shape with a small dollar‑sign at the tail, thick stroke, and a slight gradient to suggest movement."
-    },
-    {
-      "name": "morocco_flag_pin",
-      "how": "Create a classic map pin silhouette with a small orange flag waving from the top; keep the pin body simple gray and the flag rectangular with a slight wave."
-    },
-    {
-      "name": "canada_pin",
-      "how": "A classic map pin silhouette with a small maple leaf centered inside, solid blue outline and white fill"
-    },
-    {
-      "name": "data_center",
-      "how": "Rectangular rack with three stacked server units, blinking LED strips on front, small cooling fans on top."
-    },
-    {
-      "name": "broken_chain",
-      "how": "Create a simple chain link shape with a gap in the middle, using two gray semicircles and a small break line to signal stopped payment."
-    },
-    {
-      "name": "vintage_cargo_ship",
-      "how": "Detailed hull, tall wooden masts, prominent cargo crates on deck, and a classic steam funnel emitting faint smoke."
-    },
-    {
-      "name": "falling_price_tag",
-      "how": "A bold rectangular tag shape with a downward red arrow piercing through it, featuring high-contrast white text and a soft outer glow."
     }
   ],
-  "animation_queue": [
-    {
-      "name": "zoom_in_route",
-      "how": "Camera zooms to Key West, then a curved line draws from Key West to the crypto hub over 1.5 s, matching voiceover timing, at 30 fps."
-    },
-    {
-      "name": "alice_bob_key_exchange",
-      "how": "Animate Alice raising a key and Bob raising a lock, both moving toward center while a glowing ‘Shared Secret’ label fades in above them."
-    },
-    {
-      "name": "shared_secret_label_fade",
-      "how": "Fade in the “Shared Secret” label quickly as the compute scene starts, keep it on screen for 2 seconds, then fade out, all at 30 fps."
-    },
-    {
-      "name": "treasure_island_hop",
-      "how": "Small treasure chest bounces along a dotted curved path between two island silhouettes, leaving a brief glow trail, timed to 'hidden treasure moving between islands'."
-    },
-    {
-      "name": "key_pulse_animation",
-      "how": "When the narration mentions the hidden key, the key icon scales 1.0→1.2 and glows for 0.8 s, then returns."
-    },
-    {
-      "name": "data_packet_move",
-      "how": "Animate a small glowing packet sliding from Alice’s stick‑figure to Bob’s over ~0.8 s when the ‘secret travels’ line is spoken."
-    },
-    {
-      "name": "secret_packet_flow",
-      "how": "A small encrypted packet icon travels along a curved path from Alice to Bob, pulsing bright when the shared secret is computed, timed to the narration at 30 fps."
-    },
-    {
-      "name": "note_unfold",
-      "how": "The folded_note scales up, the crease line rotates outward like a page turning, revealing the textbook reference text in sync with narration."
-    },
-    {
-      "name": "locker_note_reveal",
-      "how": "Swing the locker door with a subtle creak, then zoom into the folded note while the label fades in"
-    },
-    {
-      "name": "textbook_open",
-      "how": "Animate the textbook sliding forward and opening with a quick page‑turn effect as Cordelia speaks, lasting about 0.8 s."
-    },
-    {
-      "name": "textbook_search",
-      "how": "Animate a magnifying glass icon sliding from left to right over the textbook, pausing on key pages as the narration mentions clues."
-    },
-    {
-      "name": "map_zoom_path",
-      "how": "A thin line draws from the hallway entrance to the locker pin, moving in sync with narration over ~1 s to highlight the route."
-    },
-    {
-      "name": "locker_open_zoom",
-      "how": "animate the locker door swinging open with a subtle creak, then quickly zoom into the folded_note while a bold \"Meeting after English\" label fades in over 0.4 s."
-    },
-    {
-      "name": "cryptic_text_glitch",
-      "how": "Make the cryptic message letters flicker and glitch for 0.5 s before settling, timed with the voiceover."
-    },
-    {
-      "name": "airplane_route_trace",
-      "how": "Airplane follows the drawn route path at constant speed, easing in/out at continent waypoints, completing the trace as the distance fact is spoken."
-    },
-    {
-      "name": "room_shift",
-      "how": "Slide the current room layout left while the next room slides in from right, with a brief parallax depth effect, timed to each voiceover cue."
-    },
-    {
-      "name": "number_counter_animation",
-      "how": "The counter starts at 2 B, increments smoothly over 1.2 s to 6 B, each digit rolling like an odometer, triggered when the loss fact is spoken."
-    },
-    {
-      "name": "confetti_burst",
-      "how": "At the final line emit colorful confetti particles from center outward for 1 s, fading with gravity, synced to voiceover."
-    },
-    {
-      "name": "milestone_highlight",
-      "how": "When 1806 or 2026 is spoken, pulse a glow on the corresponding historic map border and fade in the year label with line‑open animation."
-    },
-    {
-      "name": "note_typing_reveal",
-      "how": "Each word of the note appears sequentially with a soft typewriter sound, completing just as the narrator reads it."
-    },
-    {
-      "name": "shelf_wait_pulse",
-      "how": "Shelf icon gently pulses (scale 1.0→1.05) each second while clock ticks, synced to narration."
-    },
-    {
-      "name": "walk_path_reveal",
-      "how": "Animate a dotted line drawing from the school gate to the library along the sidewalk, appearing step‑by‑step as the characters walk, synced to footsteps sound."
-    },
-    {
-      "name": "street_run_pan",
-      "how": "Camera follows the runner from low angle, feet kicking up dust, background buildings sliding past in sync with each stride."
-    },
-    {
-      "name": "quill_write",
-      "how": "Quill tip glides across the note paper leaving a continuous ink stroke that appears letter‑by‑letter in sync with the voiceover."
-    },
-    {
-      "name": "tape_peel_reveal",
-      "how": "the tape strip lifts upward frame‑by‑frame syncing with the voiceover line ‘he finds her taped note’, revealing the note underneath."
-    },
-    {
-      "name": "sticky_note_reveal",
-      "how": "Book pages flip open, the sticky note slides out from between pages with a slight spring easing, pausing 0.3 s at center before fading in text."
-    },
-    {
-      "name": "step_pulse_animation",
-      "how": "Each footfall triggers a brief radial scale pulse on the footprint icon synced to audio beat."
-    },
-    {
-      "name": "light_leak_transition",
-      "how": "Overlay the light_leak icon full‑screen, scale from 0 to 1.2 while opacity ramps 0→1→0, synced to the cut point between scenes."
-    },
-    {
-      "name": "era_fade_transition",
-      "how": "Cross‑fade between scenes by gradually desaturating colors and revealing a faint historical map silhouette, synced to narration beats."
-    },
-    {
-      "name": "flow_line_pulse",
-      "how": "Animate each flow line to emit a brief pulse that expands and fades every time the narration mentions a key investment figure."
-    },
-    {
-      "name": "flow_line_travel",
-      "how": "Animated line sweeps from the Canadian pin to the Indian hub with glowing particles moving along, completing in sync with the narration"
-    },
-    {
-      "name": "outage_wave",
-      "how": "A radial pulse expands from the capital city across the map, turning nodes red in rhythm with each narration beat."
-    },
-    {
-      "name": "route_payment_pulse",
-      "how": "Animate a soft orange glow that travels along the route line and expands briefly at each waypoint when the narration mentions the payment stop."
-    },
-    {
-      "name": "harbour_ripple_pulse",
-      "how": "After the harbour icon flashes, emit a quick expanding circular ripple that fades in 0.8s, synchronized with a low ship‑horn swell."
-    },
-    {
-      "name": "gulf_coast_route_trace",
-      "how": "Animate an orange dashed line tracing along the named Gulf Coast ports from open sea to the harbor, synced with narration."
-    },
-    {
-      "name": "price_drop_scale",
-      "how": "The price number scales up quickly with a slight bounce effect while a red downward trend line draws in underneath."
-    }
-  ],
+  "animation_queue": [],
   "last_design_plan": {
     "design_fixes": [
       "Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
@@ -365,12 +100,80 @@
     "checked_at": "2026-12-21"
   },
   "built_animations": [
+    "airplane_route_trace(journey)",
+    "alice_bob_key_exchange(big)",
+    "confetti_burst(end)",
+    "cryptic_text_glitch(fact)",
+    "data_packet_move(journey)",
+    "era_fade_transition(map)",
+    "flow_line_pulse(fact)",
+    "flow_line_travel(journey)",
+    "gulf_coast_route_trace(draw)",
+    "harbour_ripple_pulse(fact)",
     "investigator_markers(fact)",
     "journey_ship_path(journey)",
+    "key_pulse_animation(fact)",
+    "light_leak_transition(fact)",
+    "locker_note_reveal(fact)",
+    "locker_open_zoom(big)",
+    "map_zoom_path(draw)",
+    "milestone_highlight(year)",
     "milk_flow_line(draw)",
+    "note_typing_reveal(quote)",
+    "note_unfold(fact)",
+    "number_counter_animation(fact)",
+    "outage_wave(map)",
+    "price_drop_scale(big)",
+    "quill_write(draw)",
     "rail_route_animation(journey)",
+    "room_shift(big)",
+    "route_payment_pulse(journey)",
     "route_trace_zoom(map)",
+    "secret_packet_flow(journey)",
+    "shared_secret_label_fade(title)",
+    "shelf_wait_pulse(fact)",
     "ship_route(journey)",
-    "year_label_fade_in(year)"
+    "step_pulse_animation(fact)",
+    "sticky_note_reveal(fact)",
+    "street_run_pan(fact)",
+    "tape_peel_reveal(draw)",
+    "textbook_open(fact)",
+    "textbook_search(journey)",
+    "treasure_island_hop(fact)",
+    "walk_path_reveal(draw)",
+    "year_label_fade_in(year)",
+    "zoom_in_route(draw)"
+  ],
+  "built_icons": [
+    "airplane_silhouette",
+    "ancient_book",
+    "ancient_key",
+    "broken_chain",
+    "canada_pin",
+    "compass_rose",
+    "container_ship",
+    "crypto_hub",
+    "crypto_hub_icon",
+    "crypto_hub_silhouette",
+    "currency_stack",
+    "dancing_note",
+    "data_center",
+    "falling_price_tag",
+    "folded_note",
+    "footprint_icon",
+    "grimoire_key",
+    "hidden_room",
+    "investment_arrow",
+    "library_clock",
+    "library_clock_face",
+    "light_leak",
+    "morocco_flag_pin",
+    "quill_pen",
+    "running_shoes",
+    "school_shelf",
+    "sticky_note",
+    "tape_strip",
+    "unfolded_note",
+    "vintage_cargo_ship"
   ]
 }
