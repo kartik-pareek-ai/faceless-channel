@@ -264,8 +264,11 @@ def _purge_stale_story() -> int:
         current_id = (story or {}).get("story_id") or (story or {}).get("id")
     except Exception:  # noqa: BLE001 - no current story means nothing to purge
         return 0
-    if not current_id or not READY.exists():
+    if not READY.exists():
         return 0
+    # Even with no current story (previous story finished), stale parts from
+    # older stories must not be published as today's video. Keep partial uploads.
+    purge_all_old = current_id is None
     for d in list(READY.iterdir()):
         if not d.is_dir() or d.name == "long":
             continue
@@ -279,7 +282,9 @@ def _purge_stale_story() -> int:
         if meta.get("pipeline_type") == "longform":
             continue
         sid = meta.get("story_id")
-        if sid in (None, "", current_id):
+        if sid in (None, ""):
+            continue
+        if not purge_all_old and sid == current_id:
             continue
         if _has_upload_progress(meta):
             # Partial upload (for example pending Instagram retry) must stay.
@@ -712,14 +717,14 @@ def upload_minute() -> int:
 
 
 def next_slot(now: datetime | None = None) -> datetime:
-    now = now or datetime.now()
+    now = schedule_clock.ensure_ist(now) if now is not None else schedule_clock.now_ist()
     days = set(upload_days())
     h, m = upload_hour(), upload_minute()
     for offset in range(8):
         day = (now + timedelta(days=offset)).date()
         if day.weekday() not in days:
             continue
-        slot = datetime(day.year, day.month, day.day, h, m)
+        slot = datetime(day.year, day.month, day.day, h, m, tzinfo=schedule_clock.IST)
         if slot > now:
             return slot
     return now + timedelta(days=1)
@@ -800,7 +805,8 @@ def top_up(target: int | None = None) -> int:
 
 def _owed_upload_days(state: dict, now: datetime | None = None) -> list[str]:
     """Upload days (YYYY-MM-DD) since last upload that had no upload yet."""
-    now = now or datetime.now()
+    now = now or schedule_clock.now_ist()
+    now = schedule_clock.ensure_ist(now)
     days = set(upload_days())
     last = state.get("last_upload_day", "")
     if not last:
@@ -837,7 +843,7 @@ def _maybe_weekly_learn(state: dict) -> None:
     Alag FacelessLearn task ki zaroorat nahi — catchup (logon) se hi
     chalega. Trial fail ho to bhi catchup nahi rukta.
     """
-    today = datetime.now().date()
+    today = schedule_clock.today_ist()
     last = state.get("last_learn_day", "")
     try:
         last_date = datetime.strptime(last, "%Y-%m-%d").date() if last else None
@@ -1088,7 +1094,7 @@ def _weekly_analytics() -> None:
         last = str(state.get("last_analyzed_day") or "")
         from datetime import datetime
         try:
-            gap = (datetime.now().date() - datetime.strptime(last[:10], "%Y-%m-%d").date()).days if last else 99
+            gap = (schedule_clock.today_ist() - datetime.strptime(last[:10], "%Y-%m-%d").date()).days if last else 99
         except Exception:  # noqa: BLE001
             gap = 99
         if gap >= 7:
@@ -1168,6 +1174,7 @@ def catchup() -> int:
 
 def tick(force: bool = False) -> int:
     """Publish today's eligible Shorts job when due (or --force); no stale item."""
+    _purge_stale_story()
     state = _load_state()
     now = schedule_clock.now_ist()
     today_key = now.date().isoformat()
@@ -1189,7 +1196,7 @@ def loop() -> int:
             tick()
         except Exception as exc:  # noqa: BLE001 - keep the loop alive
             print(f"[loop] error: {exc}")
-        now = datetime.now()
+        now = schedule_clock.now_ist()
         wake = min(next_slot(now), now + timedelta(minutes=30))
         wait = max(60, int((wake - now).total_seconds()))
         print(f"[loop] next check in {wait // 60} min")
@@ -1203,7 +1210,7 @@ def status() -> int:
         left = [p for p in PLATFORMS if not _platform_done(m, p)]
         print(f"  - {m.get('created', '?')}  {m.get('title')}  [baaki: {', '.join(left) or '-'}]")
     print(f"upload days: {upload_days()} (Mon=0 .. Sun=6)")
-    print(f"owed uploads: {_owed_upload_days(_load_state()) or 'none'}")
+    print(f"owed uploads: {_owed_upload_days(_load_state(), schedule_clock.now_ist()) or 'none'}")
     print(f"next upload slot: {next_slot()}  (agar PC on hua to catchup turant upload karega)")
     return 0
 
