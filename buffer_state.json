@@ -6,5 +6,6 @@
   "fail_platforms": [
     "youtube"
   ],
-  "retry_day": "2026-12-21"
+  "retry_day": "2026-12-21",
+  "retry_attempts": 1
 }
