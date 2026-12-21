@@ -176,10 +176,12 @@
         "started_at": "2026-12-21T04:51:08",
         "status": "failed"
       },
-      "youtube_status": "failed",
+      "youtube_status": "confirmed",
       "youtube_error": "upload failed, outcome unknown: RefreshError: ('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})",
       "instagram_status": "confirmed",
-      "instagram": "17922102042260079"
+      "instagram": "17922102042260079",
+      "youtube": "_rm-pBHBKPM",
+      "youtube_url": "https://www.youtube.com/watch?v=_rm-pBHBKPM"
     },
     "gave_up": [],
     "uploaded_at": "2026-12-21 04:51:35",
