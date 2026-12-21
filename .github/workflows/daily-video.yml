@@ -257,7 +257,7 @@ jobs:
             # Manual recovery: allow publishing a video that failed the quality
             # gate, so a missed upload can be recovered without rebuilding.
             QUALITY_GATE=0 python -m autopost.scheduler upload-now
-            python -m autopost.scheduler top_up 2>/dev/null || true
+            python -m autopost.scheduler build 2>/dev/null || true
           else
             python -m autopost.scheduler catchup
           fi

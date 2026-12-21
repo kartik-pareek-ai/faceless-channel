@@ -161,3 +161,22 @@ def test_story_engine_fallback_without_llm():
     story = story_engine.generate_story(parts=4, chat_json=lambda p: (_ for _ in ()).throw(RuntimeError("no")))
     assert story["parts_total"] >= 4
     assert len(story["parts"]) == story["parts_total"]
+
+
+def test_record_story_progress_only_advances_matching_story(tmp_path, monkeypatch):
+    from autopost import dm_pipeline
+
+    path = tmp_path / "story_state.json"
+    monkeypatch.setattr(story_state, "STATE_FILE", path)
+    story = _story(title="Story A", parts=2)
+    story_state.save_state({"current_story": story, "used_concepts": []}, path)
+
+    # Explicit-topic build or unmatched story id must not move the story.
+    dm_pipeline._record_story_progress(None, ["locker", "note"])
+    dm_pipeline._record_story_progress("Other Story", ["locker", "note"])
+    assert story_state.load_state(path)["current_story"]["part_number"] == 1
+
+    dm_pipeline._record_story_progress("Story A", ["locker", "note"])
+    saved = story_state.load_state(path)["current_story"]
+    assert saved["part_number"] == 2
+    assert ["locker", "note"] in saved["used_scene_sequences"]

@@ -338,3 +338,41 @@ def test_long_publish_marks_processing_and_keeps_files(long_env, monkeypatch):
     assert rec["youtube_id"] == "VIDP"
     assert (folder / "long-proc.mp4").is_file()
     assert (folder / "upload_receipt.json").is_file()
+
+
+def test_youtube_auth_error_before_send_is_failed_not_unknown(post_env, monkeypatch):
+    meta = make_ready_video(post_env, "vid")
+    meta.update({"hook": "h", "tags": [], "hashtags": [],
+                 "ready_dir": str(post_env / "ready" / "vid")})
+    (post_env / "ready" / "vid" / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    calls = []
+
+    def auth_fail(*a, **k):
+        calls.append("fail")
+        raise youtube.YouTubeError("token scope kam hai (readonly nahi mila)")
+
+    monkeypatch.setattr(youtube, "upload", auth_fail)
+    out = dm.post(meta, "private", True, False)
+    assert out["posted"]["youtube_status"] == "failed"
+    assert out["posted"]["youtube_intent"]["status"] == "failed"
+
+    # Nothing was sent, so the same video is retried once the token is fixed.
+    monkeypatch.setattr(youtube, "upload", lambda *a, **k: calls.append("ok") or "YT1")
+    out2 = dm.post(out, "private", True, False)
+    assert out2["posted"]["youtube"] == "YT1"
+    assert calls == ["fail", "ok"]
+
+
+def test_instagram_intent_timestamp_is_utc_aware(post_env, monkeypatch):
+    meta = make_ready_video(post_env, "vid")
+    meta.update({"hook": "h", "caption": "cap", "tags": [], "hashtags": [],
+                 "ready_dir": str(post_env / "ready" / "vid")})
+    (post_env / "ready" / "vid" / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    def boom(*a, **k):
+        raise RuntimeError("network broke")
+
+    monkeypatch.setattr(instagram, "publish_reel", boom)
+    out = dm.post(meta, "private", False, True)
+    intent = out["posted"]["instagram_intent"]
+    assert intent["started_at"].endswith("+00:00")
