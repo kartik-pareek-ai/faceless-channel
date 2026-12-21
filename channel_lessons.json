@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'crypto_hub_silhouette' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'currency_stack' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'dancing_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'data_center' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'falling_price_tag' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'folded_note' bot ne banaya aur test pass kiya",
@@ -59,7 +56,10 @@
     "AUTO ANIMATION: 'price_drop_scale(big)' bot ne preset banaya aur test pass kiya",
     "Add a named map zoom showing the locker’s location to the street and the window seat, syncing the route animation with the audio for clearer context.",
     "Use distinct animation presets for each scene (e.g., walk_path_reveal for the rush, guitar_strum_pulse for the window) to avoid visual repetition and keep motion smooth.",
-    "DESIGN: Increase text label size by 15 percent on the window seat scene to ensure better readability against the wooden background."
+    "DESIGN: Increase text label size by 15 percent on the window seat scene to ensure better readability against the wooden background.",
+    "Add a named map‑zoom that traces the route from the locker to the music‑room window, syncing the street_run_pan animation with the narration for clear context.",
+    "Swap walk_path_reveal for a subtle window_glow_pulse in the music‑room and boost the text label size 15% for better readability on the wooden background.",
+    "DESIGN: Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background."
   ],
   "design_queue": [
     {
@@ -85,6 +85,10 @@
     {
       "name": "acoustic_guitar",
       "how": "Make a detailed wooden body with a round sound hole, thin neck, headstock with tuning pegs, and six fine strings stretched across."
+    },
+    {
+      "name": "music_room_window",
+      "how": "Large arched window frame with horizontal wooden panes, sheer curtains parted on sides, and soft daylight filtering inward."
     }
   ],
   "animation_queue": [
@@ -107,21 +111,21 @@
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase text label size by 15 percent on the window seat scene to ensure better readability against the wooden background."
+      "Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background."
     ],
     "new_icons": [
       {
-        "name": "acoustic_guitar",
-        "how": "Make a detailed wooden body with a round sound hole, thin neck, headstock with tuning pegs, and six fine strings stretched across."
+        "name": "music_room_window",
+        "how": "Large arched window frame with horizontal wooden panes, sheer curtains parted on sides, and soft daylight filtering inward."
       }
     ],
     "new_animations": [
       {
         "name": "guitar_strum_pulse",
-        "how": "Animate subtle vibration waves radiating outward from the guitar strings while the body gently tilts up and down on beat."
+        "how": "Acoustic guitar icon centered on screen pulses gently in sync with audio beats while glowing light waves expand outward."
       }
     ],
-    "topic": "A playful tally reveals hidden feelings",
+    "topic": "Exchanging numbers amid bustling street",
     "checked_at": "2026-12-22"
   },
   "built_animations": [
