@@ -1,0 +1,26 @@
+{
+  "current": null,
+  "used": [],
+  "current_story": null,
+  "used_concepts": [
+    {
+      "story_id": "Whispers Between the Lockers",
+      "concept": "A shy boy and an artistic girl discover each other through secret notes, shared textbooks, and quiet moments in class, the library, and on the street, leading to a tender hug that marks the start of their school romance.",
+      "title": "Whispers Between the Lockers",
+      "topic": "A shy boy and an artistic girl discover each other through secret notes, shared textbooks, and quiet moments in class, the library, and on the street, leading to a tender hug that marks the start of their school romance.",
+      "topics": [
+        "First secret note in the locker",
+        "Sharing a textbook in class",
+        "Exchanging a book in the library",
+        "Counting steps on the street",
+        "A golden hug to end the day"
+      ],
+      "theme": "romance",
+      "characters": [
+        "boy",
+        "girl"
+      ],
+      "used_at": "2026-12-17T08:44:16.521920+00:00"
+    }
+  ]
+}

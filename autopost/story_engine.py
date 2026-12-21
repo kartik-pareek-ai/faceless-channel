@@ -20,107 +20,68 @@ INKREEL_CHARACTERS = ["boy", "girl"]
 # rejected by the repeat guard on every attempt and made ensure_story() fail.
 FALLBACK_STORIES = [
     {
-        "title": "The Map That Changed Trade",
-        "concept": "A trader and a cartographer redraw the routes that connect ports, farms and markets.",
-        "theme": "trade",
-        "characters": ["trader", "cartographer"],
+        "title": "Secret Notes and Library Meetings",
+        "concept": "A shy boy and a quiet girl grow closer through secret notes, shared textbooks and quiet library meetings.",
+        "theme": "romance",
+        "characters": ["boy", "girl"],
         "parts": [
-            "The old route stops paying",
-            "A new harbour appears on the map",
-            "The first cargo reaches the coast",
-            "Prices fall in the inland market",
-            "The map becomes the new normal",
+            "First note in the locker",
+            "Sharing a textbook in class",
+            "Meeting in the library",
+            "Passing notes in the corridor",
+            "A quiet farewell by the playground",
         ],
     },
     {
-        "title": "When the River Changed Course",
-        "concept": "A farmer and a boatman follow a river that moves overnight and reshapes their village.",
-        "theme": "geography",
-        "characters": ["farmer", "boatman"],
+        "title": "Friends Till the Last Bell",
+        "concept": "Two classmates support each other through exams, canteen breaks and a school farewell.",
+        "theme": "friendship",
+        "characters": ["boy", "girl"],
         "parts": [
-            "The water drops before dawn",
-            "The village finds a new channel",
-            "The boatman tests the current",
-            "The fields drink from the new path",
-            "The river settles for a season",
+            "First day in the same class",
+            "Helping with homework in the library",
+            "Lunch together in the canteen",
+            "Cheering before the exam",
+            "A goodbye at the school gate",
         ],
     },
     {
-        "title": "The Night the Lights Went Out",
-        "concept": "An engineer and a student trace a power failure across a city and rebuild it step by step.",
-        "theme": "technology",
-        "characters": ["engineer", "student"],
+        "title": "The Locker Letter",
+        "concept": "A boy leaves a letter in a girl's locker and their friendship slowly turns into love.",
+        "theme": "romance",
+        "characters": ["boy", "girl"],
         "parts": [
-            "The first street goes dark",
-            "The control room sees the fault",
-            "One line is restored by hand",
-            "The city learns to share the load",
-            "The lights stay on at dawn",
+            "A letter appears in the locker",
+            "Reading it during class",
+            "Meeting by the water fountain",
+            "Walking together in the corridor",
+            "A promise before farewell",
         ],
     },
     {
-        "title": "The Road to the New Port",
-        "concept": "A builder and a sailor connect a quiet coast to the inland towns with one new road.",
-        "theme": "infrastructure",
-        "characters": ["builder", "sailor"],
+        "title": "Study Partners",
+        "concept": "Two students become study partners and discover they care for each other.",
+        "theme": "friendship",
+        "characters": ["boy", "girl"],
         "parts": [
-            "The coast has no road",
-            "The survey marks the first mile",
-            "The bridge crosses the creek",
-            "The first truck reaches the dock",
-            "The port opens before the rains",
+            "Sitting together in class",
+            "Sharing notes in the library",
+            "Practice test in the classroom",
+            "Snack break in the canteen",
+            "Exam day and a warm hug",
         ],
     },
     {
-        "title": "The Message That Crossed the Sea",
-        "concept": "An operator and a messenger move a single urgent message across land and water.",
-        "theme": "communication",
-        "characters": ["operator", "messenger"],
+        "title": "Playground Promises",
+        "concept": "A boy and a girl make small promises on the playground that change their school days.",
+        "theme": "romance",
+        "characters": ["boy", "girl"],
         "parts": [
-            "The message arrives at the station",
-            "The wire goes silent",
-            "The messenger takes the coast road",
-            "A boat carries the last page",
-            "The answer comes back before noon",
-        ],
-    },
-    {
-        "title": "The City That Learned to Fly",
-        "concept": "A pilot and a mechanic build a small air link between two growing cities.",
-        "theme": "aviation",
-        "characters": ["pilot", "mechanic"],
-        "parts": [
-            "The first field is too short",
-            "The engine fails on the test run",
-            "A new route is drawn on paper",
-            "The first passengers board",
-            "The morning flight leaves on time",
-        ],
-    },
-    {
-        "title": "The Hidden Cost of a Cheap Phone",
-        "concept": "A seller and a buyer follow the parts, repairs and bills behind a low-priced phone.",
-        "theme": "economy",
-        "characters": ["seller", "buyer"],
-        "parts": [
-            "The price looks too good",
-            "The repair shop opens the case",
-            "A missing part changes the deal",
-            "The buyer asks for a fair bill",
-            "The seller prints a clear receipt",
-        ],
-    },
-    {
-        "title": "The Bridge Over the Monsoon",
-        "concept": "An engineer and a child keep a village connected while a monsoon tests a new bridge.",
-        "theme": "engineering",
-        "characters": ["engineer", "child"],
-        "parts": [
-            "The river rises fast",
-            "The old crossing disappears",
-            "The bridge takes the first load",
-            "A crack is found in the rain",
-            "The village crosses at sunrise",
+            "A game in the playground",
+            "A note passed in class",
+            "Reading together in the library",
+            "Walking through the corridor",
+            "A farewell promise",
         ],
     },
 ]
@@ -139,19 +100,12 @@ def _used_keys(used: list | None) -> set[str]:
     for entry in used or []:
         if not isinstance(entry, dict):
             continue
-        for field in ("title", "concept", "topic", "story_id", "theme"):
+        for field in ("title", "concept", "topic", "story_id"):
             key = _norm(entry.get(field))
             if key:
                 keys.add(key)
         for topic in entry.get("topics") or []:
             key = _norm(topic)
-            if key:
-                keys.add(key)
-        chars = entry.get("characters") or entry.get("chars") or []
-        if isinstance(chars, str):
-            chars = [chars]
-        for char in chars:
-            key = _norm(char)
             if key:
                 keys.add(key)
     return keys
@@ -187,19 +141,20 @@ def _fallback_story(parts: int, attempt: int = 0, used: list | None = None) -> d
             "concept": concept,
             "theme": theme,
             "characters": characters,
-            "mode": "topic",
+            "mode": "romance",
             "parts_total": count,
             "parts": part_list,
         }
 
     # Every pool entry was used: make a clearly new variation instead of
-    # failing the whole build. The suffix keeps title/concept/theme unique.
+    # failing the whole build. The suffix keeps title/concept unique, but theme
+    # and characters stay locked to romantic school stories.
     base = pool[start]
     suffix = f" {int(attempt or 0) + 1}"
     title = f"{base['title']}{suffix}"
     concept = f"{base['concept']}{suffix}"
-    theme = f"{base['theme']}{suffix}"
-    characters = [f"{c}{suffix.strip()}" for c in base["characters"]]
+    theme = base["theme"]
+    characters = ["boy", "girl"]
     part_topics = list(base["parts"])
     part_list = []
     for i in range(count):
@@ -215,7 +170,7 @@ def _fallback_story(parts: int, attempt: int = 0, used: list | None = None) -> d
         "concept": concept,
         "theme": theme,
         "characters": characters,
-        "mode": "topic",
+        "mode": "romance",
         "parts_total": count,
         "parts": part_list,
     }
@@ -230,10 +185,11 @@ def generate_story(parts: int = 5, used: list | None = None, attempt: int = 0,
     ) or "(none yet)"
     prompt = f"""Create one original multi-part STORY for a vertical video series.
 
-The story must be simple, emotional and easy to follow. It can be a school
-romance, friendship, family, journey, trade, history, science or technology
-story. Choose a fresh theme, setting and characters that are NOT in the used
-list below. If a school romance was already used, pick a different angle.
+The story must be simple, emotional and easy to follow. It must be a
+romantic school love story or a school friendship story only. Settings must be
+school, classroom, locker, library, corridor, canteen, playground, note-passing,
+exam or farewell. Never use news, trade, history, tech, science or business.
+Choose a fresh angle that is NOT in the used list below.
 
 The story must use ONLY these inkreel scenes: {", ".join(INKREEL_SCENES)}
 The story must use ONLY these characters: {", ".join(INKREEL_CHARACTERS)}
@@ -310,10 +266,13 @@ Return JSON only:
         return _fallback_story(parts, attempt, used)
     total = len(cleaned_parts)
 
-    # School-romance stories keep the inkreel romantic scene binding. Any
-    # other theme is rendered as a topic-driven short.
-    chars = {_norm(c) for c in characters}
-    mode = "romance" if _norm(theme) in ("romance", "school romance", "school-romance") and chars <= {"boy", "girl"} else "topic"
+    # Only romantic school love / school friendship stories are allowed.
+    theme_norm = _norm(theme)
+    if theme_norm not in ("romance", "school romance", "school-romance", "friendship", "school friendship"):
+        theme = "romance"
+        theme_norm = "romance"
+    characters = ["boy", "girl"]
+    mode = "romance"
 
     return {
         "title": title,

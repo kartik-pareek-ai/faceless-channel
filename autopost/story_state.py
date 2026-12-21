@@ -113,10 +113,6 @@ def is_repeat(
         entry_concepts.discard("")
         if cand_concepts & entry_concepts:
             return True
-        if cand_theme and cand_theme == _norm(entry.get("theme")):
-            return True
-        if cand_chars and cand_chars & _characters(entry):
-            return True
     return False
 
 

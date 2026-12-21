@@ -11,6 +11,7 @@ import pytest
 from conftest import make_ready_video
 
 from autopost import dm_pipeline, llm, scheduler, story_engine, story_state
+from autopost import inkreel_render
 from autopost.shorts import director
 
 
@@ -46,9 +47,8 @@ def test_story_engine_fallback_gives_fresh_concept_when_llm_fails():
     story = story_engine.generate_story(parts=4, used=[OLD_STORY], chat_json=boom, attempt=0)
     assert story["title"] != OLD_STORY["title"]
     assert story["concept"] != OLD_STORY["concept"]
-    assert story_state._norm(story["theme"]) != "romance"
-    assert story_state._norm(story["title"]) not in story_state._norm(OLD_STORY["title"])
-    assert story["mode"] == "topic"
+    assert story["mode"] == "romance"
+    assert story["theme"] in ("romance", "friendship", "school romance", "school friendship")
     assert len(story["parts"]) == 4
     assert len({p["topic"] for p in story["parts"]}) >= 3
 
@@ -129,11 +129,8 @@ def test_build_falls_back_to_topic_script_without_note_template(tmp_path, monkey
     script = json.loads(scripts[0].read_text(encoding="utf-8"))
     assert "canada" in script["title"].lower()
     sids = director.scene_sequence(script)
-    assert sids and set(sids) <= set(director.TOPIC_SCENE_IDS)
-    assert not (set(sids) & {"locker", "note", "class", "textbook", "library"})
-    narration = " ".join(sc.get("say", "") for sc in script["chapters"][0]["scenes"]).lower()
-    assert "canada" in narration or "fdi" in narration
-    assert "locker" not in narration
+    assert sids and set(sids) <= set(inkreel_render.ROMANTIC_SCENES)
+    assert not (set(sids) & set(director.TOPIC_SCENE_IDS))
 
 
 def test_duplicate_title_or_scene_sequence_is_regenerated(monkeypatch):
@@ -151,7 +148,7 @@ def test_duplicate_title_or_scene_sequence_is_regenerated(monkeypatch):
         return _fake_script("Another Fresh Title", ["hana_phone", "twist", "hana_end"])
 
     monkeypatch.setattr(dm_pipeline, "build_script", fake_build)
-    script = dm_pipeline._generate_script("A new topic", "paper9x16", "", topic_mode=True)
+    script = dm_pipeline._generate_script("A new topic", "paper9x16", "")
     assert script["title"] == "Another Fresh Title"
     assert len(calls) == 3
     assert calls[1]["avoid_titles"] and "Duplicate Title" in calls[1]["avoid_titles"]
@@ -163,7 +160,7 @@ def test_duplicate_guard_raises_when_every_candidate_repeats(monkeypatch):
     monkeypatch.setattr(dm_pipeline, "build_script",
                         lambda topic, **kwargs: _fake_script("Same Title", ["hana_city", "tally"]))
     with pytest.raises(RuntimeError, match="non-duplicate"):
-        dm_pipeline._generate_script("A topic", "paper9x16", "", topic_mode=True)
+        dm_pipeline._generate_script("A topic", "paper9x16", "")
 
 
 def test_old_repeated_note_videos_are_purged_but_pending_retry_is_kept(buffer):

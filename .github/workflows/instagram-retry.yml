@@ -84,6 +84,9 @@ jobs:
       - name: Install Python deps
         run: pip install -r cloud/requirements-edge.txt
 
+      - name: Install yt-dlp (for YouTube fallback download)
+        run: python -m pip install --quiet yt-dlp
+
       - name: Write secrets (runner only, never in repo)
         env:
           ENV_FILE: ${{ secrets.FACELESS_ENV }}
@@ -140,6 +143,16 @@ jobs:
               print(f"[retry] YouTube not marked done for {slug}; stopping for manual review")
               sys.exit(2)
           video = Path(meta.get("video") or "")
+          if not video.exists() or video.stat().st_size == 0:
+              # Search restored caches already done by restore-keys; fallback:
+              # download the already-published YouTube video by its id.
+              yt_id = (meta.get("posted") or {}).get("youtube") or posted.get("youtube")
+              if yt_id:
+                  video.parent.mkdir(parents=True, exist_ok=True)
+                  print(f"[retry] video missing; downloading from YouTube {yt_id}")
+                  import subprocess
+                  url = f"https://www.youtube.com/watch?v={yt_id}"
+                  subprocess.run(["yt-dlp", "-f", "mp4", "-o", str(video), url], check=True)
           if not video.exists() or video.stat().st_size == 0:
               print(f"::error::video file missing/empty for {slug}: {video}"); sys.exit(2)
           print(f"[retry] exactly one Instagram attempt for {slug} (youtube already done: {posted.get('youtube')})")
