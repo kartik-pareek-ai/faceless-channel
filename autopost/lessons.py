@@ -16,8 +16,8 @@ _MAX = 60  # aakhri 60 seekhein hi rakho, purani khud nikal jaayengi
 
 
 def today_iso() -> str:
-    from datetime import datetime
-    return datetime.now().date().isoformat()
+    from . import schedule_clock
+    return schedule_clock.today_ist().isoformat()
 
 
 def load_state() -> dict:

@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import (config, director_notes, images, learn, llm, render_spec, research,
@@ -941,26 +941,35 @@ def build(topic: str | None = None, style: str = "") -> dict:
     meta["timings"] = timings.as_dict()
     state_io.atomic_write_json(vdir / "meta.json", meta, backup=True)
     state_io.atomic_write_json(dest / "meta.json", meta, backup=True)
+    _record_story_progress(_story_id, _scene_sequence)
+    return meta
+
+
+def _record_story_progress(story_id, scene_sequence) -> None:
+    """Save the used scene sequence and advance the current story part.
+
+    Only a build that actually used a story part may advance it. Explicit-topic
+    builds and story-system fallbacks have no story_id and must leave the story
+    lock untouched.
+    """
+    if not story_id:
+        return
     try:
         from . import story_state
 
-        try:
-            if _story_id and _scene_sequence:
-                from . import story_state as _ss
-
-                _st = _ss.load_state()
-                _cs = _ss.current_story(_st)
-                if _cs and (_cs.get("story_id") or _cs.get("id")) == _story_id:
-                    _cs.setdefault("used_scene_sequences", [])
-                    if _scene_sequence not in _cs["used_scene_sequences"]:
-                        _cs["used_scene_sequences"].append(_scene_sequence)
-                    _ss.save_state(_st)
-        except Exception:  # noqa: BLE001
-            pass
-        story_state.advance_part()
+        st = story_state.load_state()
+        cs = story_state.current_story(st)
+        if not cs or (_cs_id := (cs.get("story_id") or cs.get("id"))) != story_id:
+            return
+        if scene_sequence:
+            cs.setdefault("used_scene_sequences", [])
+            if scene_sequence not in cs["used_scene_sequences"]:
+                cs["used_scene_sequences"].append(scene_sequence)
+            story_state.save_state(st)
+        story_state.advance_part(state=st)
     except Exception as exc:  # noqa: BLE001
         print(f"[dm] story advance failed: {exc}")
-    return meta
+
 
 def rebuild_ready_part(ready_dir: Path) -> dict:
     """Re-voice and re-render one ready buffer part in place (same slug/slot).
@@ -1129,7 +1138,7 @@ def _post_youtube(meta: dict, video: Path, title: str, description: str,
         "video_id": meta.get("video_id") or meta.get("slug"),
         "generation_id": meta.get("generation_id"),
         "day": today,
-        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "status": "pending",
     }
     posted["youtube_intent"] = intent
@@ -1150,6 +1159,16 @@ def _post_youtube(meta: dict, video: Path, title: str, description: str,
             posted["youtube_status"] = "unknown"
             intent["status"] = "unknown"
         posted["youtube_error"] = str(exc)[:300]
+        posted.pop("youtube_gave_up", None)
+        timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
+        return
+    except youtube.YouTubeError as exc:
+        # Auth/config errors from get_service happen before the upload call,
+        # so nothing was sent. Retry is safe after the token is fixed.
+        posted["youtube_status"] = "failed"
+        intent["status"] = "failed"
+        posted["youtube_error"] = f"upload failed before send: {type(exc).__name__}: {exc}"[:300]
+        posted["youtube_intent"] = intent
         posted.pop("youtube_gave_up", None)
         timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
         return
@@ -1228,7 +1247,7 @@ def _post_instagram(meta: dict, video: Path, caption: str, posted: dict,
         "video_id": meta.get("video_id") or meta.get("slug"),
         "generation_id": meta.get("generation_id"),
         "day": today,
-        "started_at": datetime.now().isoformat(timespec="seconds"),
+        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "caption_sha256": hashlib.sha256(caption.encode("utf-8")).hexdigest(),
         "status": "pending",
     }

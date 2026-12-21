@@ -264,11 +264,12 @@ def _purge_stale_story() -> int:
         current_id = (story or {}).get("story_id") or (story or {}).get("id")
     except Exception:  # noqa: BLE001 - no current story means nothing to purge
         return 0
-    if not READY.exists():
+    if not current_id or not READY.exists():
+        # No current story: the last story may have just finished, and its
+        # final part can still be waiting in the buffer. Purging it would
+        # silently drop that part. Identity/target-date rules already stop
+        # stale videos from publishing as today's job.
         return 0
-    # Even with no current story (previous story finished), stale parts from
-    # older stories must not be published as today's video. Keep partial uploads.
-    purge_all_old = current_id is None
     for d in list(READY.iterdir()):
         if not d.is_dir() or d.name == "long":
             continue
@@ -282,9 +283,7 @@ def _purge_stale_story() -> int:
         if meta.get("pipeline_type") == "longform":
             continue
         sid = meta.get("story_id")
-        if sid in (None, ""):
-            continue
-        if not purge_all_old and sid == current_id:
+        if sid in (None, "", current_id):
             continue
         if _has_upload_progress(meta):
             # Partial upload (for example pending Instagram retry) must stay.
@@ -703,17 +702,19 @@ def upload_days() -> list[int]:
 
 
 def upload_hour() -> int:
+    default = schedule_clock.SHORTS_SLOT_IST.hour
     try:
-        return int(config.get("UPLOAD_HOUR", "7") or 7) % 24
+        return int(config.get("UPLOAD_HOUR", str(default)) or default) % 24
     except ValueError:
-        return 7
+        return default
 
 
 def upload_minute() -> int:
+    default = schedule_clock.SHORTS_SLOT_IST.minute
     try:
-        return int(config.get("UPLOAD_MINUTE", "0") or 0) % 60
+        return int(config.get("UPLOAD_MINUTE", str(default)) or default) % 60
     except ValueError:
-        return 0
+        return default
 
 
 def next_slot(now: datetime | None = None) -> datetime:
@@ -750,11 +751,55 @@ def _resume_pending_shorts() -> int:
         if style == "paper16x9":
             continue
         try:
-            dm_pipeline.resume_build(vdir)
+            meta = dm_pipeline.resume_build(vdir)
+            _finish_resumed_story(vdir, meta)
             n += 1
         except Exception as exc:  # noqa: BLE001 - fail ho to agli baar phir try
             print(f"[buffer] resume fail {vdir.name}: {exc}")
     return n
+
+
+def _finish_resumed_story(vdir: Path, meta: dict) -> None:
+    """Record story progress for a pending Short that was resumed.
+
+    A voice failure returns before the story part is advanced, so the resumed
+    video must carry its story fields and move the story on. Otherwise the
+    next build repeats the same part/topic.
+    """
+    try:
+        from . import story_state
+
+        script = json.loads((Path(vdir) / "script.json").read_text(encoding="utf-8"))
+        st = story_state.load_state()
+        story = story_state.current_story(st)
+        if not isinstance(story, dict):
+            return
+        part = story_state.part_info(story)
+        topic = str(script.get("topic") or "").strip()
+        part_topic = str(part.get("topic") or "").strip()
+        if not topic or topic != part_topic:
+            return
+        sid = story.get("story_id") or story.get("id")
+        meta.update({
+            "story_id": sid,
+            "story_title": story.get("title"),
+            "story_part": part.get("part_number"),
+            "story_total_parts": part.get("total_parts"),
+        })
+        if (meta.get("style") or "paper9x16") == "paper9x16":
+            from .shorts import director as _sd
+
+            seq = _sd.scene_sequence(script)
+            if seq:
+                story.setdefault("used_scene_sequences", [])
+                if seq not in story["used_scene_sequences"]:
+                    story["used_scene_sequences"].append(seq)
+        for folder in (Path(meta.get("ready_dir") or (READY / (meta.get("slug") or ""))), Path(vdir)):
+            if folder.is_dir():
+                state_io.atomic_write_json(folder / "meta.json", meta, backup=True)
+        story_state.advance_part(state=st)
+    except Exception as exc:  # noqa: BLE001 - story metadata is best-effort
+        print(f"[buffer] resumed story update failed ({vdir.name}): {exc}")
 
 
 def top_up(target: int | None = None) -> int:
@@ -1026,6 +1071,10 @@ def upload_now(slug: str | None = None) -> int:
     privacy = config.yt_privacy()
     platforms = _configured_platforms()
     candidates = [m for m in ready_videos() if not _all_done(m)]
+    if state.get("last_upload_day") == today_key:
+        # One upload day is already done. Only finish a partial upload; never
+        # publish a fresh video on the same day.
+        candidates = [m for m in candidates if _has_upload_progress(m)]
     if slug:
         candidates = [m for m in candidates
                       if m.get("slug") == slug or slug in str(m.get("slug") or "")]

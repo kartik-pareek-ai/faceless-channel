@@ -172,7 +172,8 @@ def test_weekly_learn_success_advances_the_date(buffer, monkeypatch):
                         lambda: {"last_trial": {"winner": "atlas9x16"}})
     state = {"last_learn_day": "2020-01-01"}
     scheduler._maybe_weekly_learn(state)
-    today = datetime.now().strftime("%Y-%m-%d")
+    from autopost import schedule_clock
+    today = schedule_clock.today_ist().isoformat()
     assert state["last_learn_day"] == today
     assert scheduler._load_state()["last_learn_day"] == today
 
@@ -245,3 +246,103 @@ def test_catchup_is_green_when_long_succeeds(buffer, monkeypatch):
     from autopost import schedule_clock
     scheduler._save_state({"last_upload_day": schedule_clock.today_ist().isoformat()})
     assert scheduler.catchup() == 0
+
+
+def test_purge_stale_story_keeps_completed_story_last_part(buffer, monkeypatch):
+    from autopost import story_state
+
+    path = buffer / "story_state.json"
+    monkeypatch.setattr(story_state, "STATE_FILE", path)
+    story_state.save_state({"current_story": None, "used_concepts": []}, path)
+    make_ready_video(buffer, "last-part")
+    meta_path = buffer / "ready" / "last-part" / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["story_id"] = "Finished Story"
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+
+    assert scheduler._purge_stale_story() == 0
+    assert (buffer / "ready" / "last-part").exists()
+
+
+def test_purge_stale_story_removes_old_story_only_when_current_exists(buffer, monkeypatch):
+    from autopost import story_state
+
+    path = buffer / "story_state.json"
+    monkeypatch.setattr(story_state, "STATE_FILE", path)
+    current = {"story_id": "New Story", "title": "New Story", "part_number": 1,
+               "parts_total": 2, "parts": []}
+    story_state.save_state({"current_story": current, "used_concepts": []}, path)
+    make_ready_video(buffer, "old-part")
+    make_ready_video(buffer, "new-part")
+    for slug, sid in (("old-part", "Old Story"), ("new-part", "New Story")):
+        mp = buffer / "ready" / slug / "meta.json"
+        meta = json.loads(mp.read_text(encoding="utf-8"))
+        meta["story_id"] = sid
+        mp.write_text(json.dumps(meta), encoding="utf-8")
+
+    assert scheduler._purge_stale_story() == 1
+    assert not (buffer / "ready" / "old-part").exists()
+    assert (buffer / "ready" / "new-part").exists()
+
+
+def test_upload_slot_defaults_to_1700_ist(monkeypatch):
+    monkeypatch.delenv("UPLOAD_HOUR", raising=False)
+    monkeypatch.delenv("UPLOAD_MINUTE", raising=False)
+    assert scheduler.upload_hour() == 17
+    assert scheduler.upload_minute() == 0
+
+
+def test_upload_now_does_not_publish_fresh_video_after_today_done(buffer, monkeypatch):
+    from autopost import schedule_clock
+
+    today = schedule_clock.today_ist().isoformat()
+    scheduler._save_state({"last_upload_day": today, "last_upload_slug": "done"})
+    make_ready_video(buffer, "fresh-next-day")
+    calls = []
+    monkeypatch.setattr(scheduler.dm_pipeline, "post", lambda *a, **k: calls.append(1) or {})
+    monkeypatch.setattr(scheduler, "_configured_platforms", lambda: ("youtube", "instagram"))
+    assert scheduler.upload_now() == 0
+    assert calls == []
+
+
+def test_resumed_pending_short_records_story_and_advances_part(tmp_path, monkeypatch):
+    from autopost import dm_pipeline, story_state
+
+    videos = tmp_path / "videos"
+    ready = tmp_path / "ready"
+    videos.mkdir()
+    ready.mkdir()
+    monkeypatch.setattr(dm_pipeline, "VIDEOS", videos)
+    monkeypatch.setattr(scheduler, "READY", ready)
+    path = tmp_path / "story_state.json"
+    monkeypatch.setattr(story_state, "STATE_FILE", path)
+    story = {"story_id": "Story A", "title": "Story A", "concept": "c",
+             "theme": "romance", "characters": ["boy", "girl"],
+             "parts_total": 2, "part_number": 1,
+             "parts": [{"part": 1, "title": "P1", "topic": "Part one topic", "summary": "s1"},
+                       {"part": 2, "title": "P2", "topic": "Part two topic", "summary": "s2"}]}
+    story_state.save_state({"current_story": story, "used_concepts": []}, path)
+    vdir = videos / "part-one"
+    vdir.mkdir()
+    script = {"topic": "Part one topic", "style": "paper9x16",
+              "chapters": [{"title": "Main", "scenes": [
+                  {"scene": "locker", "say": "He opened his locker."},
+                  {"scene": "note", "say": "A note fell out."}]}]}
+    (vdir / "script.json").write_text(json.dumps(script), encoding="utf-8")
+    ready_dir = ready / "part-one"
+    ready_dir.mkdir()
+
+    def fake_resume(_path):
+        meta = {"slug": "part-one", "title": "P1", "style": "paper9x16",
+                "video": str(ready_dir / "part-one.mp4"),
+                "ready_dir": str(ready_dir), "posted": {}}
+        (ready_dir / "part-one.mp4").write_bytes(b"x")
+        (ready_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        return meta
+
+    monkeypatch.setattr(dm_pipeline, "resume_build", fake_resume)
+    assert scheduler._resume_pending_shorts() == 1
+    assert story_state.load_state(path)["current_story"]["part_number"] == 2
+    saved = json.loads((ready_dir / "meta.json").read_text(encoding="utf-8"))
+    assert saved["story_id"] == "Story A"
+    assert saved["story_part"] == 1
