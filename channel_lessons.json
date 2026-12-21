@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "Display \"2026\" as large on-screen year label with line-open animation; for 1806 sanctions history, show period-accurate map borders with ISO3 highlights.",
-    "DESIGN: Add a semi‑transparent bottom timeline bar showing 1806 → 2026 milestones; labels fade in with line‑open animation synced to narration.",
-    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker, paired with a faint heartbeat sound to boost retention.",
     "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene, using 48pt white on semi‑transparent dark bar.",
     "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
     "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
@@ -59,7 +56,10 @@
     "DESIGN: Enlarge the harbour icon to 120pt with a soft outer glow to make the flash more dominant on the map.",
     "Start with a 2‑second hook: flash a vintage ship silhouette on the Gulf map with a sharp “whoosh” SFX, then zoom to the first port to grab attention instantly.",
     "Replace generic draw scenes with a single named Gulf‑Coast map showing 1895 borders, highlight the SS Oregon route in orange, and add a brief pulse animation on the line synced to the narration.",
-    "DESIGN: Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect."
+    "DESIGN: Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect.",
+    "Add a 2‑second hook: flash a map pin on the inland market region with a quick “ding” SFX, then zoom to reveal a bold on‑screen price‑drop number.",
+    "Replace the multiple draw scenes with a single named map of the region, show the falling price as an 80pt white number and a 2‑5 word title, syncing the map trace to narration.",
+    "DESIGN: Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
   ],
   "design_queue": [
     {
@@ -193,6 +193,10 @@
     {
       "name": "vintage_cargo_ship",
       "how": "Detailed hull, tall wooden masts, prominent cargo crates on deck, and a classic steam funnel emitting faint smoke."
+    },
+    {
+      "name": "falling_price_tag",
+      "how": "A bold rectangular tag shape with a downward red arrow piercing through it, featuring high-contrast white text and a soft outer glow."
     }
   ],
   "animation_queue": [
@@ -335,26 +339,30 @@
     {
       "name": "gulf_coast_route_trace",
       "how": "Animate an orange dashed line tracing along the named Gulf Coast ports from open sea to the harbor, synced with narration."
+    },
+    {
+      "name": "price_drop_scale",
+      "how": "The price number scales up quickly with a slight bounce effect while a red downward trend line draws in underneath."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect."
+      "Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
     ],
     "new_icons": [
       {
-        "name": "vintage_cargo_ship",
-        "how": "Detailed hull, tall wooden masts, prominent cargo crates on deck, and a classic steam funnel emitting faint smoke."
+        "name": "falling_price_tag",
+        "how": "A bold rectangular tag shape with a downward red arrow piercing through it, featuring high-contrast white text and a soft outer glow."
       }
     ],
     "new_animations": [
       {
-        "name": "gulf_coast_route_trace",
-        "how": "Animate an orange dashed line tracing along the named Gulf Coast ports from open sea to the harbor, synced with narration."
+        "name": "price_drop_scale",
+        "how": "The price number scales up quickly with a slight bounce effect while a red downward trend line draws in underneath."
       }
     ],
-    "topic": "The first cargo reaches the coast",
-    "checked_at": "2026-12-20"
+    "topic": "Prices fall in the inland market",
+    "checked_at": "2026-12-21"
   },
   "built_animations": [
     "investigator_markers(fact)",
