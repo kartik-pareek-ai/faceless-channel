@@ -163,5 +163,28 @@
     "scheduled_job_id": "shorts-2026-12-21",
     "target_date": "2026-12-21",
     "generation_id": "3002b77ab8e0c154064267f7cd41811731aa7564697a13af933289e6ea6444e1"
+  },
+  {
+    "title": "A Note Leads to a Morning Laugh",
+    "slug": "a-note-leads-to-a-morning-laugh-20261221-044002",
+    "posted": {
+      "youtube_intent": {
+        "job_id": "shorts-2026-12-21",
+        "video_id": "a-note-leads-to-a-morning-laugh-20261221-044002",
+        "generation_id": "66269cc7c9b0b0a8fd80666fd5bbdeafb8e13ccf65bf54c690a0bf662d6c2def",
+        "day": "2026-12-21",
+        "started_at": "2026-12-21T04:51:08",
+        "status": "failed"
+      },
+      "youtube_status": "failed",
+      "youtube_error": "upload failed, outcome unknown: RefreshError: ('invalid_grant: Token has been expired or revoked.', {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})",
+      "instagram_status": "confirmed",
+      "instagram": "17922102042260079"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-21 04:51:35",
+    "scheduled_job_id": "shorts-2026-12-21",
+    "target_date": "2026-12-21",
+    "generation_id": "66269cc7c9b0b0a8fd80666fd5bbdeafb8e13ccf65bf54c690a0bf662d6c2def"
   }
 ]
