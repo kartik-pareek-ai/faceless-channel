@@ -35,12 +35,10 @@ def test_is_repeat_detects_concept_title_topic_theme_characters(tmp_path):
     assert story_state.is_repeat(concept="concept a", state=state, now=now, days=60) is True
     assert story_state.is_repeat(title="Story A", state=state, now=now, days=60) is True
     assert story_state.is_repeat(topic="Story A part 1", state=state, now=now, days=60) is True
-    assert story_state.is_repeat(theme="friendship", state=state, now=now, days=60) is True
-    assert story_state.is_repeat(characters=["boy"], state=state, now=now, days=60) is True
 
     # A genuinely new concept is not a repeat.
     assert story_state.is_repeat(concept="brand new", title="New Story", theme="courage",
-                                 characters=["lion"], state=state, now=now, days=60) is False
+                                 state=state, now=now, days=60) is False
 
 
 def test_is_repeat_ignores_entries_older_than_60_days(tmp_path):

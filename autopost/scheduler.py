@@ -934,6 +934,7 @@ def _upload_day(state: dict, today_key: str, only: tuple[str, ...] | None = None
             else:
                 state["fail_day"] = ""
                 state["fail_platforms"] = []
+                state["retry_attempts"] = 0
             if not posted_any:
                 _save_state(state)
                 return 1
@@ -967,6 +968,8 @@ def _derive_failed_today(state: dict, today_key: str) -> None:
         target = str(entry.get("target_date") or "")[:10]
         if target and target < today_key:
             continue
+        if state.get("fail_day") != today_key:
+            state["retry_attempts"] = 0
         state["fail_day"] = today_key
         state["fail_platforms"] = missing
         _save_state(state)
@@ -988,11 +991,13 @@ def _retry_failed_today(state: dict, today_key: str) -> None:
     platforms = tuple(p for p in (state.get("fail_platforms") or []) if p in PLATFORMS)
     if not platforms:
         return
-    if state.get("retry_day") == today_key:
-        print(f"[catchup] aaj ka retry ho chuka hai, kal dobara")
+    attempts = int(state.get("retry_attempts") or 0)
+    if attempts >= 3:
+        print(f"[catchup] retry cap (3) reached for today, next run nahi hoga")
         return
-    print(f"[catchup] retry: {', '.join(platforms)}")
+    print(f"[catchup] retry: {', '.join(platforms)} (attempt {attempts + 1}/3)")
     state["retry_day"] = today_key
+    state["retry_attempts"] = attempts + 1
     _save_state(state)
     # Retry only a pending video; never build a new one for a failed platform.
     _upload_day(state, today_key, only=platforms, allow_build=False)
@@ -1070,6 +1075,7 @@ def upload_now(slug: str | None = None) -> int:
             else:
                 state["fail_day"] = ""
                 state["fail_platforms"] = []
+                state["retry_attempts"] = 0
             if posted_any:
                 state["last_upload_day"] = today_key
                 state["last_upload_slug"] = last_slug

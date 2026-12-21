@@ -665,7 +665,7 @@ def _read_json(path: Path):
 
 def _generate_script(topic: str, style: str, notes: str,
                      part_number=None, total_parts=None,
-                     previous_scene_sequences=None, topic_mode: bool = False) -> dict:
+                     previous_scene_sequences=None) -> dict:
     """Generate a script and never accept a duplicate title/concept/scene sequence."""
     history = _script_history()
     avoid_titles = set(history["titles"])
@@ -673,15 +673,14 @@ def _generate_script(topic: str, style: str, notes: str,
     for seq in previous_scene_sequences or []:
         if seq:
             sequences.add(tuple(str(x) for x in seq))
-    if not topic_mode:
-        try:
-            from . import story_state
-            st = story_state.load_state()
-            for entry in st.get("used_concepts") or []:
-                if isinstance(entry, dict) and entry.get("concept"):
-                    history["concepts"].add(str(entry["concept"]))
-        except Exception:  # noqa: BLE001
-            pass
+    try:
+        from . import story_state
+        st = story_state.load_state()
+        for entry in st.get("used_concepts") or []:
+            if isinstance(entry, dict) and entry.get("concept"):
+                history["concepts"].add(str(entry["concept"]))
+    except Exception:  # noqa: BLE001
+        pass
 
     def _reject_reason(candidate: dict) -> str:
         reason = shorts_director.duplicate_reason(
@@ -701,7 +700,6 @@ def _generate_script(topic: str, style: str, notes: str,
             topic, style=style, notes=notes,
             part_number=part_number, total_parts=total_parts,
             previous_scene_sequences=previous_scene_sequences,
-            topic_mode=topic_mode,
             avoid_titles=sorted(avoid_titles),
             avoid_scene_sequences=[list(s) for s in sequences],
             variation_seed=attempt,
@@ -722,7 +720,6 @@ def _generate_script(topic: str, style: str, notes: str,
         topic, style=style, notes=notes,
         part_number=part_number, total_parts=total_parts,
         previous_scene_sequences=previous_scene_sequences,
-        topic_mode=topic_mode,
         avoid_titles=sorted(avoid_titles),
         avoid_scene_sequences=[list(s) for s in sequences],
         variation_seed=7,
@@ -742,7 +739,6 @@ def build(topic: str | None = None, style: str = "") -> dict:
     _story_title = None
     _story_part = None
     _story_total = None
-    _topic_mode = False
     with timings.stage("topic_selection"):
         if not topic:
             try:
@@ -755,18 +751,13 @@ def build(topic: str | None = None, style: str = "") -> dict:
                 _story_title = _story.get("title")
                 _story_part = _part.get("part_number")
                 _story_total = _part.get("total_parts")
-                _topic_mode = str(_story.get("mode") or "romance") != "romance"
                 print(f"[dm] story part {_part.get('part_number')}/{_part.get('total_parts')}: {_part.get('title')}")
             except Exception as exc:  # noqa: BLE001 - fallback to normal topic
                 print(f"[dm] story system fallback ({exc})")
                 topic = research.pick_topic()
-                _topic_mode = True
         else:
-            # Explicit topic: if it does not look like a school romance story,
-            # do not force it into the inkreel note/locker template.
-            low = str(topic).lower()
-            romance_words = ("love story", "romance", "school love", "locker", "secret note", "first note")
-            _topic_mode = not any(w in low for w in romance_words)
+            # Explicit topic: always treated as a romantic school story.
+            pass
     print(f"[dm] topic: {topic}")
     brief = None
     try:
@@ -803,7 +794,6 @@ def build(topic: str | None = None, style: str = "") -> dict:
             topic, style=style, notes=notes,
             part_number=_story_part, total_parts=_story_total,
             previous_scene_sequences=_prev_scene_sequences,
-            topic_mode=_topic_mode,
         )
     if script_brief is not None:
         script["research"] = script_brief
@@ -1164,9 +1154,19 @@ def _post_youtube(meta: dict, video: Path, title: str, description: str,
         timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
         return
     except Exception as exc:  # noqa: BLE001 - outcome unknown; reconcile before retry
-        posted["youtube_status"] = "unknown"
+        text = str(exc)
+        low = text.lower()
+        token_error = any(k in low for k in (
+            "invalid_grant", "expired", "revoked", "invalid token",
+            "token has been", "refresherror", "unauthorized", "401",
+        ))
+        if token_error:
+            posted["youtube_status"] = "failed"
+            intent["status"] = "failed"
+        else:
+            posted["youtube_status"] = "unknown"
+            intent["status"] = "unknown"
         posted["youtube_error"] = f"upload failed, outcome unknown: {type(exc).__name__}: {exc}"[:300]
-        intent["status"] = "unknown"
         posted["youtube_intent"] = intent
         posted.pop("youtube_gave_up", None)
         timings.record("upload_youtube", "failed", time.perf_counter() - started, error=exc)
