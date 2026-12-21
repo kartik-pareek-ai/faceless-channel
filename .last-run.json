@@ -3,15 +3,15 @@
   "event_ref": "refs/heads/main",
   "workflow": "Daily video",
   "job": "video",
-  "run_id": "50737832807",
+  "run_id": "50791849102",
   "run_attempt": "1",
-  "job_id": "50737832807:video",
-  "runner": "GitHub Actions 1000001726",
-  "sha": "f308245b9149",
+  "job_id": "50791849102:video",
+  "runner": "GitHub Actions 1000001752",
+  "sha": "42d2d8a1be85",
   "timezone": "Asia/Kolkata",
-  "started_at_utc": "2026-12-21T05:50:15+00:00",
-  "started_at_ist": "2026-12-21T11:20:15+05:30",
+  "started_at_utc": "2026-12-21T11:39:02+00:00",
+  "started_at_ist": "2026-12-21T17:09:02+05:30",
   "scheduled_at_ist": null,
   "schedule_cron": "",
-  "written_at": "2026-12-21T05:50:15.295286+00:00"
+  "written_at": "2026-12-21T11:39:02.677109+00:00"
 }

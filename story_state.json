@@ -2,77 +2,64 @@
   "current": null,
   "used": [],
   "current_story": {
-    "title": "The Map That Changed Trade",
-    "concept": "A trader and a cartographer redraw the routes that connect ports, farms and markets.",
-    "theme": "trade",
+    "title": "Silent Pages",
+    "concept": "A shy boy and a quiet girl connect through accidental notes, shared books, and small moments, building a tender bond that blossoms across school corridors and ends with a heartfelt farewell.",
+    "theme": "romance",
     "characters": [
-      "trader",
-      "cartographer"
+      "boy",
+      "girl"
     ],
-    "mode": "topic",
+    "mode": "romance",
     "parts_total": 5,
     "parts": [
       {
         "part": 1,
-        "title": "The Map That Changed Trade - Part 1",
-        "summary": "Part 1: The old route stops paying.",
-        "topic": "The old route stops paying"
+        "title": "A Note in the Locker",
+        "summary": "Scene sequence: locker → note → class → textbook. The boy opens his locker to find a folded note tucked inside, a doodle from the girl asking about a missing textbook. He decides to return it after class.",
+        "topic": "Unexpected message sparks curiosity"
       },
       {
         "part": 2,
-        "title": "The Map That Changed Trade - Part 2",
-        "summary": "Part 2: A new harbour appears on the map.",
-        "topic": "A new harbour appears on the map"
+        "title": "Between Shelves",
+        "summary": "Scene sequence: library → book → door → room. The girl meets the boy in the school library, they talk by a quiet door, and share a favorite book, discovering common interests.",
+        "topic": "First conversation over a shared book"
       },
       {
         "part": 3,
-        "title": "The Map That Changed Trade - Part 3",
-        "summary": "Part 3: The first cargo reaches the coast.",
-        "topic": "The first cargo reaches the coast"
+        "title": "Counting Secrets",
+        "summary": "Scene sequence: tally → twist → laugh → black. They play a game tallying how many times they catch each other's eye. A twist reveals the girl has been writing secret poems, and they both laugh.",
+        "topic": "A playful tally reveals hidden feelings"
       },
       {
         "part": 4,
-        "title": "The Map That Changed Trade - Part 4",
-        "summary": "Part 4: Prices fall in the inland market.",
-        "topic": "Prices fall in the inland market"
+        "title": "Evening Walk",
+        "summary": "Scene sequence: street → back → hana_crowd → hana_phone. After school they walk down the street, hear a crowd behind them, and exchange phone numbers while the girl types on her phone.",
+        "topic": "Exchanging numbers amid bustling street"
       },
       {
         "part": 5,
-        "title": "The Map That Changed Trade - Part 5",
-        "summary": "Part 5: The map becomes the new normal.",
-        "topic": "The map becomes the new normal"
+        "title": "Golden Farewell",
+        "summary": "Scene sequence: hana_golden → hana_hug → hana_end. On the last day, under a golden sunset, they share a warm hug, sealing their memories as the series ends.",
+        "topic": "Final hug under sunrise"
       }
     ],
-    "story_id": "The Map That Changed Trade",
-    "part_number": 5,
-    "created_at": "2026-12-20T16:18:12.386307+00:00",
+    "story_id": "Silent Pages",
+    "part_number": 3,
+    "created_at": "2026-12-21T11:42:21.599025+00:00",
     "used_scene_sequences": [
-      [
-        "hana_city",
-        "hana_crowd",
-        "tally",
-        "hana_end"
-      ],
-      [
-        "hana_city",
-        "hana_clouds",
-        "hana_typing",
-        "hana_face",
-        "hana_end"
-      ],
-      [
-        "hana_city",
-        "hana_clouds",
-        "hana_typing",
-        "hana_golden",
-        "hana_end"
-      ],
       [
         "locker",
         "note",
-        "room",
-        "laugh",
-        "street"
+        "class",
+        "textbook",
+        "laugh"
+      ],
+      [
+        "note",
+        "library",
+        "book",
+        "street",
+        "laugh"
       ]
     ]
   },
@@ -114,6 +101,25 @@
         "cartographer"
       ],
       "used_at": "2026-12-20T16:18:12.386307+00:00"
+    },
+    {
+      "story_id": "Silent Pages",
+      "concept": "A shy boy and a quiet girl connect through accidental notes, shared books, and small moments, building a tender bond that blossoms across school corridors and ends with a heartfelt farewell.",
+      "title": "Silent Pages",
+      "topic": "A shy boy and a quiet girl connect through accidental notes, shared books, and small moments, building a tender bond that blossoms across school corridors and ends with a heartfelt farewell.",
+      "topics": [
+        "Unexpected message sparks curiosity",
+        "First conversation over a shared book",
+        "A playful tally reveals hidden feelings",
+        "Exchanging numbers amid bustling street",
+        "Final hug under sunrise"
+      ],
+      "theme": "romance",
+      "characters": [
+        "boy",
+        "girl"
+      ],
+      "used_at": "2026-12-21T11:42:21.599025+00:00"
     }
   ]
 }

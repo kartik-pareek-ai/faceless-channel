@@ -1,14 +1,5 @@
 {
   "lessons": [
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene, using 48pt white on semi‑transparent dark bar.",
-    "DESIGN: Add a line‑by‑line typing reveal for the note’s text synced to the voiceover, using 48 pt white font on a semi‑transparent dark bar.",
-    "Add a 0.7‑second close‑up of the clock hands moving from 3:58 to 4:00 as he waits, reinforcing the exact timing and heightening suspense.",
-    "Shift the color palette from cool blues in the locker scene to warm amber during the walk home, using a smooth gradient to signal the mood change.",
-    "DESIGN: Add a subtle vignette that darkens edges when the note is center‑screen to focus attention.",
-    "Add a 2‑second pre‑narration hook showing the folded note being slipped into the locker with a faint heartbeat sound.",
-    "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” fading in sync with each scene.",
-    "DESIGN: Add a subtle paper‑rustle particle burst when the note unfolds, synced to the voiceover, to emphasize the tactile feel.",
-    "Add a 2‑second pre‑narration hook: show the folded note slipping into the locker with a faint heartbeat sound to grab attention instantly.",
     "Insert a bottom timeline bar labeling “Locker Hallway → Classroom → Library → School Walk” that fades in sync with each scene (48 pt white on semi‑transparent dark bar).",
     "DESIGN: Add a gentle parallax pan across the library shelves as he scans, synced to the voiceover to create depth.",
     "Add ambient school sounds (locker clang, hallway chatter) layered under each scene, synced to narration for immersion.",
@@ -59,7 +50,16 @@
     "DESIGN: Increase contrast of the 1895 Gulf Coast map route by using bold amber with a soft outer glow and a subtle pulse effect.",
     "Add a 2‑second hook: flash a map pin on the inland market region with a quick “ding” SFX, then zoom to reveal a bold on‑screen price‑drop number.",
     "Replace the multiple draw scenes with a single named map of the region, show the falling price as an 80pt white number and a 2‑5 word title, syncing the map trace to narration.",
-    "DESIGN: Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
+    "DESIGN: Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text.",
+    "Start with a 2‑second hook: flash a named map pin on the locker location with a quick “ding” SFX, then zoom to the map showing the route, matching the narration.",
+    "Replace the romantic draw scenes with a single period‑accurate India‑Canada map, animate blue‑orange flow lines, and display the $250B figure in 80pt white text with a brief scale‑bounce.",
+    "DESIGN: Switch from romantic draw scenes to a named regional map showing the note passing route with a bold 80pt title and a soft glowing path line.",
+    "Start with a 2‑second hook: flash a map pin on the locker location with a quick “ding” SFX, then zoom to a named map showing the note’s path to grab attention.",
+    "Swap draw scenes for a school floor‑plan map; show the folded paper as an 80pt white icon with a pulse and limit text to a year/2‑5‑word title.",
+    "DESIGN: Replace generic draw scenes with a named classroom floor-plan map showing the exact note passing route with a bold 80pt white stat and soft outer glow.",
+    "Start the video with a 2-second hook featuring a library map pin and a quick ding SFX instead of waiting silently.",
+    "Replace generic library draw scenes with a named library floor-plan map showing the note passing route with a bold 80pt white stat.",
+    "DESIGN: Replace generic draw scenes with a named library floor‑plan map highlighting the note‑passing route, add an 80pt white label for the folded note and apply a soft outer glow to the path line for clear direction."
   ],
   "design_queue": [
     {
@@ -197,6 +197,10 @@
     {
       "name": "falling_price_tag",
       "how": "A bold rectangular tag shape with a downward red arrow piercing through it, featuring high-contrast white text and a soft outer glow."
+    },
+    {
+      "name": "sticky_note_icon",
+      "how": "Draw a yellow rectangle with a folded top‑right corner, thin white border, and two short black lines to suggest handwritten text."
     }
   ],
   "animation_queue": [
@@ -343,25 +347,37 @@
     {
       "name": "price_drop_scale",
       "how": "The price number scales up quickly with a slight bounce effect while a red downward trend line draws in underneath."
+    },
+    {
+      "name": "note_slide",
+      "how": "A folded note icon glides smoothly across the screen from left to right, leaving a faint trailing motion blur."
+    },
+    {
+      "name": "path_trace",
+      "how": "Dotted orange line draws smoothly across the classroom layout map from the locker icon to the desk, synced to narration."
+    },
+    {
+      "name": "pin_fade_in",
+      "how": "Map pin scales from 0 to 1 with a quick bounce while a ding SFX plays, then fades into the corner of the library map within the first 2 seconds."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Switch from generic romantic draw scenes to a named inland market map with an animated price drop indicator and bold 80pt text."
+      "Replace generic draw scenes with a named library floor‑plan map highlighting the note‑passing route, add an 80pt white label for the folded note and apply a soft outer glow to the path line for clear direction."
     ],
     "new_icons": [
       {
-        "name": "falling_price_tag",
-        "how": "A bold rectangular tag shape with a downward red arrow piercing through it, featuring high-contrast white text and a soft outer glow."
+        "name": "sticky_note_icon",
+        "how": "Draw a yellow rectangle with a folded top‑right corner, thin white border, and two short black lines to suggest handwritten text."
       }
     ],
     "new_animations": [
       {
-        "name": "price_drop_scale",
-        "how": "The price number scales up quickly with a slight bounce effect while a red downward trend line draws in underneath."
+        "name": "pin_fade_in",
+        "how": "Map pin scales from 0 to 1 with a quick bounce while a ding SFX plays, then fades into the corner of the library map within the first 2 seconds."
       }
     ],
-    "topic": "Prices fall in the inland market",
+    "topic": "First conversation over a shared book",
     "checked_at": "2026-12-21"
   },
   "built_animations": [
