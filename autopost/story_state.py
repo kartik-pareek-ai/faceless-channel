@@ -65,7 +65,8 @@ def load_state(path: Path | None = None) -> dict:
 
 def save_state(state: dict, path: Path | None = None) -> None:
     p = _state_path(path)
-    p.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    from . import state_io
+    state_io.atomic_write_text(p, json.dumps(state, indent=2, ensure_ascii=False))
 
 
 def _characters(entry: dict) -> set[str]:
