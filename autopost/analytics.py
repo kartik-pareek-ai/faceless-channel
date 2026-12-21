@@ -34,7 +34,8 @@ def _parse_day(text: str):
 
 
 def _today():
-    return datetime.now().date()
+    from . import schedule_clock
+    return schedule_clock.today_ist()
 
 
 def _posted() -> list[dict]:

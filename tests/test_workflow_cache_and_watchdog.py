@@ -191,3 +191,10 @@ def test_long_quality_gate_docstring_states_fail_closed_default():
     assert "fail-closed" in doc
     assert "on by default" in doc
     assert "off by default" not in doc
+
+
+def test_daily_upload_now_uses_valid_scheduler_command():
+    text = _text("daily-video.yml")
+    assert "scheduler top_up" not in text
+    start = text.index("QUALITY_GATE=0 python -m autopost.scheduler upload-now")
+    assert "python -m autopost.scheduler build" in text[start:]
