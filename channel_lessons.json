@@ -1,9 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'folded_note' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'footprint_icon' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'grimoire_key' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'hidden_room' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'investment_arrow' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'library_clock' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'library_clock_face' bot ne banaya aur test pass kiya",
@@ -59,7 +55,11 @@
     "Swap walk_path_reveal for a subtle window_glow_pulse in the music‑room and boost the text label size 15% for better readability on the wooden background.",
     "DESIGN: Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background.",
     "VIEWS: The sensational 'lost port' title got only 4 views; prioritize proven trending topics like mysteries or historical facts with strong hooks.",
-    "VIEWS: Add eye‑catching thumbnails and captions; low engagement suggests poor visual appeal and lack of subtitles for silent viewing."
+    "VIEWS: Add eye‑catching thumbnails and captions; low engagement suggests poor visual appeal and lack of subtitles for silent viewing.",
+    "Add a sunrise light‑leak transition when the note is read, synced with the narration, to highlight the emotional cue and create visual impact.",
+    "Add subtitles for the note and hug dialogue and design a thumbnail showing the golden window scene, increasing click‑through for silent viewers.",
+    "DESIGN: Add a named map_zoom tracing the route from the locker to the music‑room window, synced with street_run_pan for clear context.",
+    "DESIGN: Increase text label size by 15 % on the music‑room window scene to improve legibility against the wooden background."
   ],
   "design_queue": [
     {
@@ -107,26 +107,26 @@
     {
       "name": "guitar_strum_pulse",
       "how": "Animate subtle vibration waves radiating outward from the guitar strings while the body gently tilts up and down on beat."
+    },
+    {
+      "name": "sunrise_light_leak_transition",
+      "how": "Overlay a soft golden light‑leak that fades in as the note is read, timed with the narration."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background."
+      "Add a named map_zoom tracing the route from the locker to the music‑room window, synced with street_run_pan for clear context.",
+      "Increase text label size by 15 % on the music‑room window scene to improve legibility against the wooden background."
     ],
-    "new_icons": [
-      {
-        "name": "music_room_window",
-        "how": "Large arched window frame with horizontal wooden panes, sheer curtains parted on sides, and soft daylight filtering inward."
-      }
-    ],
+    "new_icons": [],
     "new_animations": [
       {
-        "name": "guitar_strum_pulse",
-        "how": "Acoustic guitar icon centered on screen pulses gently in sync with audio beats while glowing light waves expand outward."
+        "name": "sunrise_light_leak_transition",
+        "how": "Overlay a soft golden light‑leak that fades in as the note is read, timed with the narration."
       }
     ],
-    "topic": "Exchanging numbers amid bustling street",
-    "checked_at": "2026-12-22"
+    "topic": "Final hug under sunrise",
+    "checked_at": "2026-12-23"
   },
   "built_animations": [
     "airplane_route_trace(journey)",

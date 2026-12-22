@@ -211,7 +211,10 @@
     "posted": {
       "youtube_status": "confirmed",
       "youtube": "8vJpvZg0GIw",
-      "youtube_url": "https://www.youtube.com/watch?v=8vJpvZg0GIw"
+      "youtube_url": "https://www.youtube.com/watch?v=8vJpvZg0GIw",
+      "instagram_status": "confirmed",
+      "instagram_fails": 1,
+      "instagram": "18086380865344307"
     },
     "gave_up": [],
     "uploaded_at": "2026-12-22 19:37:18",
