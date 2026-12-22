@@ -204,5 +204,19 @@
     "scheduled_job_id": "shorts-2026-12-22",
     "target_date": "2026-12-22",
     "generation_id": "9879395eba018e190056ce70684796f361895ad6783744bb09a7c48f95b715bb"
+  },
+  {
+    "title": "A Secret Note in the Hallway",
+    "slug": "a-secret-note-in-the-hallway-20261221-114241",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "8vJpvZg0GIw",
+      "youtube_url": "https://www.youtube.com/watch?v=8vJpvZg0GIw"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-22 19:37:18",
+    "scheduled_job_id": "shorts-2026-12-23",
+    "target_date": "2026-12-23",
+    "generation_id": "0b54dfb8e2ca93e24ff2b974d05e0f44696d6c086c72102d14d525e9f482625e"
   }
 ]

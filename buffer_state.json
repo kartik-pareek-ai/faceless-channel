@@ -1,9 +1,11 @@
 {
   "last_learn_day": "2026-12-19",
-  "last_upload_day": "2026-12-22",
-  "last_upload_slug": "first-chat-over-a-shared-book-20261221-114551",
-  "fail_day": "",
-  "fail_platforms": [],
+  "last_upload_day": "2026-12-23",
+  "last_upload_slug": "a-secret-note-in-the-hallway-20261221-114241",
+  "fail_day": "2026-12-23",
+  "fail_platforms": [
+    "instagram"
+  ],
   "retry_day": "2026-12-21",
   "retry_attempts": 0
 }

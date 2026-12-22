@@ -1,7 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'data_center' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'falling_price_tag' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'folded_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'footprint_icon' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'grimoire_key' bot ne banaya aur test pass kiya",
@@ -59,7 +57,9 @@
     "DESIGN: Increase text label size by 15 percent on the window seat scene to ensure better readability against the wooden background.",
     "Add a named map‑zoom that traces the route from the locker to the music‑room window, syncing the street_run_pan animation with the narration for clear context.",
     "Swap walk_path_reveal for a subtle window_glow_pulse in the music‑room and boost the text label size 15% for better readability on the wooden background.",
-    "DESIGN: Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background."
+    "DESIGN: Increase text label size by 15 percent on the music room window scene to improve legibility against the wooden background.",
+    "VIEWS: The sensational 'lost port' title got only 4 views; prioritize proven trending topics like mysteries or historical facts with strong hooks.",
+    "VIEWS: Add eye‑catching thumbnails and captions; low engagement suggests poor visual appeal and lack of subtitles for silent viewing."
   ],
   "design_queue": [
     {
@@ -204,5 +204,20 @@
     "tape_strip",
     "unfolded_note",
     "vintage_cargo_ship"
+  ],
+  "analyzed_ids": [
+    "aZnPXjls-ZE"
+  ],
+  "last_analyzed_day": "2026-12-23",
+  "views_snapshot": [
+    {
+      "title": "Lost Port of India Sank Beneath Waves",
+      "published": "2026-12-13",
+      "youtube_views": 4,
+      "youtube_likes": 0,
+      "instagram_views": null,
+      "instagram_likes": null,
+      "total_views": 4
+    }
   ]
 }
