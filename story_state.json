@@ -1,7 +1,61 @@
 {
   "current": null,
   "used": [],
-  "current_story": null,
+  "current_story": {
+    "title": "Locker Diary Love",
+    "concept": "A shy boy discovers a forgotten diary tucked inside his locker. A simple note inside sparks a secret exchange with the girl who wrote it, leading them through whispered messages, shared books, tallying tiny gestures, and midnight meetings, until they finally meet on the school street at graduation, realizing their friendship turned into first love.",
+    "theme": "romance",
+    "characters": [
+      "boy",
+      "girl"
+    ],
+    "mode": "romance",
+    "parts_total": 5,
+    "parts": [
+      {
+        "part": 1,
+        "title": "The Forgotten Locker",
+        "summary": "The boy opens his locker, finds a hidden note inside a textbook, reads the shy confession, and slips the note back before class begins.",
+        "topic": "locker note discovery"
+      },
+      {
+        "part": 2,
+        "title": "Midnight Library Mystery",
+        "summary": "In the quiet library, the girl spots the boy holding the note, they exchange the same book, open the library door together, and share a nervous laugh.",
+        "topic": "library book exchange"
+      },
+      {
+        "part": 3,
+        "title": "Counting Hearts",
+        "summary": "Back in the classroom, they keep a secret tally of small gestures on a scrap of paper, the room feels intimate, a twist reveals they both wrote in the same diary, and they smile at the back of the class.",
+        "topic": "tally secret bond"
+      },
+      {
+        "part": 4,
+        "title": "City Lights Promise",
+        "summary": "After school, they meet on the street, the boy shows his phone, they type quick messages, then share a warm hug under the city lights.",
+        "topic": "street phone hug"
+      },
+      {
+        "part": 5,
+        "title": "Final Chapter Farewell",
+        "summary": "On graduation day, they close the diary together, a golden sunrise reflects on their faces, the screen fades to black as clouds drift, ending their story.",
+        "topic": "graduation goodbye"
+      }
+    ],
+    "story_id": "Locker Diary Love",
+    "part_number": 2,
+    "created_at": "2026-12-23T19:17:33.181135+00:00",
+    "used_scene_sequences": [
+      [
+        "locker",
+        "note",
+        "library",
+        "door",
+        "laugh"
+      ]
+    ]
+  },
   "used_concepts": [
     {
       "story_id": "Whispers Between the Lockers",
@@ -59,6 +113,25 @@
         "girl"
       ],
       "used_at": "2026-12-21T11:42:21.599025+00:00"
+    },
+    {
+      "story_id": "Locker Diary Love",
+      "concept": "A shy boy discovers a forgotten diary tucked inside his locker. A simple note inside sparks a secret exchange with the girl who wrote it, leading them through whispered messages, shared books, tallying tiny gestures, and midnight meetings, until they finally meet on the school street at graduation, realizing their friendship turned into first love.",
+      "title": "Locker Diary Love",
+      "topic": "A shy boy discovers a forgotten diary tucked inside his locker. A simple note inside sparks a secret exchange with the girl who wrote it, leading them through whispered messages, shared books, tallying tiny gestures, and midnight meetings, until they finally meet on the school street at graduation, realizing their friendship turned into first love.",
+      "topics": [
+        "locker note discovery",
+        "library book exchange",
+        "tally secret bond",
+        "street phone hug",
+        "graduation goodbye"
+      ],
+      "theme": "romance",
+      "characters": [
+        "boy",
+        "girl"
+      ],
+      "used_at": "2026-12-23T19:17:33.181135+00:00"
     }
   ]
 }

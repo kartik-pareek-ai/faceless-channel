@@ -221,5 +221,21 @@
     "scheduled_job_id": "shorts-2026-12-23",
     "target_date": "2026-12-23",
     "generation_id": "0b54dfb8e2ca93e24ff2b974d05e0f44696d6c086c72102d14d525e9f482625e"
+  },
+  {
+    "title": "Street Sprint to a Music Room Note",
+    "slug": "street-sprint-to-a-music-room-note-20261221-211707",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "LxRDuCPEmog",
+      "youtube_url": "https://www.youtube.com/watch?v=LxRDuCPEmog",
+      "instagram_status": "confirmed",
+      "instagram": "18100842938155310"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-23 19:17:02",
+    "scheduled_job_id": "shorts-2026-12-24",
+    "target_date": "2026-12-24",
+    "generation_id": "735b3ed50c60bfb94c13cf27855767d893699fc46e265eccf18e49302c199b61"
   }
 ]
