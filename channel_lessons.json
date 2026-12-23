@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'light_leak' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'morocco_flag_pin' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'quill_pen' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'running_shoes' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'school_shelf' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'sticky_note' bot ne banaya aur test pass kiya",
@@ -59,7 +56,10 @@
     "DESIGN: Increase text label size by 15 % on the music‑room window scene to improve legibility against the wooden background.",
     "Include a named map_zoom that traces the route from the locker to the music‑room window and sync it with the street_run_pan audio for clear spatial context.",
     "Boost the window‑seat text label by 15% and add subtitles for the note; replace walk_path_reveal with a subtle window_glow_pulse to improve readability and visual variety.",
-    "DESIGN: Add a subtle paper_flutter_animation when the folded note drops from the locker to give physical weight."
+    "DESIGN: Add a subtle paper_flutter_animation when the folded note drops from the locker to give physical weight.",
+    "Introduce a unique animation preset for the library book exchange (e.g., book_swap_fade) instead of reusing walk_path_reveal, to add visual variety.",
+    "Add a synchronized map‑zoom that traces the locker‑to‑library path, aligning the zoom speed with the narration for clearer context.",
+    "DESIGN: Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background."
   ],
   "design_queue": [
     {
@@ -93,6 +93,10 @@
     {
       "name": "folded_note",
       "how": "Create a thin rectangle with a central crease line, slightly curled corners, and a faint blue ink hint on the visible edge."
+    },
+    {
+      "name": "library_book",
+      "how": "Draw a thin rectangular book with a visible spine, two subtle page lines, and a small red bookmark tab on the top edge."
     }
   ],
   "animation_queue": [
@@ -119,25 +123,29 @@
     {
       "name": "paper_flutter_fall",
       "how": "Animate the folded_note rotating gently and drifting down over 0.6 s, easing out as it lands on the floor."
+    },
+    {
+      "name": "book_swap_fade",
+      "how": "When the note is read, animate two library_book icons moving toward each other, overlapping, then fading into a single combined book icon."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Add a subtle paper_flutter_animation when the folded note drops from the locker to give physical weight."
+      "Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background."
     ],
     "new_icons": [
       {
-        "name": "folded_note",
-        "how": "Create a thin rectangle with a central crease line, slightly curled corners, and a faint blue ink hint on the visible edge."
+        "name": "library_book",
+        "how": "Draw a thin rectangular book with a visible spine, two subtle page lines, and a small red bookmark tab on the top edge."
       }
     ],
     "new_animations": [
       {
-        "name": "paper_flutter_fall",
-        "how": "Animate the folded_note rotating gently and drifting down over 0.6 s, easing out as it lands on the floor."
+        "name": "book_swap_fade",
+        "how": "When the note is read, animate two library_book icons moving toward each other, overlapping, then fading into a single combined book icon."
       }
     ],
-    "topic": "locker note discovery",
+    "topic": "library book exchange",
     "checked_at": "2026-12-24"
   },
   "built_animations": [

@@ -44,7 +44,7 @@
       }
     ],
     "story_id": "Locker Diary Love",
-    "part_number": 2,
+    "part_number": 3,
     "created_at": "2026-12-23T19:17:33.181135+00:00",
     "used_scene_sequences": [
       [
@@ -52,6 +52,13 @@
         "note",
         "library",
         "door",
+        "laugh"
+      ],
+      [
+        "class",
+        "locker",
+        "note",
+        "library",
         "laugh"
       ]
     ]
