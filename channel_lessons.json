@@ -1,14 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'investment_arrow' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'library_clock' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'library_clock_face' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'light_leak' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'morocco_flag_pin' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'quill_pen' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'running_shoes' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'school_shelf' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'sticky_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'vintage_cargo_ship' bot ne banaya aur test pass kiya",
@@ -59,7 +50,16 @@
     "Add a sunrise light‑leak transition when the note is read, synced with the narration, to highlight the emotional cue and create visual impact.",
     "Add subtitles for the note and hug dialogue and design a thumbnail showing the golden window scene, increasing click‑through for silent viewers.",
     "DESIGN: Add a named map_zoom tracing the route from the locker to the music‑room window, synced with street_run_pan for clear context.",
-    "DESIGN: Increase text label size by 15 % on the music‑room window scene to improve legibility against the wooden background."
+    "DESIGN: Increase text label size by 15 % on the music‑room window scene to improve legibility against the wooden background.",
+    "AUTO ICON: 'acoustic_guitar' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'music_room_window' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'sticky_note_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'vanished_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_slide(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'path_trace(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'pin_fade_in(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'guitar_strum_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'sunrise_light_leak_transition(fact)' bot ne preset banaya aur test pass kiya"
   ],
   "design_queue": [
     {
@@ -73,46 +73,9 @@
     {
       "name": "trader_stick_figure",
       "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
-    },
-    {
-      "name": "vanished_silhouette",
-      "how": "Draw a simple dark silhouette of a person with fading edges to suggest disappearance."
-    },
-    {
-      "name": "sticky_note_icon",
-      "how": "Draw a yellow rectangle with a folded top‑right corner, thin white border, and two short black lines to suggest handwritten text."
-    },
-    {
-      "name": "acoustic_guitar",
-      "how": "Make a detailed wooden body with a round sound hole, thin neck, headstock with tuning pegs, and six fine strings stretched across."
-    },
-    {
-      "name": "music_room_window",
-      "how": "Large arched window frame with horizontal wooden panes, sheer curtains parted on sides, and soft daylight filtering inward."
     }
   ],
-  "animation_queue": [
-    {
-      "name": "note_slide",
-      "how": "A folded note icon glides smoothly across the screen from left to right, leaving a faint trailing motion blur."
-    },
-    {
-      "name": "path_trace",
-      "how": "Dotted orange line draws smoothly across the classroom layout map from the locker icon to the desk, synced to narration."
-    },
-    {
-      "name": "pin_fade_in",
-      "how": "Map pin scales from 0 to 1 with a quick bounce while a ding SFX plays, then fades into the corner of the library map within the first 2 seconds."
-    },
-    {
-      "name": "guitar_strum_pulse",
-      "how": "Animate subtle vibration waves radiating outward from the guitar strings while the body gently tilts up and down on beat."
-    },
-    {
-      "name": "sunrise_light_leak_transition",
-      "how": "Overlay a soft golden light‑leak that fades in as the note is read, timed with the narration."
-    }
-  ],
+  "animation_queue": [],
   "last_design_plan": {
     "design_fixes": [
       "Add a named map_zoom tracing the route from the locker to the music‑room window, synced with street_run_pan for clear context.",
@@ -137,6 +100,7 @@
     "era_fade_transition(map)",
     "flow_line_pulse(fact)",
     "flow_line_travel(journey)",
+    "guitar_strum_pulse(fact)",
     "gulf_coast_route_trace(draw)",
     "harbour_ripple_pulse(fact)",
     "investigator_markers(fact)",
@@ -148,10 +112,13 @@
     "map_zoom_path(draw)",
     "milestone_highlight(year)",
     "milk_flow_line(draw)",
+    "note_slide(big)",
     "note_typing_reveal(quote)",
     "note_unfold(fact)",
     "number_counter_animation(fact)",
     "outage_wave(map)",
+    "path_trace(draw)",
+    "pin_fade_in(map)",
     "price_drop_scale(big)",
     "quill_write(draw)",
     "rail_route_animation(journey)",
@@ -165,6 +132,7 @@
     "step_pulse_animation(fact)",
     "sticky_note_reveal(fact)",
     "street_run_pan(fact)",
+    "sunrise_light_leak_transition(fact)",
     "tape_peel_reveal(draw)",
     "textbook_open(fact)",
     "textbook_search(journey)",
@@ -174,6 +142,7 @@
     "zoom_in_route(draw)"
   ],
   "built_icons": [
+    "acoustic_guitar",
     "airplane_silhouette",
     "ancient_book",
     "ancient_key",
@@ -197,12 +166,15 @@
     "library_clock_face",
     "light_leak",
     "morocco_flag_pin",
+    "music_room_window",
     "quill_pen",
     "running_shoes",
     "school_shelf",
     "sticky_note",
+    "sticky_note_icon",
     "tape_strip",
     "unfolded_note",
+    "vanished_silhouette",
     "vintage_cargo_ship"
   ],
   "analyzed_ids": [
