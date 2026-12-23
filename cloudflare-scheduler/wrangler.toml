@@ -7,7 +7,7 @@ workers_dev = false
 crons = ["*/5 11-13 * * *"]
 
 [vars]
-GITHUB_OWNER = "kartik-pareek-ai"
+GITHUB_OWNER = "kartikkparik"
 GITHUB_REPO = "faceless-channel"
 GITHUB_WORKFLOW = "daily-video.yml"
 GITHUB_REF = "main"
