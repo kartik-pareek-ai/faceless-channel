@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'running_shoes' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'school_shelf' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'sticky_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
     "AUTO ICON: 'vintage_cargo_ship' bot ne banaya aur test pass kiya",
@@ -59,7 +56,10 @@
     "DESIGN: Add a subtle paper_flutter_animation when the folded note drops from the locker to give physical weight.",
     "Introduce a unique animation preset for the library book exchange (e.g., book_swap_fade) instead of reusing walk_path_reveal, to add visual variety.",
     "Add a synchronized map‑zoom that traces the locker‑to‑library path, aligning the zoom speed with the narration for clearer context.",
-    "DESIGN: Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background."
+    "DESIGN: Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
+    "Add subtitles for the note and the final laugh, and design a thumbnail that shows the note turning into a bond; this drives silent‑view clicks.",
+    "Introduce a unique animation for the library exchange (book_swap_fade) and add a named map‑zoom tracing locker‑to‑library synced with narration.",
+    "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition."
   ],
   "design_queue": [
     {
@@ -127,25 +127,25 @@
     {
       "name": "book_swap_fade",
       "how": "When the note is read, animate two library_book icons moving toward each other, overlapping, then fading into a single combined book icon."
+    },
+    {
+      "name": "paper_flutter_animation",
+      "how": "A gentle fluttering motion of the folded note as it falls from the locker, lasting 0.8 seconds before landing."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background."
+      "Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
+      "Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition."
     ],
-    "new_icons": [
-      {
-        "name": "library_book",
-        "how": "Draw a thin rectangular book with a visible spine, two subtle page lines, and a small red bookmark tab on the top edge."
-      }
-    ],
+    "new_icons": [],
     "new_animations": [
       {
-        "name": "book_swap_fade",
-        "how": "When the note is read, animate two library_book icons moving toward each other, overlapping, then fading into a single combined book icon."
+        "name": "paper_flutter_animation",
+        "how": "A gentle fluttering motion of the folded note as it falls from the locker, lasting 0.8 seconds before landing."
       }
     ],
-    "topic": "library book exchange",
+    "topic": "tally secret bond",
     "checked_at": "2026-12-24"
   },
   "built_animations": [
