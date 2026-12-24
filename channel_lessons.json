@@ -1,18 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'vintage_cargo_ship' bot ne banaya aur test pass kiya",
-    "AUTO ANIMATION: 'zoom_in_route(draw)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'alice_bob_key_exchange(big)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'shared_secret_label_fade(title)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'treasure_island_hop(fact)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'key_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'data_packet_move(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'secret_packet_flow(journey)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'note_unfold(fact)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'locker_note_reveal(fact)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'textbook_open(fact)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'textbook_search(journey)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'map_zoom_path(draw)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'locker_open_zoom(big)' bot ne preset banaya aur test pass kiya",
@@ -59,7 +46,20 @@
     "DESIGN: Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
     "Add subtitles for the note and the final laugh, and design a thumbnail that shows the note turning into a bond; this drives silent‑view clicks.",
     "Introduce a unique animation for the library exchange (book_swap_fade) and add a named map‑zoom tracing locker‑to‑library synced with narration.",
-    "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition."
+    "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition.",
+    "AUTO ICON: 'acoustic_guitar' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'library_book' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'music_room_window' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'sticky_note_icon' bot ne banaya aur test pass kiya",
+    "AUTO ICON: 'vanished_silhouette' bot ne banaya aur test pass kiya",
+    "AUTO ANIMATION: 'note_slide(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'path_trace(draw)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'pin_fade_in(map)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'guitar_strum_pulse(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'sunrise_light_leak_transition(big)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'paper_flutter_fall(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'book_swap_fade(fact)' bot ne preset banaya aur test pass kiya",
+    "AUTO ANIMATION: 'paper_flutter_animation(fact)' bot ne preset banaya aur test pass kiya"
   ],
   "design_queue": [
     {
@@ -75,64 +75,11 @@
       "how": "Simple stick figure with a dot eye, smiling mouth, one hand raised in cheer, drawn in solid line style."
     },
     {
-      "name": "vanished_silhouette",
-      "how": "Draw a simple dark silhouette of a person with fading edges to suggest disappearance."
-    },
-    {
-      "name": "sticky_note_icon",
-      "how": "Draw a yellow rectangle with a folded top‑right corner, thin white border, and two short black lines to suggest handwritten text."
-    },
-    {
-      "name": "acoustic_guitar",
-      "how": "Make a detailed wooden body with a round sound hole, thin neck, headstock with tuning pegs, and six fine strings stretched across."
-    },
-    {
-      "name": "music_room_window",
-      "how": "Large arched window frame with horizontal wooden panes, sheer curtains parted on sides, and soft daylight filtering inward."
-    },
-    {
       "name": "folded_note",
       "how": "Create a thin rectangle with a central crease line, slightly curled corners, and a faint blue ink hint on the visible edge."
-    },
-    {
-      "name": "library_book",
-      "how": "Draw a thin rectangular book with a visible spine, two subtle page lines, and a small red bookmark tab on the top edge."
     }
   ],
-  "animation_queue": [
-    {
-      "name": "note_slide",
-      "how": "A folded note icon glides smoothly across the screen from left to right, leaving a faint trailing motion blur."
-    },
-    {
-      "name": "path_trace",
-      "how": "Dotted orange line draws smoothly across the classroom layout map from the locker icon to the desk, synced to narration."
-    },
-    {
-      "name": "pin_fade_in",
-      "how": "Map pin scales from 0 to 1 with a quick bounce while a ding SFX plays, then fades into the corner of the library map within the first 2 seconds."
-    },
-    {
-      "name": "guitar_strum_pulse",
-      "how": "Animate subtle vibration waves radiating outward from the guitar strings while the body gently tilts up and down on beat."
-    },
-    {
-      "name": "sunrise_light_leak_transition",
-      "how": "Overlay a soft golden light‑leak that fades in as the note is read, timed with the narration."
-    },
-    {
-      "name": "paper_flutter_fall",
-      "how": "Animate the folded_note rotating gently and drifting down over 0.6 s, easing out as it lands on the floor."
-    },
-    {
-      "name": "book_swap_fade",
-      "how": "When the note is read, animate two library_book icons moving toward each other, overlapping, then fading into a single combined book icon."
-    },
-    {
-      "name": "paper_flutter_animation",
-      "how": "A gentle fluttering motion of the folded note as it falls from the locker, lasting 0.8 seconds before landing."
-    }
-  ],
+  "animation_queue": [],
   "last_design_plan": {
     "design_fixes": [
       "Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
@@ -151,12 +98,14 @@
   "built_animations": [
     "airplane_route_trace(journey)",
     "alice_bob_key_exchange(big)",
+    "book_swap_fade(fact)",
     "confetti_burst(end)",
     "cryptic_text_glitch(fact)",
     "data_packet_move(journey)",
     "era_fade_transition(map)",
     "flow_line_pulse(fact)",
     "flow_line_travel(journey)",
+    "guitar_strum_pulse(fact)",
     "gulf_coast_route_trace(draw)",
     "harbour_ripple_pulse(fact)",
     "investigator_markers(fact)",
@@ -168,10 +117,15 @@
     "map_zoom_path(draw)",
     "milestone_highlight(year)",
     "milk_flow_line(draw)",
+    "note_slide(fact)",
     "note_typing_reveal(quote)",
     "note_unfold(fact)",
     "number_counter_animation(fact)",
     "outage_wave(map)",
+    "paper_flutter_animation(fact)",
+    "paper_flutter_fall(fact)",
+    "path_trace(draw)",
+    "pin_fade_in(map)",
     "price_drop_scale(big)",
     "quill_write(draw)",
     "rail_route_animation(journey)",
@@ -185,6 +139,7 @@
     "step_pulse_animation(fact)",
     "sticky_note_reveal(fact)",
     "street_run_pan(fact)",
+    "sunrise_light_leak_transition(big)",
     "tape_peel_reveal(draw)",
     "textbook_open(fact)",
     "textbook_search(journey)",
@@ -194,6 +149,7 @@
     "zoom_in_route(draw)"
   ],
   "built_icons": [
+    "acoustic_guitar",
     "airplane_silhouette",
     "ancient_book",
     "ancient_key",
@@ -213,16 +169,20 @@
     "grimoire_key",
     "hidden_room",
     "investment_arrow",
+    "library_book",
     "library_clock",
     "library_clock_face",
     "light_leak",
     "morocco_flag_pin",
+    "music_room_window",
     "quill_pen",
     "running_shoes",
     "school_shelf",
     "sticky_note",
+    "sticky_note_icon",
     "tape_strip",
     "unfolded_note",
+    "vanished_silhouette",
     "vintage_cargo_ship"
   ],
   "analyzed_ids": [
