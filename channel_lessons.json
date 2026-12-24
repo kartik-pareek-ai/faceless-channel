@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "AUTO ICON: 'tape_strip' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'unfolded_note' bot ne banaya aur test pass kiya",
-    "AUTO ICON: 'vintage_cargo_ship' bot ne banaya aur test pass kiya",
     "AUTO ANIMATION: 'zoom_in_route(draw)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'alice_bob_key_exchange(big)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'shared_secret_label_fade(title)' bot ne preset banaya aur test pass kiya",
@@ -59,7 +56,10 @@
     "DESIGN: Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
     "Add subtitles for the note and the final laugh, and design a thumbnail that shows the note turning into a bond; this drives silent‑view clicks.",
     "Introduce a unique animation for the library exchange (book_swap_fade) and add a named map‑zoom tracing locker‑to‑library synced with narration.",
-    "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition."
+    "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition.",
+    "Design a thumbnail that highlights the phone‑hug moment with bright colors and a short hook text (e.g., “Unexpected Street Phone Hug!”) to raise click‑through rate.",
+    "Add a unique animation preset like “phone_hug_glow” plus a soft chime synced to the hug scene, giving it visual and audio distinction from other segments.",
+    "DESIGN: Increase text label size by 15 percent on the locker scene to improve legibility against the metallic background."
   ],
   "design_queue": [
     {
@@ -97,6 +97,10 @@
     {
       "name": "library_book",
       "how": "Draw a thin rectangular book with a visible spine, two subtle page lines, and a small red bookmark tab on the top edge."
+    },
+    {
+      "name": "rotary_pay_phone",
+      "how": "Wall-mounted vintage metal box with a round dial circle, central push buttons, and a hooked black handset on the side."
     }
   ],
   "animation_queue": [
@@ -131,22 +135,30 @@
     {
       "name": "paper_flutter_animation",
       "how": "A gentle fluttering motion of the folded note as it falls from the locker, lasting 0.8 seconds before landing."
+    },
+    {
+      "name": "phone_cord_stretch",
+      "how": "Coiled wire stretches elastically as the character pulls the handset toward them during the street call scene."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase text label size by 15% on the library exchange scene to improve readability against the bookshelf background.",
-      "Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition."
+      "Increase text label size by 15 percent on the locker scene to improve legibility against the metallic background."
     ],
-    "new_icons": [],
-    "new_animations": [
+    "new_icons": [
       {
-        "name": "paper_flutter_animation",
-        "how": "A gentle fluttering motion of the folded note as it falls from the locker, lasting 0.8 seconds before landing."
+        "name": "rotary_pay_phone",
+        "how": "Wall-mounted vintage metal box with a round dial circle, central push buttons, and a hooked black handset on the side."
       }
     ],
-    "topic": "tally secret bond",
-    "checked_at": "2026-12-24"
+    "new_animations": [
+      {
+        "name": "phone_cord_stretch",
+        "how": "Coiled wire stretches elastically as the character pulls the handset toward them during the street call scene."
+      }
+    ],
+    "topic": "street phone hug",
+    "checked_at": "2026-12-25"
   },
   "built_animations": [
     "airplane_route_trace(journey)",

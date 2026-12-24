@@ -237,5 +237,21 @@
     "scheduled_job_id": "shorts-2026-12-24",
     "target_date": "2026-12-24",
     "generation_id": "735b3ed50c60bfb94c13cf27855767d893699fc46e265eccf18e49302c199b61"
+  },
+  {
+    "title": "A Note Leads to a Library Laugh",
+    "slug": "a-note-leads-to-a-library-laugh-20261223-200844",
+    "posted": {
+      "youtube_status": "confirmed",
+      "youtube": "IhYEJNkdjKg",
+      "youtube_url": "https://www.youtube.com/watch?v=IhYEJNkdjKg",
+      "instagram_status": "confirmed",
+      "instagram": "18068105444529408"
+    },
+    "gave_up": [],
+    "uploaded_at": "2026-12-24 19:09:20",
+    "scheduled_job_id": "shorts-2026-12-25",
+    "target_date": "2026-12-25",
+    "generation_id": "56dc51f19512d0f241be6174f8177bc5e9f2950744932c58c172a881f8bb8c11"
   }
 ]
