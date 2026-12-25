@@ -1,8 +1,5 @@
 {
   "lessons": [
-    "AUTO ANIMATION: 'zoom_in_route(draw)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'alice_bob_key_exchange(big)' bot ne preset banaya aur test pass kiya",
-    "AUTO ANIMATION: 'shared_secret_label_fade(title)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'treasure_island_hop(fact)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'key_pulse_animation(fact)' bot ne preset banaya aur test pass kiya",
     "AUTO ANIMATION: 'data_packet_move(journey)' bot ne preset banaya aur test pass kiya",
@@ -59,7 +56,10 @@
     "DESIGN: Replace generic walk_path_reveal with book_swap_fade for the library meeting, adding a unique visual transition.",
     "Design a thumbnail that highlights the phone‑hug moment with bright colors and a short hook text (e.g., “Unexpected Street Phone Hug!”) to raise click‑through rate.",
     "Add a unique animation preset like “phone_hug_glow” plus a soft chime synced to the hug scene, giving it visual and audio distinction from other segments.",
-    "DESIGN: Increase text label size by 15 percent on the locker scene to improve legibility against the metallic background."
+    "DESIGN: Increase text label size by 15 percent on the locker scene to improve legibility against the metallic background.",
+    "Apply scene‑specific color grading—cool blue for the jog, warm sepia when the note is read, soft green for the library aisle—to cue emotional shifts and add visual variety.",
+    "Overlay a brief on‑screen caption (e.g., “The Countdown”) during the four‑o’clock waiting scene to reinforce the narrative for silent viewers.",
+    "DESIGN: Increase text label size by 15 percent on the quiet corner note-reading scene to improve legibility against the wooden background."
   ],
   "design_queue": [
     {
@@ -139,26 +139,30 @@
     {
       "name": "phone_cord_stretch",
       "how": "Coiled wire stretches elastically as the character pulls the handset toward them during the street call scene."
+    },
+    {
+      "name": "note_unfold_reveal",
+      "how": "The folded paper icon scales up from the center while its top flap flips open smoothly to reveal the handwritten text underneath."
     }
   ],
   "last_design_plan": {
     "design_fixes": [
-      "Increase text label size by 15 percent on the locker scene to improve legibility against the metallic background."
+      "Increase text label size by 15 percent on the quiet corner note-reading scene to improve legibility against the wooden background."
     ],
     "new_icons": [
       {
-        "name": "rotary_pay_phone",
-        "how": "Wall-mounted vintage metal box with a round dial circle, central push buttons, and a hooked black handset on the side."
+        "name": "folded_note",
+        "how": "Triangular folded paper shape with a visible crease line across the center and a soft drop shadow."
       }
     ],
     "new_animations": [
       {
-        "name": "phone_cord_stretch",
-        "how": "Coiled wire stretches elastically as the character pulls the handset toward them during the street call scene."
+        "name": "note_unfold_reveal",
+        "how": "The folded paper icon scales up from the center while its top flap flips open smoothly to reveal the handwritten text underneath."
       }
     ],
-    "topic": "street phone hug",
-    "checked_at": "2026-12-25"
+    "topic": "graduation goodbye",
+    "checked_at": "2026-12-26"
   },
   "built_animations": [
     "airplane_route_trace(journey)",
